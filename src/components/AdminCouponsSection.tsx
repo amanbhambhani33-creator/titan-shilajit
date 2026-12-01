@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Tag, Plus, Trash2, CheckCircle2, AlertCircle, RefreshCw, Percent, IndianRupee, ShieldCheck } from 'lucide-react';
 import { CouponRecord } from '../types';
+import { authFetch } from '../utils/authSession';
 
 interface AdminCouponsSectionProps {
   onToast: (msg: string) => void;
@@ -26,7 +27,7 @@ export const AdminCouponsSection: React.FC<AdminCouponsSectionProps> = ({ onToas
   const fetchCoupons = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/coupons');
+      const res = await authFetch('/api/coupons');
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.coupons)) {
@@ -65,7 +66,7 @@ export const AdminCouponsSection: React.FC<AdminCouponsSectionProps> = ({ onToas
         isActive,
       };
 
-      const res = await fetch('/api/coupons', {
+      const res = await authFetch('/api/coupons', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -94,7 +95,7 @@ export const AdminCouponsSection: React.FC<AdminCouponsSectionProps> = ({ onToas
     if (!confirm(`Are you sure you want to delete coupon "${couponCode}"?`)) return;
 
     try {
-      const res = await fetch(`/api/coupons/${id}`, {
+      const res = await authFetch(`/api/coupons/${id}`, {
         method: 'DELETE',
       });
       if (res.ok) {

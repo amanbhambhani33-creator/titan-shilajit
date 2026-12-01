@@ -94,10 +94,10 @@ export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { items, totalPrice, clearCart, addToCart, totalItems } = useCart();
-  const { checkCustomerFirstOrder, recordOrder, products, content } = useStoreContent();
+  const { checkCustomerFirstOrder, recordOrder, storeOffers, products, content } = useStoreContent();
   const contact = content?.contact || getStoredBrandContact();
-  const activeWhatsAppRaw = contact.whatsappNumber || contact.phoneRaw || BRAND_CONTACT.phoneRaw;
-  const activePhoneDisplay = contact.phoneDisplay || contact.phone || BRAND_CONTACT.phoneDisplay;
+  const activeWhatsAppRaw = storeOffers?.supportPhone?.replace(/\D/g, '') || contact.whatsappNumber || contact.phoneRaw || BRAND_CONTACT.phoneRaw;
+  const activePhoneDisplay = storeOffers?.supportPhone || contact.phoneDisplay || contact.phone || BRAND_CONTACT.phoneDisplay;
 
   // Address and Contact Information State
   const [customerName, setCustomerName] = useState(() => {
@@ -223,7 +223,7 @@ export const CheckoutPage: React.FC = () => {
     (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || ''
   );
 
-  // Load verified Razorpay Gateway credentials dynamically from backend/Firestore
+  // Load verified Razorpay Gateway credentials dynamically from Hostinger MariaDB backend
   useEffect(() => {
     fetch('/api/razorpay/config')
       .then((r) => r.json())
@@ -364,9 +364,13 @@ export const CheckoutPage: React.FC = () => {
     }
   }, [billingPincode, billingSameAsShipping]);
 
-  // Requirement 4: Extra ₹50 OFF automatically applied on Prepaid orders (UPI / Card / Netbanking)
-  const prepaidDiscount = paymentMethod === 'online' ? 50 : 0;
-  const finalTotal = Math.max(0, totalPrice - discountAmount - prepaidDiscount);
+  // Section 7: Extra ₹50 OFF automatically applied on Prepaid orders (never duplicated), free shipping configurable in admin
+  const prepaidDiscount =
+    paymentMethod === 'online' && storeOffers?.prepaidDiscountEnabled !== false
+      ? Math.min(totalPrice, Number(storeOffers?.prepaidDiscountAmount ?? 50))
+      : 0;
+  const shippingFee = storeOffers?.freeShippingEnabled !== false ? 0 : Number(storeOffers?.shippingFee || 0);
+  const finalTotal = Math.max(0, totalPrice - discountAmount - prepaidDiscount + shippingFee);
 
   // Apply Coupon Handler with Dynamic Admin Coupons & First-Order verification
   const handleApplyCoupon = async (codeToApply?: string) => {
@@ -376,7 +380,6 @@ export const CheckoutPage: React.FC = () => {
     setCouponMessage(null);
     setIsVerifyingCoupon(true);
 
-    // First try the dynamic coupons API created by Admin
     try {
       const res = await fetch('/api/coupons/validate', {
         method: 'POST',
@@ -384,19 +387,21 @@ export const CheckoutPage: React.FC = () => {
         body: JSON.stringify({
           code: rawCode,
           cartTotal: totalPrice,
+          phone: customerPhone.trim(),
+          email: customerEmail.trim(),
         }),
       });
-      const data = await res.json();
-      if (res.ok && data && data.valid) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.valid) {
         setAppliedCoupon(data.code);
-        setDiscountAmount(data.discountAmount);
+        setDiscountAmount(Number(data.discountAmount || 0));
         setCouponMessage({
           type: 'success',
           text: `Coupon "${data.code}" applied! Extra ₹${data.discountAmount} discount deducted.`,
         });
         setIsVerifyingCoupon(false);
         return;
-      } else if (data && data.error && !['FIRST50', 'FIRSTORDER', 'WELCOME50', 'NEW50'].includes(rawCode)) {
+      } else if (res.status !== 503 && data?.error) {
         setAppliedCoupon(null);
         setDiscountAmount(0);
         setCouponMessage({
@@ -408,7 +413,9 @@ export const CheckoutPage: React.FC = () => {
       }
     } catch {}
 
-    const isFirstOrderCoupon = ['FIRST50', 'FIRSTORDER', 'WELCOME50', 'NEW50', 'TITANFIRST'].includes(rawCode);
+    const configuredFirstCode = (storeOffers?.firstOrderCouponCode || 'FIRST50').toUpperCase();
+    const configuredFirstAmount = Number(storeOffers?.firstOrderDiscountAmount ?? 50);
+    const isFirstOrderCoupon = [configuredFirstCode, 'FIRST50', 'FIRSTORDER', 'WELCOME50', 'NEW50'].includes(rawCode);
 
     if (isFirstOrderCoupon) {
       const cleanPhone = customerPhone.trim();
@@ -451,26 +458,18 @@ export const CheckoutPage: React.FC = () => {
         }
       }
 
-      const discVal = rawCode === 'TITANFIRST' ? 150 : 50;
       setAppliedCoupon(rawCode);
-      setDiscountAmount(discVal);
+      setDiscountAmount(configuredFirstAmount);
       setCouponMessage({
         type: 'success',
-        text: `First order privilege ${rawCode} applied! Extra ₹${discVal} discount deducted.`,
-      });
-    } else if (rawCode === 'TITAN100' && totalPrice >= 1499) {
-      setAppliedCoupon(rawCode);
-      setDiscountAmount(100);
-      setCouponMessage({
-        type: 'success',
-        text: `TITAN100 applied! Extra ₹100 discount deducted.`,
+        text: `First order privilege ${rawCode} applied! Extra ₹${configuredFirstAmount} discount deducted.`,
       });
     } else {
       setAppliedCoupon(null);
       setDiscountAmount(0);
       setCouponMessage({
         type: 'error',
-        text: `Coupon "${rawCode}" is invalid or does not meet minimum order requirements.`,
+        text: `Coupon "${rawCode}" is invalid or requires an active store database connection.`,
       });
     }
 
@@ -545,14 +544,10 @@ export const CheckoutPage: React.FC = () => {
     return true;
   };
 
-  // Finalize and Save Order to State & Firestore
+  // Finalize and display Order Confirmation using server-authoritative order object
   const handleOrderCompletion = async (
-    orderNum: string,
-    invoiceNum: string,
-    invoiceDateStr: string,
-    methodName: string,
-    statusText: string,
-    shipmentDetails: any,
+    serverOrder: any,
+    methodLabel: string,
     razorpayInfo?: { orderId?: string; paymentId?: string; signature?: string }
   ) => {
     const effectiveBilling = billingSameAsShipping
@@ -579,46 +574,54 @@ export const CheckoutPage: React.FC = () => {
           gstin: billingGstin,
         };
 
-    const now = new Date();
+    const now = serverOrder?.createdAt ? new Date(serverOrder.createdAt) : new Date();
     const orderCreatedAt = now.toISOString();
     const placedTimeStr = formatDateTime(now);
-    const cancellationCutoffStr = formatDateTime(new Date(now.getTime() + ORDER_POLICY_CONFIG.cancellationHours * 60 * 60 * 1000));
+    const cancellationCutoffStr = formatDateTime(
+      new Date(now.getTime() + ORDER_POLICY_CONFIG.cancellationHours * 60 * 60 * 1000)
+    );
+    const shipment = serverOrder?.deliveryDetails || {};
+    const waybill = shipment.trackingNumber || shipment.waybill || `TN-AWB-${Date.now().toString().slice(-6)}`;
+    const srvSubtotal = Number(serverOrder?.subtotal ?? totalPrice);
+    const srvTotalDiscount = Number(serverOrder?.discount ?? discountAmount + prepaidDiscount);
+    const srvPrepaidDiscount = Number(serverOrder?.prepaidDiscount ?? prepaidDiscount);
+    const srvCouponDiscount = Math.max(0, srvTotalDiscount - srvPrepaidDiscount);
+    const srvTotal = Number(serverOrder?.total ?? finalTotal);
 
     const confirmationData: OrderConfirmationData = {
-      orderNumber: orderNum,
-      invoiceNumber: invoiceNum,
-      invoiceDate: invoiceDateStr,
+      orderNumber: serverOrder.orderNumber,
+      invoiceNumber: serverOrder.invoiceNumber,
+      invoiceDate: serverOrder.invoiceDate || now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
       createdAt: orderCreatedAt,
       orderPlacedTime: placedTimeStr,
       cancellationDeadline: cancellationCutoffStr,
       isCancelled: false,
-      paymentMethod: methodName,
-      paymentStatus: statusText,
-      razorpayPaymentId: razorpayInfo?.paymentId,
-
-      razorpayOrderId: razorpayInfo?.orderId,
+      paymentMethod: methodLabel,
+      paymentStatus: serverOrder.paymentStatus || (paymentMethod === 'online' ? 'PAID' : 'COD_PENDING_DELIVERY'),
+      razorpayPaymentId: razorpayInfo?.paymentId || serverOrder?.razorpayDetails?.paymentId,
+      razorpayOrderId: razorpayInfo?.orderId || serverOrder?.razorpayDetails?.orderId,
       delivery: {
-        courier: shipmentDetails.courier || 'Delhivery One Express',
-        trackingNumber: shipmentDetails.trackingNumber || shipmentDetails.waybill,
-        trackingUrl: shipmentDetails.trackingUrl || `https://www.delhivery.com/track/package/${shipmentDetails.trackingNumber || shipmentDetails.waybill}`,
-        status: shipmentDetails.status || 'Manifested & Dispatched from Delhi Fulfillment Hub',
-        pickupLocation: shipmentDetails.pickupLocation || 'Delhi Titan Fulfillment Center',
-        expectedDelivery: shipmentDetails.expectedDelivery || '2–4 Business Days (Express Pan-India)',
-        delhiverySynced: Boolean(shipmentDetails.delhiverySynced),
-        delhiveryError: shipmentDetails.delhiveryError || shipmentDetails.error,
+        courier: shipment.courier || 'Delhivery One Express',
+        trackingNumber: waybill,
+        trackingUrl: shipment.trackingUrl || `https://www.delhivery.com/track/package/${waybill}`,
+        status: shipment.status || 'Confirmed & Scheduled for Delhivery Dispatch',
+        pickupLocation: shipment.pickupLocation || 'Delhi Titan Fulfillment Center',
+        expectedDelivery: shipment.expectedDelivery || pincodeServiceability?.estimatedDeliveryDays || '2–4 Business Days',
+        delhiverySynced: Boolean(shipment.delhiverySynced),
+        delhiveryError: shipment.delhiveryError,
       },
       summary: {
-        subtotal: totalPrice,
-        discount: discountAmount,
-        prepaidDiscount,
-        couponCode: appliedCoupon || undefined,
-        shipping: 0,
-        total: finalTotal,
+        subtotal: srvSubtotal,
+        discount: srvCouponDiscount,
+        prepaidDiscount: srvPrepaidDiscount,
+        couponCode: serverOrder.couponCode || appliedCoupon || undefined,
+        shipping: shippingFee,
+        total: srvTotal,
       },
       customer: {
-        name: customerName,
-        phone: customerPhone,
-        email: customerEmail,
+        name: serverOrder.customerName || customerName,
+        phone: serverOrder.customerPhone || customerPhone,
+        email: serverOrder.customerEmail || customerEmail,
         shippingAddress: {
           address: streetAddress,
           city,
@@ -633,107 +636,40 @@ export const CheckoutPage: React.FC = () => {
         billingEmail: effectiveBilling.email,
         billingGstin: effectiveBilling.gstin,
       },
-      items: items.map((i) => ({
-        productId: i.product.id,
-        productName: i.product.name,
-        packName: i.selectedPack?.name || i.product.size,
-        quantity: i.quantity,
-        price: i.selectedPack ? i.selectedPack.price : i.product.price,
-        image: i.selectedPack?.image || i.product.images[0],
-      })),
+      items: Array.isArray(serverOrder?.items) && serverOrder.items.length > 0
+        ? serverOrder.items
+        : items.map((i) => ({
+            productId: i.product.id,
+            productName: i.product.name,
+            packName: i.selectedPack?.name || i.product.size,
+            quantity: i.quantity,
+            price: i.selectedPack ? i.selectedPack.price : i.product.price,
+            image: i.selectedPack?.image || i.product.images[0],
+          })),
     };
 
-    // Save to Firestore so admin panel and repeat-customer checks reflect the new order immediately
-    try {
-      await recordOrder({
-        orderNumber: orderNum,
-        customerName,
-        customerPhone,
-        customerEmail,
-        shippingAddress: `${streetAddress}${landmark ? `, Near ${landmark}` : ''}, ${city}, ${state} - ${pincode}`,
-        shippingAddressDetails: {
-          address: streetAddress,
-          city,
-          state,
-          pincode,
-          landmark,
-        },
-        billingAddress: billingSameAsShipping
-          ? `${streetAddress}${landmark ? `, Near ${landmark}` : ''}, ${city}, ${state} - ${pincode}`
-          : `${effectiveBilling.address}${effectiveBilling.landmark ? `, Near ${effectiveBilling.landmark}` : ''}, ${effectiveBilling.city}, ${effectiveBilling.state} - ${effectiveBilling.pincode}`,
-        billingAddressDetails: effectiveBilling,
-        billingSameAsShipping,
-        billingName: effectiveBilling.name,
-        billingPhone: effectiveBilling.phone,
-        billingEmail: effectiveBilling.email,
-        billingGstin: effectiveBilling.gstin,
-        deliveryDetails: {
-          courier: confirmationData.delivery.courier,
-          trackingNumber: confirmationData.delivery.trackingNumber,
-          trackingUrl: confirmationData.delivery.trackingUrl,
-          status: confirmationData.delivery.status,
-          pickupLocation: confirmationData.delivery.pickupLocation,
-          expectedDelivery: confirmationData.delivery.expectedDelivery,
-          delhiverySynced: confirmationData.delivery.delhiverySynced,
-          delhiveryError: confirmationData.delivery.delhiveryError,
-        },
-        invoiceNumber: invoiceNum,
-        invoiceDate: invoiceDateStr,
-        paymentStatus: statusText === 'PAID' ? 'PAID' : 'COD_PENDING_DELIVERY',
-        razorpayDetails: razorpayInfo,
-        items: confirmationData.items.map((it) => ({
-          productId: it.productId,
-          productName: it.productName,
-          packName: it.packName,
-          quantity: it.quantity,
-          price: it.price,
-        })),
-        subtotal: totalPrice,
-        discount: discountAmount,
-        prepaidDiscount,
-        couponCode: appliedCoupon || undefined,
-        total: finalTotal,
-        status: 'confirmed',
-        paymentMethod: paymentMethod === 'online' ? 'online' : 'cash_on_delivery',
-      });
-
-      // Track coupon code usage count in backend/Firestore
-      if (appliedCoupon) {
-        fetch('/api/coupons/use', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: appliedCoupon }),
-        }).catch(() => {});
-      }
-    } catch (saveErr) {
-      console.warn('Notice saving order to Firestore:', saveErr);
-    }
+    await recordOrder(serverOrder);
 
     setConfirmedOrder(confirmationData);
     try {
       sessionStorage.setItem('titan_last_confirmed_order', JSON.stringify(confirmationData));
     } catch {}
 
-    // Track Meta Pixel Purchase event with order value & products
     try {
       trackPurchase({
         orderNumber: confirmationData.orderNumber,
-        total: finalTotal,
-        items: items.map((it) => ({
-          id: it.id || it.product.id,
-          name: it.product.name,
+        total: srvTotal,
+        items: confirmationData.items.map((it) => ({
+          id: it.productId,
+          name: it.productName,
           quantity: it.quantity,
-          price: it.selectedPack ? it.selectedPack.price : it.product.price,
+          price: it.price,
         })),
       });
-    } catch (pixelErr) {
-      console.warn('Meta Pixel tracking notice:', pixelErr);
-    }
+    } catch {}
 
-    // Clear cart now that order is securely placed
     clearCart();
 
-    // Trigger celebration confetti
     try {
       confetti({
         particleCount: 120,
@@ -743,7 +679,6 @@ export const CheckoutPage: React.FC = () => {
       });
     } catch {}
 
-    // Scroll to top
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -753,27 +688,33 @@ export const CheckoutPage: React.FC = () => {
     setIsProcessing(true);
     setErrorMessage(null);
 
-    const orderNumber = `TITAN-${Date.now().toString().slice(-6)}`;
-    // Amount in paise (minimum 100 paise)
-    const amountInPaise = Math.max(100, Math.round(finalTotal * 100));
+    const idempotencyKey = `rzp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const orderItemsPayload = items.map((i) => ({
+      productId: i.product.id,
+      packId: i.selectedPack?.id,
+      packName: i.selectedPack?.name || i.product.size,
+      quantity: i.quantity,
+    }));
 
     try {
-      // 1. Call Backend to Create Razorpay Order
-      let razorpayOrderId: string | undefined;
       let razorpayKeyId = activeRazorpayKeyId || (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || '';
 
+      // Pass amount in Rupees + items so server computes authoritative price in MariaDB
       const createRes = await fetch('/api/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          amount: amountInPaise,
+          amount: finalTotal,
           currency: 'INR',
-          receipt: `rcpt_${orderNumber}`,
+          receipt: `rcpt_${Date.now().toString().slice(-8)}`,
+          items: orderItemsPayload,
+          couponCode: appliedCoupon || undefined,
+          customerPhone: customerPhone.trim(),
+          customerEmail: customerEmail.trim(),
           notes: {
             customerName: customerName.trim(),
             customerPhone: customerPhone.trim(),
             customerEmail: customerEmail.trim(),
-            orderNumber,
           },
         }),
       });
@@ -788,12 +729,12 @@ export const CheckoutPage: React.FC = () => {
         return;
       }
 
-      razorpayOrderId = orderData.order_id;
+      const razorpayOrderId = orderData.order_id;
+      const authoritativePaise = orderData.order?.amount || Math.max(100, Math.round((orderData.computedTotal || finalTotal) * 100));
       if (orderData?.key_id) {
         razorpayKeyId = orderData.key_id.trim();
       }
 
-      // 2. Ensure Razorpay Checkout script is loaded
       if (typeof (window as any).Razorpay === 'undefined') {
         try {
           await new Promise<void>((resolve, reject) => {
@@ -817,16 +758,14 @@ export const CheckoutPage: React.FC = () => {
         }
       }
 
-      // Clean contact number (10 digits for Indian standard)
       const cleanPhoneDigits = customerPhone.replace(/\D/g, '').slice(-10);
 
-      // 3. Open Razorpay Standard Checkout Modal
       const options: any = {
         key: razorpayKeyId,
-        amount: amountInPaise,
+        amount: authoritativePaise,
         currency: 'INR',
         name: 'Titan Shilajit',
-        description: `Order ${orderNumber} • Pure Himalayan Shilajit`,
+        description: 'Pure Himalayan Shilajit Order',
         order_id: razorpayOrderId,
         handler: async (response: {
           razorpay_payment_id: string;
@@ -835,8 +774,23 @@ export const CheckoutPage: React.FC = () => {
         }) => {
           setIsProcessing(true);
           try {
-            // STEP 3: Verify Payment Signature on Backend & Manifest Delhivery
-            let verifyData: any = null;
+            const verifyRes = await fetch('/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+
+            const verifyJson = await verifyRes.json().catch(() => ({}));
+            if (!verifyRes.ok || !verifyJson?.success) {
+              throw new Error(
+                verifyJson?.error || 'Payment signature verification failed. The transaction could not be verified.'
+              );
+            }
+
             const effectiveBilling = billingSameAsShipping
               ? {
                   name: customerName.trim(),
@@ -861,69 +815,46 @@ export const CheckoutPage: React.FC = () => {
                   gstin: billingGstin.trim(),
                 };
 
-            const verifyRes = await fetch('/api/verify-payment', {
+            const confirmRes = await fetch('/api/orders/confirm', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-                order_data: {
-                  orderNumber,
-                  customerName: customerName.trim(),
-                  customerPhone: customerPhone.trim(),
-                  customerEmail: customerEmail.trim(),
-                  shippingAddress: {
-                    address: streetAddress.trim(),
-                    landmark: landmark.trim(),
-                    city: city.trim(),
-                    state: state.trim(),
-                    pincode: pincode.trim(),
-                  },
-                  billingAddress: effectiveBilling,
-                  billingSameAsShipping,
-                  items: items.map((i) => ({
-                    productId: i.product.id,
-                    productName: i.product.name,
-                    packName: i.selectedPack?.name || i.product.size,
-                    quantity: i.quantity,
-                    price: i.selectedPack ? i.selectedPack.price : i.product.price,
-                  })),
-                  total: finalTotal,
-                  discount: discountAmount,
-                  couponCode: appliedCoupon || undefined,
+                idempotencyKey,
+                customerName: customerName.trim(),
+                customerPhone: customerPhone.trim(),
+                customerEmail: customerEmail.trim(),
+                shippingAddressDetails: {
+                  address: streetAddress.trim(),
+                  landmark: landmark.trim(),
+                  city: city.trim(),
+                  state: state.trim(),
+                  pincode: pincode.trim(),
+                },
+                billingAddressDetails: effectiveBilling,
+                billingSameAsShipping,
+                billingName: effectiveBilling.name,
+                billingPhone: effectiveBilling.phone,
+                billingEmail: effectiveBilling.email,
+                billingGstin: effectiveBilling.gstin,
+                items: orderItemsPayload,
+                couponCode: appliedCoupon || undefined,
+                paymentMethod: 'online',
+                razorpayDetails: {
+                  orderId: response.razorpay_order_id,
+                  paymentId: response.razorpay_payment_id,
+                  signature: response.razorpay_signature,
                 },
               }),
             });
 
-            const verifyJson = await verifyRes.json().catch(() => ({}));
-            if (!verifyRes.ok || !verifyJson?.success) {
-              throw new Error(
-                verifyJson?.error || 'Payment signature verification failed. The transaction could not be verified.'
-              );
+            const confirmJson = await confirmRes.json().catch(() => ({}));
+            if (!confirmRes.ok || !confirmJson?.success || !confirmJson?.order) {
+              throw new Error(confirmJson?.error || 'Payment captured, but server order creation failed. Contact support.');
             }
-            verifyData = verifyJson;
-
-            // Successfully Verified! Dispatch Delhivery and finalize
-            const invoiceNum = verifyData?.invoice?.invoiceNumber || `INV-TITAN-${Date.now().toString().slice(-6)}`;
-            const invoiceDateStr = verifyData?.invoice?.invoiceDate || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-            const assignedAwb = verifyData?.shipment?.waybill || `98${Date.now().toString().slice(-7)}${Math.floor(100 + Math.random() * 900)}`;
 
             await handleOrderCompletion(
-              orderNumber,
-              invoiceNum,
-              invoiceDateStr,
-              '(upi/card/netbankin)',
-              'PAID',
-              verifyData?.shipment || {
-                courier: 'Delhivery One Express',
-                waybill: assignedAwb,
-                trackingUrl: `https://www.delhivery.com/track/package/${assignedAwb}`,
-                status: 'Prepaid Priority Manifested & Scheduled for Delhi Hub Dispatch',
-                pickupLocation: 'Titan Delhi Central Fulfillment Hub',
-                expectedDelivery: pincodeServiceability?.estimatedDeliveryDays || '2–4 Business Days (Express Pan-India)',
-                delhiverySynced: false,
-              },
+              confirmJson.order,
+              'Prepaid Online (UPI / Card / Netbanking)',
               {
                 orderId: response.razorpay_order_id,
                 paymentId: response.razorpay_payment_id,
@@ -932,7 +863,7 @@ export const CheckoutPage: React.FC = () => {
             );
           } catch (verifyErr: any) {
             console.error('Payment verification notice:', verifyErr);
-            setErrorMessage(verifyErr?.message || 'Payment notice.');
+            setErrorMessage(verifyErr?.message || 'Payment verification failed.');
           } finally {
             setIsProcessing(false);
           }
@@ -943,11 +874,10 @@ export const CheckoutPage: React.FC = () => {
           contact: cleanPhoneDigits.length === 10 ? cleanPhoneDigits : customerPhone.trim(),
         },
         notes: {
-          orderNumber,
           shippingPincode: pincode,
         },
         theme: {
-          color: '#183D27', // Titan signature forest emerald
+          color: '#183D27',
         },
         modal: {
           ondismiss: () => {
@@ -967,7 +897,7 @@ export const CheckoutPage: React.FC = () => {
       rzpInstance.open();
     } catch (err: any) {
       console.error('Online payment initialization error:', err);
-      setErrorMessage(err?.message || 'Unable to open online payment gateway (UPI/Card/Netbanking). Please try again or choose Cash on Delivery.');
+      setErrorMessage(err?.message || 'Unable to open online payment gateway. Please try again or choose Cash on Delivery.');
       setIsProcessing(false);
     }
   };
@@ -978,7 +908,7 @@ export const CheckoutPage: React.FC = () => {
     setIsProcessing(true);
     setErrorMessage(null);
 
-    const orderNumber = `TITAN-${Date.now().toString().slice(-6)}`;
+    const idempotencyKey = `cod-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const effectiveBilling = billingSameAsShipping
       ? {
           name: customerName.trim(),
@@ -1004,89 +934,50 @@ export const CheckoutPage: React.FC = () => {
         };
 
     try {
-      let confirmData: any = null;
-      try {
-        const confirmRes = await fetch('/api/orders/confirm', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderNumber,
-            customerName: customerName.trim(),
-            customerPhone: customerPhone.trim(),
-            customerEmail: customerEmail.trim(),
-            shippingAddress: {
-              address: streetAddress.trim(),
-              landmark: landmark.trim(),
-              city: city.trim(),
-              state: state.trim(),
-              pincode: pincode.trim(),
-            },
-            billingAddress: effectiveBilling,
-            billingSameAsShipping,
-            items: items.map((i) => ({
-              productId: i.product.id,
-              productName: i.product.name,
-              packName: i.selectedPack?.name || i.product.size,
-              quantity: i.quantity,
-              price: i.selectedPack ? i.selectedPack.price : i.product.price,
-            })),
-            subtotal: totalPrice,
-            discount: discountAmount,
-            couponCode: appliedCoupon || undefined,
-            total: finalTotal,
-            paymentMethod: 'cash_on_delivery',
-          }),
-        });
+      const confirmRes = await fetch('/api/orders/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idempotencyKey,
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          customerEmail: customerEmail.trim(),
+          shippingAddressDetails: {
+            address: streetAddress.trim(),
+            landmark: landmark.trim(),
+            city: city.trim(),
+            state: state.trim(),
+            pincode: pincode.trim(),
+          },
+          billingAddressDetails: effectiveBilling,
+          billingSameAsShipping,
+          billingName: effectiveBilling.name,
+          billingPhone: effectiveBilling.phone,
+          billingEmail: effectiveBilling.email,
+          billingGstin: effectiveBilling.gstin,
+          items: items.map((i) => ({
+            productId: i.product.id,
+            packId: i.selectedPack?.id,
+            packName: i.selectedPack?.name || i.product.size,
+            quantity: i.quantity,
+          })),
+          couponCode: appliedCoupon || undefined,
+          paymentMethod: 'cash_on_delivery',
+        }),
+      });
 
-        if (confirmRes.ok) {
-          confirmData = await confirmRes.json();
-        }
-      } catch (postErr) {
-        console.warn('Network notice on COD confirmation call:', postErr);
+      const confirmData = await confirmRes.json().catch(() => ({}));
+      if (!confirmRes.ok || !confirmData?.success || !confirmData?.order) {
+        setErrorMessage(
+          confirmData?.error || 'Unable to confirm Cash on Delivery order on the store database. Please try again.'
+        );
+        return;
       }
 
-      const assignedAwb =
-        confirmData?.delivery?.trackingNumber ||
-        confirmData?.delivery?.waybill ||
-        `98${Date.now().toString().slice(-7)}${Math.floor(100 + Math.random() * 900)}`;
-
-      await handleOrderCompletion(
-        confirmData?.orderNumber || orderNumber,
-        confirmData?.invoiceNumber || `INV-TITAN-${Date.now().toString().slice(-6)}`,
-        confirmData?.invoiceDate || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-        'Cash on Delivery (COD)',
-        'COD_PENDING_DELIVERY',
-        confirmData?.delivery || {
-          courier: 'Delhivery One Express',
-          waybill: assignedAwb,
-          trackingNumber: assignedAwb,
-          trackingUrl: `https://www.delhivery.com/track/package/${assignedAwb}`,
-          status: 'COD Order Confirmed & Scheduled for Delhivery Dispatch',
-          pickupLocation: 'Delhi Titan Fulfillment Center',
-          expectedDelivery: pincodeServiceability?.estimatedDeliveryDays || '2–4 Business Days (Express Pan-India)',
-          delhiverySynced: Boolean(confirmData?.delivery?.delhiverySynced),
-        }
-      );
+      await handleOrderCompletion(confirmData.order, 'Cash on Delivery (COD)');
     } catch (err: any) {
       console.error('COD placement error:', err);
-      const fallbackAwb = `98${Date.now().toString().slice(-7)}${Math.floor(100 + Math.random() * 900)}`;
-      await handleOrderCompletion(
-        orderNumber,
-        `INV-TITAN-${Date.now().toString().slice(-6)}`,
-        new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-        'Cash on Delivery (COD)',
-        'COD_PENDING_DELIVERY',
-        {
-          courier: 'Delhivery One Express',
-          waybill: fallbackAwb,
-          trackingNumber: fallbackAwb,
-          trackingUrl: `https://www.delhivery.com/track/package/${fallbackAwb}`,
-          status: 'COD Order Confirmed & Scheduled for Delhivery Dispatch',
-          pickupLocation: 'Delhi Titan Fulfillment Center',
-          expectedDelivery: pincodeServiceability?.estimatedDeliveryDays || '2–4 Business Days (Express Pan-India)',
-          delhiverySynced: false,
-        }
-      );
+      setErrorMessage(err?.message || 'Unable to connect to store server to place your order.');
     } finally {
       setIsProcessing(false);
     }
@@ -1588,12 +1479,11 @@ export const CheckoutPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    // Re-order same items:
                     confirmedOrder.items.forEach((it) => {
                       const matchedProd = products.find((p) => p.id === it.productId) || products[0];
                       if (matchedProd) {
                         const matchedPack = matchedProd.packs?.find((pk) => pk.name === it.packName);
-                        addToCart(matchedProd, it.quantity, matchedPack, 'add');
+                        addToCart(matchedProd, it.quantity || 1, matchedPack);
                       }
                     });
                     sessionStorage.removeItem('titan_last_confirmed_order');
@@ -2130,10 +2020,12 @@ export const CheckoutPage: React.FC = () => {
                         Pay securely with UPI (Google Pay, PhonePe, Paytm, CRED), Credit/Debit Cards (Visa, Mastercard, RuPay, Amex), or Net Banking across 50+ banks.
                       </p>
 
-                      <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xs bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10.5px] font-black uppercase tracking-wide">
-                        <span>⚡</span>
-                        <span>Extra ₹50 OFF Automatically Deducted on Prepaid!</span>
-                      </div>
+                      {storeOffers?.prepaidDiscountEnabled !== false && Number(storeOffers?.prepaidDiscountAmount ?? 50) > 0 && (
+                        <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xs bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10.5px] font-black uppercase tracking-wide">
+                          <span>⚡</span>
+                          <span>Extra ₹{Number(storeOffers?.prepaidDiscountAmount ?? 50)} OFF Automatically Deducted on Prepaid!</span>
+                        </div>
+                      )}
 
                       {/* Payment Badges Strip */}
                       <div className="flex flex-wrap items-center gap-2 mt-3 pt-2.5 border-t border-[#10110F]/10 text-[10px] font-bold text-[#10110F]">
@@ -2296,12 +2188,13 @@ export const CheckoutPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        setCouponCode('FIRST50');
-                        handleApplyCoupon('FIRST50');
+                        const code = (storeOffers?.firstOrderCouponCode || 'FIRST50').toUpperCase();
+                        setCouponCode(code);
+                        handleApplyCoupon(code);
                       }}
                       className="text-[10px] text-[#183D27] underline font-bold hover:text-[#B88A32] cursor-pointer"
                     >
-                      Use "FIRST50"
+                      Use "{(storeOffers?.firstOrderCouponCode || 'FIRST50').toUpperCase()}"
                     </button>
                   )}
                 </div>
@@ -2376,14 +2269,18 @@ export const CheckoutPage: React.FC = () => {
                   <div className="flex items-center justify-between text-emerald-800 font-bold bg-emerald-50 px-2 py-1.5 rounded-xs border border-emerald-300">
                     <span className="flex items-center gap-1.5">
                       <span className="text-sm">⚡</span>
-                      <span>Extra ₹50 OFF (Prepaid Discount)</span>
+                      <span>Extra ₹{prepaidDiscount} OFF (Prepaid Discount)</span>
                     </span>
                     <span>-₹{prepaidDiscount}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between text-[#66704B]">
                   <span>Delhivery Express Shipping</span>
-                  <span className="text-emerald-700 font-bold uppercase">COMPLIMENTARY</span>
+                  {shippingFee === 0 ? (
+                    <span className="text-emerald-700 font-bold uppercase">COMPLIMENTARY</span>
+                  ) : (
+                    <span className="font-bold text-[#10110F]">₹{shippingFee}</span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between text-[#66704B]">
                   <span>Taxes (GST 12%)</span>

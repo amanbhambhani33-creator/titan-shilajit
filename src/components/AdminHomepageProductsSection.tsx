@@ -22,7 +22,12 @@ import {
 } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
 import { Product, HomepageProductImageConfig } from '../types';
-import { normalizeImageUrl, handleImageError, DEFAULT_PRODUCT_FALLBACK } from '../utils/imageUrl';
+import {
+  normalizeImageUrl,
+  handleImageError,
+  uploadImageDataUrlToHostinger,
+  downloadAndCacheImageUrl,
+} from '../utils/imageUrl';
 
 interface AdminHomepageProductsSectionProps {
   onSuccessToast?: (msg: string) => void;
@@ -114,27 +119,88 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
     });
   };
 
-  // Handle file uploads for specific targets
+  // Handle file uploads for specific targets -> always persist on Hostinger /uploads storage
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'cover' | 'trial' | 'popular' | 'gallery') => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const dataUrl = await compressFile(file);
-    if (!dataUrl) return;
-
-    if (target === 'cover') setCoverPic(dataUrl);
-    else if (target === 'trial') setTrialPic(dataUrl);
-    else if (target === 'popular') setPopularPic(dataUrl);
-    else if (target === 'gallery') {
-      setGalleryImages((prev) => [...prev, dataUrl]);
-    }
-    // reset input
     e.target.value = '';
+    if (!file || !editingProduct) return;
+
+    setIsSaving(true);
+    try {
+      const dataUrl = await compressFile(file);
+      if (!dataUrl) {
+        onSuccessToast?.('Unable to read selected image file.');
+        return;
+      }
+
+      const folder = `products/${editingProduct.slug || editingProduct.id}`;
+      const uploaded = await uploadImageDataUrlToHostinger(
+        dataUrl,
+        `${editingProduct.slug || 'product'}-${target}-${file.name}`,
+        folder
+      );
+
+      if (!uploaded.storedOnHostinger || !uploaded.url) {
+        onSuccessToast?.(
+          uploaded.error || 'Upload to Hostinger failed. Please verify admin session and try again.'
+        );
+        return;
+      }
+
+      if (target === 'cover') setCoverPic(uploaded.url);
+      else if (target === 'trial') setTrialPic(uploaded.url);
+      else if (target === 'popular') setPopularPic(uploaded.url);
+      else if (target === 'gallery') {
+        setGalleryImages((prev) => [...prev, uploaded.url]);
+      }
+      onSuccessToast?.(`Uploaded to Hostinger (${uploaded.url}). Click "Save Homepage Pictures" to apply!`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Add new image URL to homepage gallery
-  const handleAddImageUrl = () => {
-    if (!newImageUrl.trim()) return;
-    setGalleryImages((prev) => [...prev, newImageUrl.trim()]);
+  // Cache external URL onto Hostinger /uploads disk
+  const handleCacheTargetToHostinger = async (
+    url: string,
+    target: 'cover' | 'trial' | 'popular'
+  ) => {
+    if (!editingProduct || !url || (!url.startsWith('http://') && !url.startsWith('https://'))) return;
+    setIsSaving(true);
+    try {
+      const folder = `products/${editingProduct.slug || editingProduct.id}`;
+      const res = await downloadAndCacheImageUrl(url, `${editingProduct.slug || 'product'}-${target}`, folder);
+      if (res.success && res.url) {
+        if (target === 'cover') setCoverPic(res.url);
+        else if (target === 'trial') setTrialPic(res.url);
+        else setPopularPic(res.url);
+        onSuccessToast?.(`Held copy on Hostinger (${res.url})!`);
+      } else {
+        onSuccessToast?.(res.error || 'Could not cache URL on Hostinger.');
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Add new image URL to homepage gallery (optionally caching to Hostinger)
+  const handleAddImageUrl = async (cacheToHostinger = false) => {
+    const raw = newImageUrl.trim();
+    if (!raw) return;
+    let finalUrl = normalizeImageUrl(raw);
+    if (cacheToHostinger && editingProduct && (finalUrl.startsWith('http://') || finalUrl.startsWith('https://'))) {
+      setIsSaving(true);
+      const res = await downloadAndCacheImageUrl(
+        finalUrl,
+        `${editingProduct.slug || 'product'}-gallery`,
+        `products/${editingProduct.slug || editingProduct.id}`
+      );
+      setIsSaving(false);
+      if (res.success && res.url) {
+        finalUrl = res.url;
+        onSuccessToast?.(`Saved URL image onto Hostinger (${finalUrl})`);
+      }
+    }
+    setGalleryImages((prev) => [...prev, finalUrl]);
     setNewImageUrl('');
   };
 
@@ -143,16 +209,43 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
     setGalleryImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // Save changes
+  // Save changes (ensuring any pending data URLs are uploaded to Hostinger first)
   const handleSave = async () => {
     if (!editingProduct) return;
     setIsSaving(true);
+    const folder = `products/${editingProduct.slug || editingProduct.id}`;
+
+    const resolveHostingerPath = async (val: string, label: string): Promise<string> => {
+      const trimmed = val.trim();
+      if (!trimmed) return '';
+      if (trimmed.startsWith('data:image')) {
+        const up = await uploadImageDataUrlToHostinger(
+          trimmed,
+          `${editingProduct.slug || 'product'}-${label}.jpg`,
+          folder
+        );
+        return up.url;
+      }
+      return trimmed;
+    };
+
+    const resolvedCover = await resolveHostingerPath(coverPic, 'cover');
+    const resolvedTrial = await resolveHostingerPath(trialPic, 'trial');
+    const resolvedPopular = await resolveHostingerPath(popularPic, 'popular');
+    const resolvedGallery = await Promise.all(
+      galleryImages.filter(Boolean).map((img, i) => resolveHostingerPath(img, `gallery-${i + 1}`))
+    );
+
+    setCoverPic(resolvedCover);
+    setTrialPic(resolvedTrial);
+    setPopularPic(resolvedPopular);
+    setGalleryImages(resolvedGallery.filter(Boolean));
 
     const config: HomepageProductImageConfig = {
-      coverImage: coverPic.trim(),
-      trialImage: trialPic.trim(),
-      popularImage: popularPic.trim(),
-      galleryImages: galleryImages.filter(Boolean),
+      coverImage: resolvedCover,
+      trialImage: resolvedTrial,
+      popularImage: resolvedPopular,
+      galleryImages: resolvedGallery.filter(Boolean),
       customBadge: customBadge.trim(),
     };
 
@@ -164,8 +257,12 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
       setEditingProduct((prev) => (prev ? { ...prev, homepageImages: config, image: config.coverImage || prev.image } : null));
       setTimeout(() => setJustSaved(false), 3000);
       if (onSuccessToast) {
-        onSuccessToast(`Homepage pictures for "${editingProduct.name}" saved and live-synced!`);
+        onSuccessToast(`Pictures for "${editingProduct.name}" saved on Hostinger & synced!`);
       }
+    } else if (onSuccessToast) {
+      onSuccessToast(
+        `Saved in browser preview, but Hostinger MariaDB did not confirm persistence. Check MariaDB connection.`
+      );
     }
   };
 
@@ -298,7 +395,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
             normalizeImageUrl(hp.coverImage) ||
             normalizeImageUrl(product.image) ||
             normalizeImageUrl(product.images?.[0]) ||
-            DEFAULT_PRODUCT_FALLBACK;
+            '';
 
           return (
             <div
@@ -309,13 +406,19 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
               <div>
                 {/* Preview Box */}
                 <div className="relative aspect-4/3 bg-[#F7F3E8] border-b border-[#10110F]/10 flex items-center justify-center p-3 overflow-hidden">
-                  <img
-                    src={activeCoverPreview}
-                    alt={product.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
-                    onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
-                  />
+                  {activeCoverPreview ? (
+                    <img
+                      src={activeCoverPreview}
+                      alt={product.name}
+                      className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+                      onError={(e) => handleImageError(e)}
+                    />
+                  ) : (
+                    <div className="text-center p-4 text-stone-400">
+                      <ImageIcon className="w-8 h-8 mx-auto mb-1 text-stone-300" />
+                      <span className="text-[10px] font-bold uppercase block tracking-wider">No Image Set</span>
+                    </div>
+                  )}
 
                   {/* Badge & Custom status */}
                   <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10">
@@ -509,12 +612,19 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                   {/* Thumbnail Preview */}
                   <div className="sm:col-span-3 aspect-square rounded-xs bg-[#F7F3E8] border border-[#10110F]/15 overflow-hidden flex items-center justify-center p-2">
-                    <img
-                      src={normalizeImageUrl(coverPic) || DEFAULT_PRODUCT_FALLBACK}
-                      alt="Cover pic preview"
-                      className="w-full h-full object-contain"
-                      onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
-                    />
+                    {coverPic ? (
+                      <img
+                        src={normalizeImageUrl(coverPic)}
+                        alt="Cover pic preview"
+                        className="w-full h-full object-contain"
+                        onError={(e) => handleImageError(e)}
+                      />
+                    ) : (
+                      <div className="text-center p-2 text-stone-400">
+                        <ImageIcon className="w-6 h-6 mx-auto mb-1 text-stone-300" />
+                        <span className="text-[9px] uppercase font-bold block text-stone-500">No Cover Set</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Input & Presets */}
@@ -522,13 +632,31 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     <label className="block text-[11px] font-bold text-[#10110F] uppercase tracking-wider">
                       Cover Image URL
                     </label>
-                    <input
-                      type="text"
-                      value={coverPic}
-                      onChange={(e) => setCoverPic(e.target.value)}
-                      placeholder="Paste cover pic URL (https://... or /uploads/...)"
-                      className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={coverPic}
+                        onChange={(e) => setCoverPic(e.target.value)}
+                        placeholder="Paste cover pic URL (https://... or /uploads/...)"
+                        className="flex-1 px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
+                      />
+                      {coverPic.startsWith('http') && (
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => handleCacheTargetToHostinger(coverPic, 'cover')}
+                          className="px-2.5 py-1.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
+                          title="Download and hold permanently on Hostinger /uploads"
+                        >
+                          Hold on Hostinger
+                        </button>
+                      )}
+                    </div>
+                    {coverPic.startsWith('/uploads/') && (
+                      <span className="inline-block text-[10px] font-semibold text-emerald-700">
+                        ✓ Held on Hostinger: {coverPic}
+                      </span>
+                    )}
 
                     {/* Presets from Store Product Packs */}
                     {editingProduct.packs && editingProduct.packs.length > 0 && (
@@ -591,12 +719,19 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                   {/* Thumbnail Preview */}
                   <div className="sm:col-span-3 aspect-square rounded-xs bg-[#F7F3E8] border border-[#10110F]/15 overflow-hidden flex items-center justify-center p-2">
-                    <img
-                      src={normalizeImageUrl(trialPic) || DEFAULT_PRODUCT_FALLBACK}
-                      alt="Trial pic preview"
-                      className="w-full h-full object-contain"
-                      onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
-                    />
+                    {trialPic ? (
+                      <img
+                        src={normalizeImageUrl(trialPic)}
+                        alt="Trial pic preview"
+                        className="w-full h-full object-contain"
+                        onError={(e) => handleImageError(e)}
+                      />
+                    ) : (
+                      <div className="text-center p-2 text-stone-400">
+                        <ImageIcon className="w-6 h-6 mx-auto mb-1 text-stone-300" />
+                        <span className="text-[9px] uppercase font-bold block text-stone-500">No Trial Set</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Input */}
@@ -604,13 +739,31 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     <label className="block text-[11px] font-bold text-[#10110F] uppercase tracking-wider">
                       Trial Pic Image URL
                     </label>
-                    <input
-                      type="text"
-                      value={trialPic}
-                      onChange={(e) => setTrialPic(e.target.value)}
-                      placeholder="Paste trial pic URL (e.g. 20g single jar or starter pack)"
-                      className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={trialPic}
+                        onChange={(e) => setTrialPic(e.target.value)}
+                        placeholder="Paste trial pic URL (e.g. 20g single jar or starter pack)"
+                        className="flex-1 px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
+                      />
+                      {trialPic.startsWith('http') && (
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => handleCacheTargetToHostinger(trialPic, 'trial')}
+                          className="px-2.5 py-1.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
+                          title="Download and hold permanently on Hostinger /uploads"
+                        >
+                          Hold on Hostinger
+                        </button>
+                      )}
+                    </div>
+                    {trialPic.startsWith('/uploads/') && (
+                      <span className="inline-block text-[10px] font-semibold text-emerald-700">
+                        ✓ Held on Hostinger: {trialPic}
+                      </span>
+                    )}
                     {editingProduct.packs?.[0] && (
                       <button
                         type="button"
@@ -661,12 +814,19 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                   {/* Thumbnail Preview */}
                   <div className="sm:col-span-3 aspect-square rounded-xs bg-[#F7F3E8] border border-[#10110F]/15 overflow-hidden flex items-center justify-center p-2">
-                    <img
-                      src={normalizeImageUrl(popularPic) || DEFAULT_PRODUCT_FALLBACK}
-                      alt="Popular pic preview"
-                      className="w-full h-full object-contain"
-                      onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
-                    />
+                    {popularPic ? (
+                      <img
+                        src={normalizeImageUrl(popularPic)}
+                        alt="Popular pic preview"
+                        className="w-full h-full object-contain"
+                        onError={(e) => handleImageError(e)}
+                      />
+                    ) : (
+                      <div className="text-center p-2 text-stone-400">
+                        <Sparkles className="w-6 h-6 mx-auto mb-1 text-amber-500/50" />
+                        <span className="text-[9px] uppercase font-bold block text-stone-500">No Popular Set</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Input */}
@@ -674,13 +834,31 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     <label className="block text-[11px] font-bold text-[#10110F] uppercase tracking-wider">
                       Popular Picture URL
                     </label>
-                    <input
-                      type="text"
-                      value={popularPic}
-                      onChange={(e) => setPopularPic(e.target.value)}
-                      placeholder="Paste popular picture URL (e.g. 2-pack bundle or gold jar)"
-                      className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={popularPic}
+                        onChange={(e) => setPopularPic(e.target.value)}
+                        placeholder="Paste popular picture URL (e.g. 2-pack bundle or gold jar)"
+                        className="flex-1 px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
+                      />
+                      {popularPic.startsWith('http') && (
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => handleCacheTargetToHostinger(popularPic, 'popular')}
+                          className="px-2.5 py-1.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
+                          title="Download and hold permanently on Hostinger /uploads"
+                        >
+                          Hold on Hostinger
+                        </button>
+                      )}
+                    </div>
+                    {popularPic.startsWith('/uploads/') && (
+                      <span className="inline-block text-[10px] font-semibold text-emerald-700">
+                        ✓ Held on Hostinger: {popularPic}
+                      </span>
+                    )}
                     {editingProduct.packs?.[1] && (
                       <button
                         type="button"
@@ -726,11 +904,21 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={handleAddImageUrl}
-                      className="px-4 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+                      disabled={isSaving}
+                      onClick={() => handleAddImageUrl(false)}
+                      className="px-4 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5 text-[#D4B66A]" />
                       <span>Add Image URL</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleAddImageUrl(true)}
+                      className="px-3.5 py-2.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-50"
+                      title="Download image URL and store on Hostinger /uploads"
+                    >
+                      <span>Add &amp; Hold</span>
                     </button>
 
                     <input
@@ -764,7 +952,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                           src={normalizeImageUrl(imgUrl)}
                           alt={`Gallery ${idx + 1}`}
                           className="w-full h-full object-contain"
-                          onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
+                          onError={(e) => handleImageError(e)}
                         />
                         <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-xs bg-black/70 text-white text-[9px] font-mono">
                           #{idx + 1}

@@ -4,7 +4,7 @@ import { Search, X, ArrowRight, Delete, XCircle } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
 import { PRODUCTS as DEFAULT_PRODUCTS } from '../data/products';
 import { FAQS } from '../data/content';
-import { normalizeImageUrl } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -156,7 +156,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose }) => 
                   Products ({filteredProducts.length})
                 </span>
                 {filteredProducts.map((p) => {
-                  const cover = normalizeImageUrl(p.images?.[0] || p.image || '');
+                  const cover = normalizeImageUrl(p.homepageImages?.coverImage || p.image || p.images?.[0] || '');
                   return (
                     <Link
                       key={p.id}
@@ -167,8 +167,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose }) => 
                       <div className="flex items-center gap-3">
                         {cover ? (
                           <img
+                            key={cover}
                             src={cover}
                             alt={p.name}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImageError(e)}
                             className="w-12 h-12 rounded-xs object-cover bg-black"
                           />
                         ) : (

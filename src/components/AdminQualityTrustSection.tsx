@@ -23,6 +23,7 @@ import {
   BenefitCard,
 } from '../types';
 import { DEFAULT_QUALITY_TRUST, DEFAULT_PRODUCT_BENEFITS } from '../context/StoreContentContext';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 interface AdminQualityTrustSectionProps {
   qualityTrust: QualityTrustConfig;
@@ -145,9 +146,9 @@ export const AdminQualityTrustSection: React.FC<AdminQualityTrustSectionProps> =
     setIsSavingCloud(true);
     try {
       await saveAllToFirebase();
-      showToast('All Quality, Trust & Benefits changes synced to Firestore!');
+      showToast('All Quality, Trust & Benefits changes synced to Hostinger MariaDB!');
     } catch (e) {
-      showToast('Error syncing to Firestore. Check console.');
+      showToast('Error syncing to Hostinger MariaDB. Check console.');
     } finally {
       setIsSavingCloud(false);
     }
@@ -163,7 +164,7 @@ export const AdminQualityTrustSection: React.FC<AdminQualityTrustSectionProps> =
               <ShieldCheck className="w-3.5 h-3.5 text-[#D4B66A]" />
               <span>CONTENT & PURITY PROTOCOL</span>
             </span>
-            <span className="text-xs text-white/50">• Firestore Live Persist</span>
+            <span className="text-xs text-white/50">• Hostinger MariaDB Persist</span>
           </div>
           <h2 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#F7F3E8]">
             Quality &amp; Trust &amp; Product Benefits
@@ -180,7 +181,7 @@ export const AdminQualityTrustSection: React.FC<AdminQualityTrustSectionProps> =
             className="px-4 py-2.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all disabled:opacity-50"
           >
             <Cloud className="w-4 h-4" />
-            <span>{isSavingCloud ? 'Saving to Firestore...' : 'Sync Firestore Now'}</span>
+            <span>{isSavingCloud ? 'Saving to MariaDB...' : 'Sync MariaDB Now'}</span>
           </button>
           <a
             href="/#quality-trust-section"
@@ -524,8 +525,11 @@ export const AdminQualityTrustSection: React.FC<AdminQualityTrustSectionProps> =
                           {editingCardForm.imageUrl && (
                             <div className="mt-1.5 h-16 w-28 rounded-xs overflow-hidden border border-[#10110F]/20">
                               <img
-                                src={editingCardForm.imageUrl}
+                                key={normalizeImageUrl(editingCardForm.imageUrl)}
+                                src={normalizeImageUrl(editingCardForm.imageUrl)}
                                 alt="Preview"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => handleImageError(e)}
                                 className="w-full h-full object-cover"
                               />
                             </div>
@@ -561,8 +565,11 @@ export const AdminQualityTrustSection: React.FC<AdminQualityTrustSectionProps> =
                         <div className="flex items-start gap-4">
                           <div className="w-24 h-24 rounded-xs overflow-hidden border border-[#10110F]/15 shrink-0 bg-black/10">
                             <img
-                              src={card.imageUrl}
+                              key={normalizeImageUrl(card.imageUrl)}
+                              src={normalizeImageUrl(card.imageUrl)}
                               alt={card.title}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImageError(e)}
                               className="w-full h-full object-cover"
                             />
                           </div>
@@ -770,8 +777,11 @@ export const AdminQualityTrustSection: React.FC<AdminQualityTrustSectionProps> =
                         <div className="flex items-start gap-4">
                           <div className="w-24 h-24 rounded-xs overflow-hidden border border-[#10110F]/15 shrink-0 bg-black/10">
                             <img
-                              src={benefit.imageUrl}
+                              key={normalizeImageUrl(benefit.imageUrl)}
+                              src={normalizeImageUrl(benefit.imageUrl)}
                               alt={benefit.title}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImageError(e)}
                               className="w-full h-full object-cover"
                             />
                           </div>

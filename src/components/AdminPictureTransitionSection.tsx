@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { HeroBannerConfig, DEFAULT_HERO_PICTURES } from '../context/StoreContentContext';
 import { HeroSlideImage } from '../types';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 interface AdminPictureTransitionSectionProps {
   hero: HeroBannerConfig;
@@ -130,8 +131,8 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
 
     const newSlide: HeroSlideImage = {
       id: `pic-${Date.now()}`,
-      imageUrl: newUrl.trim(),
-      mobileImageUrl: newMobileUrl.trim() || undefined,
+      imageUrl: normalizeImageUrl(newUrl),
+      mobileImageUrl: normalizeImageUrl(newMobileUrl) || undefined,
       title: newTitle.trim() || 'Himalayan Shilajit Picture',
       linkUrl: newLink.trim() || '/shop',
       altText: newTitle.trim() || 'Titan Shilajit Picture',
@@ -230,9 +231,11 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
         <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-[#0A0B0A] rounded-xs overflow-hidden border border-white/10 group">
           {activePreview && (
             <img
-              key={activePreview.imageUrl}
-              src={activePreview.imageUrl}
+              key={normalizeImageUrl(activePreview.imageUrl)}
+              src={normalizeImageUrl(activePreview.imageUrl)}
               alt={activePreview.altText || activePreview.title || 'Transition Preview'}
+              referrerPolicy="no-referrer"
+              onError={(e) => handleImageError(e)}
               className="w-full h-full object-cover object-center animate-in fade-in duration-500"
             />
           )}
@@ -494,12 +497,12 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
             {newUrl.trim() && (
               <div className="flex items-center gap-3 p-2 bg-white rounded-xs border border-[#10110F]/10">
                 <img
-                  src={newUrl}
+                  key={normalizeImageUrl(newUrl)}
+                  src={normalizeImageUrl(newUrl)}
                   alt="Preview"
+                  referrerPolicy="no-referrer"
                   className="w-16 h-12 object-cover rounded-xs border border-[#10110F]/10"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = 'none';
-                  }}
+                  onError={(e) => handleImageError(e)}
                 />
                 <span className="text-[11px] text-[#66704B]">Image preview ready</span>
               </div>
@@ -548,8 +551,11 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                     title="Click to preview this slide above"
                   >
                     <img
-                      src={slide.imageUrl}
+                      key={normalizeImageUrl(slide.imageUrl)}
+                      src={normalizeImageUrl(slide.imageUrl)}
                       alt={slide.title || 'Slide thumbnail'}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleImageError(e)}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
                     <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-[9px] font-bold uppercase">
@@ -567,7 +573,7 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                     <input
                       type="url"
                       value={slide.imageUrl}
-                      onChange={(e) => handleUpdateSlide(slide.id, { imageUrl: e.target.value })}
+                      onChange={(e) => handleUpdateSlide(slide.id, { imageUrl: normalizeImageUrl(e.target.value) })}
                       className="w-full px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs font-mono bg-white"
                     />
                   </div>

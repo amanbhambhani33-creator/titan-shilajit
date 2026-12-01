@@ -382,10 +382,22 @@ export interface ThemeFontConfig {
   displayFont: string;
 }
 
+export interface StoreOffersConfig {
+  freeShippingEnabled: boolean;
+  shippingFee: number;
+  shippingCarrier?: string;
+  prepaidDiscountEnabled: boolean;
+  prepaidDiscountAmount: number;
+  firstOrderCouponCode: string;
+  firstOrderDiscountAmount: number;
+  supportPhone: string;
+  supportEmail: string;
+  announcementText?: string;
+}
+
 declare global {
   interface Window {
     Razorpay?: any;
   }
 }
-
 

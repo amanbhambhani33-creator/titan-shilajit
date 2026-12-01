@@ -1,6 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Upload, X, Image as ImageIcon, Plus, ArrowLeft, ArrowRight, Check, Star, Link as LinkIcon, ExternalLink, Globe, DownloadCloud, Loader2, Zap } from 'lucide-react';
-import { normalizeImageUrl, handleImageError, downloadAndCacheImageUrl, DEFAULT_PRODUCT_FALLBACK } from '../utils/imageUrl';
+import {
+  normalizeImageUrl,
+  handleImageError,
+  downloadAndCacheImageUrl,
+  uploadImageDataUrlToHostinger,
+} from '../utils/imageUrl';
 
 interface AdminProductImageUploaderProps {
   images: string[];
@@ -8,9 +13,8 @@ interface AdminProductImageUploaderProps {
   coverImage?: string;
   onCoverChange?: (url: string) => void;
   maxImages?: number;
+  uploadFolder?: string;
 }
-
-const DEFAULT_FALLBACK_IMAGE = DEFAULT_PRODUCT_FALLBACK;
 
 export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps> = ({
   images,
@@ -18,6 +22,7 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
   coverImage,
   onCoverChange,
   maxImages = 6,
+  uploadFolder = 'products',
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [urlInput, setUrlInput] = useState('');
@@ -80,43 +85,43 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
     }
 
     setIsProcessing(true);
-    setUploadNotice('Optimizing and saving images to server storage...');
+    setUploadNotice('Uploading and saving image(s) to Hostinger storage...');
 
     const filesToProcess = (Array.from(files) as File[]).slice(0, remainingSlots);
     try {
       const processedUrls: string[] = [];
+      let hostingerCount = 0;
+      let lastError = '';
       for (const file of filesToProcess) {
         const dataUrl = await compressFile(file);
-        let permanentUrl = dataUrl;
-        try {
-          const res = await fetch('/api/upload-image', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ dataUrl, filename: file.name }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.url) {
-              permanentUrl = data.url;
-            }
-          }
-        } catch (uploadErr) {
-          console.warn('Image upload endpoint notice:', uploadErr);
+        const uploaded = await uploadImageDataUrlToHostinger(dataUrl, file.name, uploadFolder);
+        if (uploaded.storedOnHostinger && uploaded.url) {
+          processedUrls.push(uploaded.url);
+          hostingerCount += 1;
+        } else {
+          lastError = uploaded.error || 'Hostinger upload failed';
         }
-        processedUrls.push(permanentUrl);
       }
-      const updated = [...safeImages, ...processedUrls].slice(0, maxImages);
-      onChange(updated);
-      if (onCoverChange && updated[0]) {
-        onCoverChange(updated[0]);
+      if (processedUrls.length > 0) {
+        const updated = [...safeImages, ...processedUrls].slice(0, maxImages);
+        onChange(updated);
+        if (onCoverChange && updated[0]) {
+          onCoverChange(updated[0]);
+        }
+        setUploadNotice(
+          `Saved ${hostingerCount} image(s) permanently to Hostinger (/uploads/...). Click Save Product to lock it in MariaDB.`
+        );
+      } else {
+        setUploadNotice(
+          `Could not store image on Hostinger (${lastError}). Please verify admin sign-in and try again.`
+        );
       }
-      setUploadNotice(`Saved ${processedUrls.length} image(s) successfully!`);
     } catch (err) {
       console.error('Error reading files:', err);
       setUploadNotice('Failed to process image file.');
     } finally {
       setIsProcessing(false);
-      setTimeout(() => setUploadNotice(null), 3500);
+      setTimeout(() => setUploadNotice(null), 5000);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -172,7 +177,7 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
     setUploadNotice('Downloading and caching image permanently on server storage...');
 
     try {
-      const result = await downloadAndCacheImageUrl(targetUrl, 'product-url');
+      const result = await downloadAndCacheImageUrl(targetUrl, 'product-url', uploadFolder);
       if (result.success && result.url) {
         const next = [...safeImages];
         const idx = targetIndex !== undefined && targetIndex >= 0 ? targetIndex : next.indexOf(targetUrl);
@@ -185,15 +190,15 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
         if (onCoverChange && (idx === 0 || idx === -1)) {
           onCoverChange(result.url);
         }
-        setUploadNotice('Image saved to server storage permanently (/uploads/...)!');
+        setUploadNotice('Image held permanently on Hostinger (/uploads/...)!');
       } else {
-        setUploadNotice('Direct URL active with automatic proxy fallback.');
+        setUploadNotice(result.error || 'Direct URL active with automatic proxy fallback.');
       }
     } catch {
       setUploadNotice('Direct URL active with automatic proxy fallback.');
     } finally {
       setIsProcessing(false);
-      setTimeout(() => setUploadNotice(null), 3500);
+      setTimeout(() => setUploadNotice(null), 4000);
     }
   };
 
@@ -296,11 +301,12 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xs border-2 border-[#183D27]/40 bg-[#F7F3E8] overflow-hidden shrink-0 flex items-center justify-center relative group">
             {safeImages[0] ? (
               <img
+                key={safeImages[0]}
                 src={safeImages[0]}
                 alt="Product Cover"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain p-0.5"
-                onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
+                onError={(e) => handleImageError(e)}
               />
             ) : (
               <div className="text-center p-1">
@@ -455,11 +461,12 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
                   }`}
                 >
                   <img
+                    key={imgUrl}
                     src={imgUrl}
                     alt={`Image ${index + 1}`}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-contain p-1 bg-white"
-                    onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
+                    onError={(e) => handleImageError(e)}
                   />
 
                   {/* Header Badge */}

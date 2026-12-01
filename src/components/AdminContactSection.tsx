@@ -531,7 +531,7 @@ export const AdminContactSection: React.FC<AdminContactSectionProps> = ({ onSucc
         {/* Submit Bar */}
         <div className="flex items-center justify-between pt-4 border-t border-[#10110F]/10">
           <span className="text-xs text-[#66704B]">
-            All updates sync automatically to Firestore and Hostinger database.
+            All updates sync automatically to your Hostinger MariaDB database.
           </span>
           <button
             type="submit"

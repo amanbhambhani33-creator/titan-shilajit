@@ -161,7 +161,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
       createdAt: new Date().toISOString(),
     };
 
-    // 1. Post to Server / Firestore
+    // 1. Post to Hostinger Node.js + MariaDB Backend
     try {
       const res = await fetch('/api/returns/submit', {
         method: 'POST',
@@ -293,7 +293,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                 Request Recorded & Opening WhatsApp!
               </h4>
               <p className="text-xs text-[#66704B] max-w-md mx-auto leading-relaxed">
-                Your {requestType === 'cancellation_6h' ? 'order cancellation' : 'product return'} has been logged in our Firestore database. We are redirecting you to our official <strong>WhatsApp Concierge (+91 99584 74229)</strong> for instant review and approval.
+                Your {requestType === 'cancellation_6h' ? 'order cancellation' : 'product return'} has been logged in our Hostinger store database. We are redirecting you to our official <strong>WhatsApp Concierge (+91 99584 74229)</strong> for instant review and approval.
               </p>
               <div className="pt-3">
                 <button

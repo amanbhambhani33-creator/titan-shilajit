@@ -36,6 +36,9 @@ import {
 import { OrderRecord } from '../types';
 import { formatDateTime, getOrderTimeInfo } from '../utils/orderPolicy';
 import { printOrderInvoice } from '../utils/printInvoice';
+import { authFetch } from '../utils/authSession';
+import { useStoreContent } from '../context/StoreContentContext';
+import { AdminGoogleSheetTracker } from './AdminGoogleSheetTracker';
 
 interface AdminOrdersSectionProps {
   orders: OrderRecord[];
@@ -43,6 +46,7 @@ interface AdminOrdersSectionProps {
 }
 
 export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, onToast }) => {
+  const { refreshOrders } = useStoreContent();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'online' | 'cod' | 'returns'>('all');
   const [returnRequests, setReturnRequests] = useState<any[]>([]);
@@ -55,7 +59,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
   const fetchReturns = async () => {
     setIsLoadingReturns(true);
     try {
-      const res = await fetch('/api/returns');
+      const res = await authFetch('/api/returns');
       const data = await res.json();
       if (data && Array.isArray(data.returns)) {
         setReturnRequests(data.returns);
@@ -109,12 +113,13 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
   const [shipmentResult, setShipmentResult] = useState<any>(null);
   const [copiedShipmentCurl, setCopiedShipmentCurl] = useState(false);
 
-  // Delhivery Settings State
+  // Delhivery Settings State (token fetched as masked preview from server env/MariaDB)
   const [delhiverySettings, setDelhiverySettings] = useState({
-    token: 'a6b0c403ff9862f2736c43477df76d318bfd6809',
+    token: '',
     baseUrl: 'https://track.delhivery.com',
     pickupLocation: 'SHRI RAM TRADERS 1 B2B',
   });
+  const [hasConfiguredToken, setHasConfiguredToken] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [isTestingToken, setIsTestingToken] = useState(false);
   const [tokenTestResult, setTokenTestResult] = useState<{ valid: boolean; message: string } | null>(null);
@@ -134,13 +139,14 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
 
   // Load existing Delhivery & Razorpay configs on mount
   useEffect(() => {
-    fetch('/api/delhivery/config')
+    authFetch('/api/delhivery/config')
       .then((r) => r.json())
       .then((d) => {
         if (d && d.success) {
+          setHasConfiguredToken(Boolean(d.hasToken || d.configured));
           setDelhiverySettings((prev) => ({
             ...prev,
-            token: d.token || prev.token,
+            token: d.tokenPreview || prev.token,
             baseUrl: d.baseUrl || prev.baseUrl,
             pickupLocation: d.pickupLocation || prev.pickupLocation,
           }));
@@ -192,7 +198,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
     setShipmentLoading(true);
     setShipmentResult(null);
     try {
-      const res = await fetch('/api/delhivery/create-shipment', {
+      const res = await authFetch('/api/delhivery/create-shipment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -236,14 +242,18 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
     setIsTestingToken(true);
     setTokenTestResult(null);
     try {
-      const res = await fetch('/api/delhivery/test-token', {
+      const candidate = delhiverySettings.token.trim();
+      const tokenPayload =
+        candidate && !candidate.startsWith('••••') ? candidate : undefined;
+      const res = await authFetch('/api/delhivery/test-token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: delhiverySettings.token }),
+        body: JSON.stringify({ token: tokenPayload }),
       });
       const data = await res.json();
       setTokenTestResult(data);
       if (data.valid) {
+        setHasConfiguredToken(true);
         onToast('Delhivery Token verified and active!');
       } else {
         onToast(`Delhivery authentication notice: ${data.message}`);
@@ -264,7 +274,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
     setIsRegisteringWarehouse(true);
     setWarehouseRegResult(null);
     try {
-      const res = await fetch('/api/delhivery/register-warehouse', {
+      const res = await authFetch('/api/delhivery/register-warehouse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -295,14 +305,25 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
     e.preventDefault();
     setIsSavingSettings(true);
     try {
-      const res = await fetch('/api/delhivery/config', {
+      const candidate = delhiverySettings.token.trim();
+      const payload = {
+        ...delhiverySettings,
+        token: candidate && !candidate.startsWith('••••') ? candidate : undefined,
+      };
+      const res = await authFetch('/api/delhivery/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(delhiverySettings),
+        body: JSON.stringify(payload),
       });
       const d = await res.json();
       if (d.success) {
-        onToast('Delhivery settings updated successfully in server runtime and Firestore!');
+        setHasConfiguredToken(Boolean(d.hasToken || d.configured));
+        if (d.tokenPreview) {
+          setDelhiverySettings((prev) => ({ ...prev, token: d.tokenPreview }));
+        }
+        onToast('Delhivery settings updated successfully in Hostinger MariaDB!');
+      } else {
+        onToast(d.error || 'Failed to update Delhivery settings.');
       }
     } catch (e) {
       onToast('Failed to update Delhivery settings.');
@@ -315,7 +336,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
     setIsTestingRazorpay(true);
     setRazorpayTestResult(null);
     try {
-      const res = await fetch('/api/razorpay/test-keys', {
+      const res = await authFetch('/api/razorpay/test-keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -342,7 +363,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
     e.preventDefault();
     setIsSavingRazorpay(true);
     try {
-      const res = await fetch('/api/razorpay/config', {
+      const res = await authFetch('/api/razorpay/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -357,7 +378,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
           configured: true,
           isTest: razorpaySettings.keyId.startsWith('rzp_test_'),
         }));
-        onToast('Razorpay gateway settings saved permanently to Firestore!');
+        onToast('Razorpay gateway settings saved permanently to Hostinger MariaDB!');
       } else {
         onToast(data.error || 'Failed to save Razorpay settings.');
       }
@@ -417,7 +438,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
   const handleSyncWithDelhivery = async (orderNumber: string) => {
     setSyncingOrderNum(orderNumber);
     try {
-      const res = await fetch('/api/delhivery/sync-order', {
+      const res = await authFetch('/api/delhivery/sync-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderNumber }),
@@ -425,7 +446,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
       const data = await res.json();
       if (data.success) {
         onToast(`Dispatched to Delhivery! AWB: ${data.shipment?.waybill}`);
-        setTimeout(() => window.location.reload(), 1200);
+        await refreshOrders();
       } else {
         onToast(`Delhivery notice: ${data.message || data.error || 'Check error details'}`);
       }
@@ -443,11 +464,11 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
           command: 'uvx',
           args: ['d1-mcp-mint@latest'],
           env: {
-            D1_CLIENT_ID: 'ucp-service-cli',
-            D1_CLIENT_SECRET: '6SQOQUTNWO35ZPD8HM8WUM5H0QDVLSRB',
+            D1_CLIENT_ID: '<YOUR_DELHIVERY_CLIENT_ID>',
+            D1_CLIENT_SECRET: '<YOUR_DELHIVERY_CLIENT_SECRET>',
             D1_AUTH_URL: 'https://ucp-auth.delhivery.com/facelessvoid',
-            D1_REALM: 'ucp-VP8CLTGCB018',
-            D1_CLIENT_CMS: 'cms::client::8eeb921b-bbde-11f1-8d4f-02ffcaa300af',
+            D1_REALM: '<YOUR_DELHIVERY_REALM>',
+            D1_CLIENT_CMS: '<YOUR_DELHIVERY_CLIENT_CMS>',
             D1_MCP_URL: 'https://mcp-client.delhivery.com/mcp',
           },
         },
@@ -538,6 +559,9 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
           </span>
         </div>
       </div>
+
+      {/* Google Sheets Live Order Tracking */}
+      <AdminGoogleSheetTracker orders={orders} onToast={onToast} />
 
       {/* Delhivery One MCP Server & Coding Agents Card */}
       <div className="bg-white rounded-xs border border-[#183D27]/30 p-5 sm:p-6 shadow-xs space-y-4">
@@ -856,7 +880,11 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
                 <button
                   type="button"
                   onClick={() => {
-                    const c = `curl --request GET \\\n\t--url 'https://staging-express.delhivery.com/c/api/pin-codes/json/?filter_codes=${testPin}' \\\n\t--header 'Authorization: Token ${delhiverySettings.token}'`;
+                    const safeTokenLabel =
+                      delhiverySettings.token && !delhiverySettings.token.startsWith('••••')
+                        ? delhiverySettings.token
+                        : '<YOUR_DELHIVERY_TOKEN>';
+                    const c = `curl --request GET \\\n\t--url '${delhiverySettings.baseUrl}/c/api/pin-codes/json/?filter_codes=${testPin}' \\\n\t--header 'Authorization: Token ${safeTokenLabel}'`;
                     navigator.clipboard.writeText(c);
                     setCopiedPinCurl(true);
                     onToast('Pincode curl command copied!');
@@ -870,8 +898,12 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
               </div>
               <pre className="p-3 rounded-xs bg-[#10110F] text-[#D4B66A] font-mono text-[11px] overflow-x-auto leading-relaxed">
 {`curl --request GET \\
-\t--url 'https://staging-express.delhivery.com/c/api/pin-codes/json/?filter_codes=${testPin}' \\
-\t--header 'Authorization: Token ${delhiverySettings.token}'`}
+\t--url '${delhiverySettings.baseUrl}/c/api/pin-codes/json/?filter_codes=${testPin}' \\
+\t--header 'Authorization: Token ${
+                  delhiverySettings.token && !delhiverySettings.token.startsWith('••••')
+                    ? delhiverySettings.token
+                    : '<YOUR_DELHIVERY_TOKEN>'
+                }'`}
               </pre>
             </div>
           </div>
@@ -1097,7 +1129,11 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
                 <button
                   type="button"
                   onClick={() => {
-                    const c = `curl --request POST \\\n\t--url https://staging-express.delhivery.com/api/cmu/create.json \\\n\t--header 'Accept: application/json' \\\n\t--header 'Authorization: Token ${delhiverySettings.token}' \\\n\t--header 'Content-Type: application/json' \\\n\t--data 'format=json&data={\n  "shipments": [\n    {\n      "name": "${shipmentForm.name}",\n      "add": "${shipmentForm.add}",\n      "pin": "${shipmentForm.pin}",\n      "city": "${shipmentForm.city}",\n      "state": "${shipmentForm.state}",\n      "country": "India",\n      "phone": "${shipmentForm.phone}",\n      "order": "${shipmentForm.order}",\n      "payment_mode": "${shipmentForm.payment_mode}",\n      "products_desc": "Titan Pure Himalayan Shilajit 20g",\n      "hsn_code": "30049011",\n      "total_amount": "${shipmentForm.total_amount}",\n      "shipment_width": "100",\n      "shipment_height": "100",\n      "weight": "250",\n      "shipping_mode": "${shipmentForm.shipping_mode}"\n    }\n  ],\n  "pickup_location": {\n    "name": "${shipmentForm.pickup_location}"\n  }\n}'`;
+                    const safeTokenLabel =
+                      delhiverySettings.token && !delhiverySettings.token.startsWith('••••')
+                        ? delhiverySettings.token
+                        : '<YOUR_DELHIVERY_TOKEN>';
+                    const c = `curl --request POST \\\n\t--url ${delhiverySettings.baseUrl}/api/cmu/create.json \\\n\t--header 'Accept: application/json' \\\n\t--header 'Authorization: Token ${safeTokenLabel}' \\\n\t--header 'Content-Type: application/json' \\\n\t--data 'format=json&data={\n  "shipments": [\n    {\n      "name": "${shipmentForm.name}",\n      "add": "${shipmentForm.add}",\n      "pin": "${shipmentForm.pin}",\n      "city": "${shipmentForm.city}",\n      "state": "${shipmentForm.state}",\n      "country": "India",\n      "phone": "${shipmentForm.phone}",\n      "order": "${shipmentForm.order}",\n      "payment_mode": "${shipmentForm.payment_mode}",\n      "products_desc": "Titan Pure Himalayan Shilajit 20g",\n      "hsn_code": "30049011",\n      "total_amount": "${shipmentForm.total_amount}",\n      "shipment_width": "100",\n      "shipment_height": "100",\n      "weight": "250",\n      "shipping_mode": "${shipmentForm.shipping_mode}"\n    }\n  ],\n  "pickup_location": {\n    "name": "${shipmentForm.pickup_location}"\n  }\n}'`;
                     navigator.clipboard.writeText(c);
                     setCopiedShipmentCurl(true);
                     onToast('Shipment creation curl command copied!');
@@ -1111,9 +1147,13 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
               </div>
               <pre className="p-3 rounded-xs bg-[#10110F] text-[#D4B66A] font-mono text-[11px] overflow-x-auto leading-relaxed">
 {`curl --request POST \\
-\t--url https://staging-express.delhivery.com/api/cmu/create.json \\
+\t--url ${delhiverySettings.baseUrl}/api/cmu/create.json \\
 \t--header 'Accept: application/json' \\
-\t--header 'Authorization: Token ${delhiverySettings.token}' \\
+\t--header 'Authorization: Token ${
+                  delhiverySettings.token && !delhiverySettings.token.startsWith('••••')
+                    ? delhiverySettings.token
+                    : '<YOUR_DELHIVERY_TOKEN>'
+                }' \\
 \t--header 'Content-Type: application/json' \\
 \t--data 'format=json&data={
   "shipments": [
@@ -1198,7 +1238,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[11px] font-bold uppercase text-[#10110F]">
-                    Delhivery API Token
+                    Delhivery API Token {hasConfiguredToken ? '(Configured on Server)' : ''}
                   </label>
                   <button
                     type="button"
@@ -1212,15 +1252,20 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
                 </div>
                 <input
                   type="text"
-                  required
+                  required={!hasConfiguredToken}
                   value={delhiverySettings.token}
                   onChange={(e) => {
                     setDelhiverySettings({ ...delhiverySettings, token: e.target.value });
                     setTokenTestResult(null);
                   }}
-                  placeholder="e.g. your_active_token"
+                  placeholder={hasConfiguredToken ? 'Configured in server secrets (leave as-is or override)' : 'e.g. your_active_token'}
                   className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono font-bold"
                 />
+                {hasConfiguredToken && !tokenTestResult && (
+                  <p className="text-[10px] mt-1 text-emerald-700 font-medium">
+                    ✓ Delivery secret loaded from server configuration. Click &ldquo;Test Token&rdquo; to verify live connectivity.
+                  </p>
+                )}
                 {tokenTestResult && (
                   <p className={`text-[10.5px] mt-1 font-medium ${tokenTestResult.valid ? 'text-emerald-700' : 'text-amber-700'}`}>
                     {tokenTestResult.valid ? '✓ ' : '⚠ '}{tokenTestResult.message}
@@ -1424,7 +1469,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
                   Generate or copy your <strong>Key ID</strong> and <strong>Key Secret</strong>.
                 </li>
                 <li>
-                  Click &ldquo;Test Keys&rdquo; above to verify connectivity, then click &ldquo;Save Razorpay Settings&rdquo;. The keys will be securely persisted in Firestore and used for all future UPI, Card, and NetBanking payments.
+                  Click &ldquo;Test Keys&rdquo; above to verify connectivity, then click &ldquo;Save Razorpay Settings&rdquo;. The keys will be securely persisted in Hostinger MariaDB and used for all future UPI, Card, and NetBanking payments.
                 </li>
               </ul>
             </div>
@@ -1618,7 +1663,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
               Orders, Razorpay Payments & Delhivery Tracking
             </h3>
             <p className="text-xs text-[#66704B]">
-              Real-time synchronization with Firestore and Delhivery One shipping partner.
+              Real-time synchronization with Hostinger MariaDB and Delhivery One shipping partner.
             </p>
           </div>
 
@@ -1928,7 +1973,7 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
                         <div className="p-3.5 rounded-xs bg-amber-50 border border-amber-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                           <div className="space-y-0.5">
                             <strong className="text-amber-900 block font-bold">
-                              Saved in Firestore • Pending Delhivery Dashboard Manifestation
+                              Saved in Hostinger MariaDB • Pending Delhivery Dashboard Manifestation
                             </strong>
                             <p className="text-amber-800 text-[11px]">
                               {order.deliveryDetails?.delhiveryError || 'Click below to push and create this shipment on your Delhivery One account.'}

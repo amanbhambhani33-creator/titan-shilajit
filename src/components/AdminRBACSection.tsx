@@ -23,7 +23,7 @@ import {
   ExternalLink,
   ChevronDown,
 } from 'lucide-react';
-import { useAuth, DEFAULT_ROLE_PERMISSIONS, PERMANENT_SUPER_ADMIN_EMAILS } from '../context/AuthContext';
+import { useAuth, DEFAULT_ROLE_PERMISSIONS } from '../context/AuthContext';
 import { AdminRole, AdminPermissions, AdminUserRecord, AccessRequestRecord } from '../types';
 
 interface AdminRBACSectionProps {
@@ -32,17 +32,14 @@ interface AdminRBACSectionProps {
 
 export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) => {
   const {
-    user,
-    currentProfile,
-    isSuperAdmin,
     adminUsers,
     accessRequests,
     approveAccessRequest,
     rejectAccessRequest,
     updateAdminUser,
+    createAdminUser,
     revokeAdminAccess,
     deleteAdminUser,
-    hasPermission,
   } = useAuth();
 
   // Selected Tab inside RBAC Section
@@ -53,7 +50,7 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
   const [approvalRole, setApprovalRole] = useState<AdminRole>('store_manager');
   const [approvalPassword, setApprovalPassword] = useState<string>('');
   const [approvalPermissions, setApprovalPermissions] = useState<AdminPermissions>(DEFAULT_ROLE_PERMISSIONS.store_manager);
-  const [showApprovalPassword, setShowApprovalPassword] = useState<boolean>(true);
+  const [showApprovalPassword, setShowApprovalPassword] = useState<boolean>(false);
 
   // Manual User Creation State
   const [newAdminName, setNewAdminName] = useState('');
@@ -62,9 +59,9 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
   const [newAdminPassword, setNewAdminPassword] = useState('');
   const [newAdminPermissions, setNewAdminPermissions] = useState<AdminPermissions>(DEFAULT_ROLE_PERMISSIONS.store_manager);
 
-  // Password Visibility toggles for existing admins in table
-  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // Optional password reset drawer per admin
+  const [resettingAdminId, setResettingAdminId] = useState<string | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState<string>('');
 
   // Filter state
   const [roleFilter, setRoleFilter] = useState<string>('all');
@@ -100,48 +97,45 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
     e.preventDefault();
     if (!approvingRequest) return;
 
-    if (!approvalPassword.trim()) {
-      alert('Please provide or generate a login password for the approved admin.');
+    if (approvalPassword.trim() && approvalPassword.trim().length < 8) {
+      onToast('Password must be at least 8 characters if overriding.');
       return;
     }
 
     const success = await approveAccessRequest(
       approvingRequest.id,
       approvalRole,
-      approvalPassword.trim(),
+      approvalPassword.trim() || undefined,
       approvalPermissions
     );
 
     if (success) {
-      onToast(`Approved ${approvingRequest.email}! Generated password: ${approvalPassword}`);
+      onToast(`Approved ${approvingRequest.email} as ${approvalRole.replace('_', ' ')}.`);
       setApprovingRequest(null);
     } else {
-      alert('Could not approve request. Please try again.');
+      onToast('Could not approve request. Verify Super Admin permissions.');
     }
   };
 
   const handleReject = async (reqId: string, email: string) => {
     if (confirm(`Are you sure you want to decline the access request for ${email}?`)) {
-      await rejectAccessRequest(reqId, 'Declined by Super Admin');
+      await rejectAccessRequest(reqId);
       onToast(`Declined request for ${email}`);
     }
   };
 
-  const handleTogglePasswordVisibility = (adminId: string) => {
-    setVisiblePasswords((prev) => ({
-      ...prev,
-      [adminId]: !prev[adminId],
-    }));
-  };
-
-  const handleCopyPassword = (text: string, id: string) => {
-    try {
-      navigator.clipboard.writeText(text);
-      setCopiedKey(id);
-      setTimeout(() => setCopiedKey(null), 2000);
-      onToast('Password copied to clipboard!');
-    } catch (e) {
-      onToast(`Password: ${text}`);
+  const handleResetAdminPassword = async (adminId: string, email: string) => {
+    if (resetPasswordValue.trim().length < 8) {
+      onToast('New password must be at least 8 characters.');
+      return;
+    }
+    const ok = await updateAdminUser(adminId, { assignedPassword: resetPasswordValue.trim() });
+    if (ok) {
+      onToast(`Password updated securely for ${email}.`);
+      setResettingAdminId(null);
+      setResetPasswordValue('');
+    } else {
+      onToast('Failed to update password.');
     }
   };
 
@@ -164,35 +158,26 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
 
   const handleCreateManualAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAdminEmail.trim() || !newAdminName.trim() || !newAdminPassword.trim()) {
-      alert('Please fill in Name, Email, and Password.');
+    if (!newAdminEmail.trim() || !newAdminName.trim() || newAdminPassword.trim().length < 8) {
+      onToast('Please enter Name, Email, and a Password of at least 8 characters.');
       return;
     }
 
     const cleanEmail = newAdminEmail.trim().toLowerCase();
-    const newAdmin: AdminUserRecord = {
-      id: cleanEmail.replace(/[^a-zA-Z0-9]/g, '_'),
-      email: cleanEmail,
+    const res = await createAdminUser({
       name: newAdminName.trim(),
+      email: cleanEmail,
       role: newAdminRole,
-      isPermanent: PERMANENT_SUPER_ADMIN_EMAILS.includes(cleanEmail),
-      status: 'active',
-      assignedPassword: newAdminPassword.trim(),
-      permissions: newAdminPermissions,
-      createdAt: new Date().toISOString(),
-      approvedBy: user?.email || 'Super Admin',
-      approvedAt: new Date().toISOString(),
-    };
-
-    // Update in context
-    await updateAdminUser(newAdmin.id, {
-      role: newAdminRole,
-      status: 'active',
-      assignedPassword: newAdminPassword.trim(),
+      password: newAdminPassword.trim(),
       permissions: newAdminPermissions,
     });
 
-    onToast(`Created admin account for ${cleanEmail}! Password: ${newAdminPassword}`);
+    if (!res.success) {
+      onToast(res.error || 'Could not create admin account.');
+      return;
+    }
+
+    onToast(`Created admin account for ${cleanEmail} with scrypt password protection.`);
     setNewAdminName('');
     setNewAdminEmail('');
     setNewAdminPassword('');
@@ -276,10 +261,10 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
             <ShieldCheck className="w-4 h-4 text-[#25D366]" />
           </div>
           <div className="text-sm font-bold text-[#183D27] uppercase">
-            Master Pass + RBAC
+            Scrypt Hash + Sessions
           </div>
           <p className="text-[11px] text-[#10110F]/60 mt-1">
-            Full Firestore permission sync
+            Hostinger MariaDB RBAC sync
           </p>
         </div>
       </div>
@@ -445,15 +430,8 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] text-[#10110F]/60 font-mono">
-                        Password: <strong className="text-[#183D27]">{req.assignedPassword}</strong>
+                        Credential: <strong className="text-[#183D27]">Scrypt Encrypted</strong>
                       </span>
-                      <button
-                        onClick={() => handleCopyPassword(req.assignedPassword || '', req.id)}
-                        className="p-1 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] hover:text-[#D4B66A] text-[#10110F] border border-[#10110F]/20"
-                        title="Copy Password"
-                      >
-                        {copiedKey === req.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                      </button>
                     </div>
                   </div>
                 ))}
@@ -481,9 +459,8 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
 
           <div className="grid grid-cols-1 gap-4">
             {filteredAdmins.map((admin) => {
-              const isPermanent = admin.isPermanent || PERMANENT_SUPER_ADMIN_EMAILS.includes(admin.email.toLowerCase());
-              const isPasswordVisible = visiblePasswords[admin.id] || false;
-              const displayPassword = admin.assignedPassword || 'titan@1234';
+              const isPermanent = Boolean(admin.isPermanent);
+              const isResetting = resettingAdminId === admin.id;
 
               return (
                 <div
@@ -523,29 +500,56 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
                       </div>
                     </div>
 
-                    {/* Password Clearance Box */}
+                    {/* Secure Credential Controls */}
                     <div className="flex flex-wrap items-center gap-2 bg-[#F7F3E8] p-2.5 rounded-xs border border-[#10110F]/15">
                       <KeyRound className="w-4 h-4 text-[#B88A32]" />
-                      <span className="text-[11px] font-bold uppercase text-[#10110F]/70">Login Password:</span>
-                      <span className="font-mono text-xs font-bold text-[#183D27] px-2 py-0.5 bg-white rounded-xs border border-[#10110F]/10">
-                        {isPasswordVisible ? displayPassword : '••••••••••••'}
+                      <span className="text-[11px] font-bold uppercase text-[#10110F]/70">
+                        {isResetting ? 'New Password:' : 'Credential:'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePasswordVisibility(admin.id)}
-                        className="p-1 text-[#10110F]/60 hover:text-[#10110F]"
-                        title={isPasswordVisible ? 'Hide Password' : 'Show Password'}
-                      >
-                        {isPasswordVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyPassword(displayPassword, admin.id)}
-                        className="p-1 text-[#10110F]/60 hover:text-[#183D27]"
-                        title="Copy Password"
-                      >
-                        {copiedKey === admin.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      </button>
+                      {isResetting ? (
+                        <>
+                          <input
+                            type="password"
+                            value={resetPasswordValue}
+                            onChange={(e) => setResetPasswordValue(e.target.value)}
+                            placeholder="Min 8 chars"
+                            className="px-2 py-1 rounded-xs border border-[#10110F]/20 bg-white text-xs font-mono w-32"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleResetAdminPassword(admin.id, admin.email)}
+                            className="px-2.5 py-1 rounded-xs bg-[#183D27] text-[#F7F3E8] text-[10px] font-bold uppercase"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResettingAdminId(null);
+                              setResetPasswordValue('');
+                            }}
+                            className="px-2 py-1 text-[10px] text-stone-600 font-bold uppercase"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-mono text-[11px] font-semibold text-[#183D27] px-2 py-0.5 bg-white rounded-xs border border-[#10110F]/10">
+                            Scrypt Encrypted
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResettingAdminId(admin.id);
+                              setResetPasswordValue('');
+                            }}
+                            className="px-2 py-0.5 rounded-xs bg-white hover:bg-[#183D27] hover:text-[#F7F3E8] text-[#10110F] text-[10px] font-bold uppercase border border-[#10110F]/15 transition-colors"
+                          >
+                            Reset Password
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -565,7 +569,7 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
                         { key: 'canEditProducts', label: 'Products & Pricing' },
                         { key: 'canEditBanners', label: 'Hero & Launches' },
                         { key: 'canEditContent', label: 'Developer Copy' },
-                        { key: 'canSyncCloud', label: 'Firestore Sync' },
+                        { key: 'canSyncCloud', label: 'Hostinger DB Sync' },
                         { key: 'canExportData', label: 'Backup & Export' },
                         { key: 'canManageUsers', label: 'RBAC Team Admin' },
                       ].map((item) => {
@@ -740,7 +744,7 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
                   { key: 'canEditProducts', label: 'Catalog & Pricing' },
                   { key: 'canEditBanners', label: 'Hero & Launches' },
                   { key: 'canEditContent', label: 'Developer Text' },
-                  { key: 'canSyncCloud', label: 'Firestore Sync' },
+                  { key: 'canSyncCloud', label: 'Hostinger DB Sync' },
                   { key: 'canExportData', label: 'Export Backup' },
                   { key: 'canManageUsers', label: 'RBAC Team Admin' },
                 ].map((item) => (
@@ -825,7 +829,7 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold uppercase text-[#10110F]">
-                    Assigned Login Password
+                    Override Password (Optional)
                   </label>
                   <button
                     type="button"
@@ -839,9 +843,9 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
                 <div className="relative">
                   <input
                     type={showApprovalPassword ? 'text' : 'password'}
-                    required
                     value={approvalPassword}
                     onChange={(e) => setApprovalPassword(e.target.value)}
+                    placeholder="Leave blank to keep applicant's chosen password"
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono pr-16"
                   />
                   <button
@@ -853,7 +857,7 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
                   </button>
                 </div>
                 <p className="text-[10px] text-[#10110F]/60 mt-1">
-                  The applicant will see this password when checking their status on the login screen.
+                  Passwords are hashed server-side using scrypt and are never exposed in plaintext.
                 </p>
               </div>
 
@@ -866,7 +870,7 @@ export const AdminRBACSection: React.FC<AdminRBACSectionProps> = ({ onToast }) =
                     { key: 'canEditProducts', label: 'Products & Pricing' },
                     { key: 'canEditBanners', label: 'Banners & Launches' },
                     { key: 'canEditContent', label: 'Developer Copy' },
-                    { key: 'canSyncCloud', label: 'Firestore Sync' },
+                    { key: 'canSyncCloud', label: 'Hostinger DB Sync' },
                     { key: 'canExportData', label: 'Backup & Export' },
                     { key: 'canManageUsers', label: 'RBAC Team Admin' },
                   ].map((perm) => (

@@ -138,9 +138,9 @@ export const ProductDetailPage: React.FC = () => {
   if (isUserSelectedThumbnail && cleanProductImages[selectedImageIndex]) {
     displayImage = cleanProductImages[selectedImageIndex];
   } else if (hasExplicitVariantClick) {
-    displayImage = activeVariantImg || cleanProductImages[selectedImageIndex] || DEFAULT_PRODUCT_FALLBACK;
+    displayImage = activeVariantImg || cleanProductImages[selectedImageIndex] || '';
   } else {
-    displayImage = coverImg || activeVariantImg || cleanProductImages[0] || DEFAULT_PRODUCT_FALLBACK;
+    displayImage = coverImg || activeVariantImg || cleanProductImages[0] || '';
   }
 
   const displayPrice = currentPack ? currentPack.price : product.price;
@@ -223,7 +223,7 @@ export const ProductDetailPage: React.FC = () => {
                       isZooming ? 'scale-[2.3]' : 'scale-100'
                     }`}
                     style={isZooming ? { transformOrigin: `${zoomPos.x}% ${zoomPos.y}%` } : undefined}
-                    onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
+                    onError={(e) => handleImageError(e)}
                   />
 
                   {/* Amazon Zoom Hint Badge */}
@@ -309,7 +309,7 @@ export const ProductDetailPage: React.FC = () => {
                           : 'border-black/15 opacity-75 hover:opacity-100 hover:border-black/40'
                       }`}
                     >
-                      <img src={img} alt={`${product.name} thumbnail ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-full object-contain" onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)} />
+                      <img key={img} src={img} alt={`${product.name} thumbnail ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-full object-contain" onError={(e) => handleImageError(e)} />
                     </button>
                   );
                 })}

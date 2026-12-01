@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Zap } from 'lucide-react';
 import { useStoreContent, DEFAULT_PRODUCT_BENEFITS } from '../context/StoreContentContext';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 export const BenefitsSection: React.FC = () => {
   const { content } = useStoreContent();
@@ -95,8 +96,11 @@ export const BenefitsSection: React.FC = () => {
               {/* Image Area with warm contrast container */}
               <div className="relative aspect-[4/3.8] w-full overflow-hidden bg-[#EFE4D7]">
                 <img
-                  src={card.imageUrl}
+                  key={normalizeImageUrl(card.imageUrl)}
+                  src={normalizeImageUrl(card.imageUrl)}
                   alt={card.title}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleImageError(e)}
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#F4EDE4] via-transparent to-transparent opacity-80" />

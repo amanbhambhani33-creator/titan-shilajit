@@ -95,14 +95,24 @@ export const DELHIVERY_CONFIG = {
     return (
       runtimeConfig.token ||
       process.env.DELHIVERY_TOKEN ||
+      process.env.DELHIVERY_API_TOKEN ||
       process.env.DELHIVERY_API_KEY ||
-      'a6b0c403ff9862f2736c43477df76d318bfd6809'
+      process.env.DELHIVERY_SECRET ||
+      process.env.DELHIVERY_AUTH_TOKEN ||
+      process.env.DELIVERY_TOKEN ||
+      process.env.DELIVERY_SECRET ||
+      process.env.DELIVERY_API_TOKEN ||
+      process.env.DELIVERY_API_KEY ||
+      process.env.VITE_DELHIVERY_TOKEN ||
+      ''
     ).trim();
   },
   get baseUrl(): string {
     const raw = (
       runtimeConfig.baseUrl ||
       process.env.DELHIVERY_API_URL ||
+      process.env.DELHIVERY_BASE_URL ||
+      process.env.DELIVERY_API_URL ||
       'https://track.delhivery.com'
     ).trim();
 
@@ -117,6 +127,8 @@ export const DELHIVERY_CONFIG = {
     return (
       runtimeConfig.pickupLocation ||
       process.env.DELHIVERY_PICKUP_LOCATION ||
+      process.env.DELHIVERY_WAREHOUSE_NAME ||
+      process.env.DELIVERY_PICKUP_LOCATION ||
       'SHRI RAM TRADERS 1 B2B'
     ).trim();
   },
@@ -484,11 +496,13 @@ export async function createDelhiveryShipment(
  * 3. Test Delhivery Token Validity
  */
 export async function testDelhiveryToken(tokenToTest?: string): Promise<{ valid: boolean; message: string; raw?: any }> {
-  const token = (tokenToTest || DELHIVERY_CONFIG.token || '').trim();
+  const candidate = String(tokenToTest || '').trim();
+  const isMasked = candidate.startsWith('••••');
+  const token = (!isMasked && candidate ? candidate : DELHIVERY_CONFIG.token || '').trim();
   if (!token) {
     return {
       valid: false,
-      message: 'Token is unset. Please enter your active Delhivery API token from Delhivery One > Settings > API Setup.',
+      message: 'Token is unset. Please configure your Delhivery API token in secrets or Admin credentials.',
     };
   }
 

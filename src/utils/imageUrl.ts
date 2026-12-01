@@ -4,10 +4,11 @@
  * and provides resilient proxy fallback and server caching.
  */
 import type React from 'react';
+import { authFetch } from './authSession';
 
 
-export const DEFAULT_PRODUCT_FALLBACK =
-  'https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?auto=format&fit=crop&w=600&q=80';
+// Clean transparent 1x1 data-uri placeholder (no fixed dummy photo, respects user's exact URL)
+export const DEFAULT_PRODUCT_FALLBACK = '';
 
 /**
  * Normalizes user-entered image URLs:
@@ -18,13 +19,20 @@ export const DEFAULT_PRODUCT_FALLBACK =
  */
 export function normalizeImageUrl(rawUrl: string | undefined | null): string {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
-  let url = rawUrl.trim().replace(/^["']|["']$/g, '');
+  let url = rawUrl
+    .replace(/[\u200B-\u200D\uFEFF\r\n]/g, '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
 
   if (!url) return '';
 
-  // Local uploads or assets
+  // Protocol-relative URLs (//cdn.example.com/img.jpg)
+  if (url.startsWith('//')) {
+    url = `https:${url}`;
+  }
+
+  // Local uploads or assets or data URIs
   if (url.startsWith('/') || url.startsWith('data:image')) {
-    // If it contains /uploads/, ensure it starts with /uploads/
     if (url.includes('/uploads/')) {
       return url.substring(url.indexOf('/uploads/'));
     }
@@ -38,16 +46,21 @@ export function normalizeImageUrl(rawUrl: string | undefined | null): string {
     return `https://lh3.googleusercontent.com/d/${driveFileMatch[1]}`;
   }
 
-  // Format 2: https://drive.google.com/open?id=FILE_ID or uc?id=FILE_ID
-  const driveIdMatch = url.match(/drive\.google\.com\/(?:open|uc)\?.*id=([a-zA-Z0-9_-]+)/);
+  // Format 2: https://drive.google.com/open?id=FILE_ID, uc?id=FILE_ID, thumbnail?id=FILE_ID, or drive.usercontent.google.com
+  const driveIdMatch = url.match(
+    /(?:drive\.google\.com\/(?:open|uc|thumbnail)|drive\.usercontent\.google\.com\/download)\?[^#]*id=([a-zA-Z0-9_-]+)/
+  );
   if (driveIdMatch && driveIdMatch[1]) {
     return `https://lh3.googleusercontent.com/d/${driveIdMatch[1]}`;
   }
 
-  // Dropbox transformation: dl=0 -> raw=1
+  // Dropbox transformation: dl=0 / dl=1 -> raw=1
   if (url.includes('dropbox.com')) {
     if (url.includes('dl=0')) {
       return url.replace('dl=0', 'raw=1');
+    }
+    if (url.includes('dl=1')) {
+      return url.replace('dl=1', 'raw=1');
     }
     if (!url.includes('raw=1')) {
       url += (url.includes('?') ? '&' : '?') + 'raw=1';
@@ -72,25 +85,62 @@ export function getProxyImageUrl(url: string): string {
 
 /**
  * Handles image load errors gracefully by first attempting the server proxy,
- * and falling back to a default asset if the proxy also cannot retrieve it.
+ * plus Google Drive thumbnail fallback when lh3.googleusercontent returns 403/404.
+ * Never replaces user-entered URLs with a hardcoded fixed dummy picture.
  */
 export function handleImageError(
   e: React.SyntheticEvent<HTMLImageElement, Event>,
-  fallback: string = DEFAULT_PRODUCT_FALLBACK
+  customFallback?: string
 ): void {
   const target = e.currentTarget;
-  const originalSrc = target.getAttribute('src') || '';
+  const rawAttrSrc = target.getAttribute('src') || '';
+  if (!rawAttrSrc) return;
 
-  // First retry via server proxy if it's an external URL and hasn't tried proxy yet
-  if (!target.dataset.triedProxy && (originalSrc.startsWith('http://') || originalSrc.startsWith('https://'))) {
-    target.dataset.triedProxy = 'true';
-    target.src = `/api/proxy-image?url=${encodeURIComponent(originalSrc)}`;
+  // Already on /api/proxy-image — check Google Drive thumbnail fallback if original was lh3
+  if (rawAttrSrc.includes('/api/proxy-image?url=')) {
+    try {
+      const urlParam = rawAttrSrc.split('/api/proxy-image?url=')[1]?.split('&')[0] || '';
+      const decodedUrl = decodeURIComponent(urlParam);
+      const lh3Match = decodedUrl.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+      if (lh3Match && lh3Match[1] && target.dataset.triedDriveThumbFor !== decodedUrl) {
+        target.dataset.triedDriveThumbFor = decodedUrl;
+        const thumbUrl = `https://drive.google.com/thumbnail?id=${lh3Match[1]}&sz=w1600`;
+        target.src = `/api/proxy-image?url=${encodeURIComponent(thumbUrl)}`;
+        return;
+      }
+    } catch {
+      // ignore parse errors
+    }
+
+    if (
+      customFallback &&
+      !customFallback.includes('photo-1608571423902') &&
+      target.dataset.triedFallbackFor !== rawAttrSrc
+    ) {
+      target.dataset.triedFallbackFor = rawAttrSrc;
+      target.src = customFallback;
+    }
     return;
   }
 
-  // If already tried proxy or it's a broken local path, switch to fallback
-  target.onerror = null;
-  target.src = fallback;
+  // First retry via server proxy for external HTTP(S) URLs (helps bypass CORS, Referer & CDN blocks)
+  if (
+    (rawAttrSrc.startsWith('http://') || rawAttrSrc.startsWith('https://')) &&
+    target.dataset.triedProxyFor !== rawAttrSrc
+  ) {
+    target.dataset.triedProxyFor = rawAttrSrc;
+    target.src = `/api/proxy-image?url=${encodeURIComponent(rawAttrSrc)}`;
+    return;
+  }
+
+  if (
+    customFallback &&
+    !customFallback.includes('photo-1608571423902') &&
+    target.dataset.triedFallbackFor !== rawAttrSrc
+  ) {
+    target.dataset.triedFallbackFor = rawAttrSrc;
+    target.src = customFallback;
+  }
 }
 
 /**
@@ -98,31 +148,82 @@ export function handleImageError(
  */
 export async function downloadAndCacheImageUrl(
   url: string,
-  prefix = 'product'
-): Promise<{ success: boolean; url: string; error?: string }> {
+  prefix = 'product',
+  folder = 'products'
+): Promise<{ success: boolean; url: string; storedOnHostinger?: boolean; error?: string }> {
   try {
     const cleanUrl = normalizeImageUrl(url);
     if (!cleanUrl) return { success: false, url, error: 'Empty URL' };
 
-    // Already a local path
+    // Already a local path on Hostinger
     if (cleanUrl.startsWith('/') && !cleanUrl.startsWith('//')) {
-      return { success: true, url: cleanUrl };
+      return { success: true, url: cleanUrl, storedOnHostinger: cleanUrl.startsWith('/uploads/') };
     }
 
-    const res = await fetch('/api/cache-image-url', {
+    const res = await authFetch('/api/cache-image-url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: cleanUrl, prefix }),
+      body: JSON.stringify({
+        url: cleanUrl,
+        filenameHint: `${prefix}-${Date.now()}`,
+        prefix,
+        folder,
+      }),
     });
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.success && data.url) {
-        return { success: true, url: data.url };
-      }
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success && data.url) {
+      return { success: true, url: data.url, storedOnHostinger: true };
     }
-    return { success: false, url: cleanUrl, error: 'Failed to cache on server' };
+    return {
+      success: false,
+      url: cleanUrl,
+      error: data?.error || `Hostinger cache failed (HTTP ${res.status})`,
+    };
   } catch (err: any) {
     return { success: false, url, error: err?.message || 'Network error caching image' };
+  }
+}
+
+/**
+ * Uploads a base64 / data URL image directly to Hostinger /uploads storage.
+ */
+export async function uploadImageDataUrlToHostinger(
+  dataUrl: string,
+  filename = `product-${Date.now()}.jpg`,
+  folder = 'products'
+): Promise<{ success: boolean; url: string; storedOnHostinger: boolean; error?: string }> {
+  try {
+    if (!dataUrl || !dataUrl.startsWith('data:image')) {
+      const clean = normalizeImageUrl(dataUrl);
+      return {
+        success: Boolean(clean),
+        url: clean,
+        storedOnHostinger: clean.startsWith('/uploads/'),
+      };
+    }
+
+    const res = await authFetch('/api/upload-image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl, filename, folder }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.success && data?.url) {
+      return { success: true, url: data.url, storedOnHostinger: true };
+    }
+    return {
+      success: false,
+      url: dataUrl,
+      storedOnHostinger: false,
+      error: data?.error || `Hostinger upload failed (HTTP ${res.status})`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      url: dataUrl,
+      storedOnHostinger: false,
+      error: err?.message || 'Network error uploading to Hostinger',
+    };
   }
 }

@@ -65,7 +65,8 @@ import { AdminFaqSection } from '../components/AdminFaqSection';
 import { AdminSeoMasterSection } from '../components/AdminSeoMasterSection';
 import { AdminContactSection } from '../components/AdminContactSection';
 import { AdminHomepageProductsSection } from '../components/AdminHomepageProductsSection';
-import { normalizeImageUrl } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError, uploadImageDataUrlToHostinger } from '../utils/imageUrl';
+import { authFetch } from '../utils/authSession';
 
 export const AdminDeskPage: React.FC = () => {
   const {
@@ -82,6 +83,8 @@ export const AdminDeskPage: React.FC = () => {
   const {
     products,
     content,
+    storeOffers,
+    updateStoreOffers,
     isFirebaseSynced,
     addProduct,
     updateProduct,
@@ -122,50 +125,19 @@ export const AdminDeskPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'products' | 'homepage-products' | 'banners' | 'contact' | 'quality' | 'developer' | 'rbac' | 'settings' | 'orders' | 'reviews' | 'coupons' | 'hostinger' | 'faq' | 'seo' | 'fonts'>('products');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+  const [offersForm, setOffersForm] = useState(storeOffers);
+  const [isSavingOffers, setIsSavingOffers] = useState(false);
   const navigate = useNavigate();
+
+  React.useEffect(() => {
+    setOffersForm(storeOffers);
+  }, [storeOffers]);
 
   // Edit Product Modal / Drawer State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [selectedPackPhotoTab, setSelectedPackPhotoTab] = useState<number>(0);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
-
-  // Master Security Passkey Clearance State (Required: titan@1234)
-  const [isMasterUnlocked, setIsMasterUnlocked] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('titan_master_unlocked_session') === 'true';
-    } catch (e) {
-      return false;
-    }
-  });
-  const [masterKeyInput, setMasterKeyInput] = useState('');
-  const [showMasterKey, setShowMasterKey] = useState(false);
-  const [masterKeyError, setMasterKeyError] = useState<string | null>(null);
-  const [masterFailedAttempts, setMasterFailedAttempts] = useState<number>(() => {
-    try {
-      const attempts = sessionStorage.getItem('titan_master_failed_attempts');
-      return attempts ? parseInt(attempts, 10) : 0;
-    } catch (e) {
-      return 0;
-    }
-  });
-  const [isBanned, setIsBanned] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('titan_master_banned') === 'true';
-    } catch (e) {
-      return false;
-    }
-  });
-
-  // Auto-clear master passkey clearance if user is already authenticated as an authorized Admin
-  React.useEffect(() => {
-    if (isAdmin && user) {
-      setIsMasterUnlocked(true);
-      try {
-        sessionStorage.setItem('titan_master_unlocked_session', 'true');
-      } catch (e) {}
-    }
-  }, [isAdmin, user]);
 
   // New Product Template
   const [newProductForm, setNewProductForm] = useState<Partial<Product>>({
@@ -212,36 +184,75 @@ export const AdminDeskPage: React.FC = () => {
     const success = await saveAllToFirebase();
     setIsCloudSyncing(false);
     if (success) {
-      showToast('All changes & catalog successfully synced to Firestore!');
+      showToast('All changes & catalog successfully synced to Hostinger MariaDB!');
     } else {
-      showToast('Saved locally. (Cloud sync available with active Firebase connection)');
+      showToast('Saved locally. Check Hostinger MariaDB server connection to persist.');
     }
   };
 
-  // Handle saving product edits with automatic pricing pack image synchronization
+  // Handle saving product edits with automatic Hostinger image persistence & pricing pack synchronization
   const handleSaveProductEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
 
-    const cleanImgs = (editingProduct.images || []).map((img) => normalizeImageUrl(img)).filter(Boolean);
+    const productFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}`;
+    let uploadWarning: string | null = null;
 
-    // If explicit cover image is given, make sure it is at position 0
-    const primaryImg = cleanImgs[0] || normalizeImageUrl(editingProduct.image || '');
+    const persistIfDataUrl = async (rawUrl: string, label: string, subFolder = productFolder) => {
+      const normalized = normalizeImageUrl(rawUrl);
+      if (!normalized) return '';
+      if (!normalized.startsWith('data:image')) return normalized;
+      const up = await uploadImageDataUrlToHostinger(normalized, `${label}-${Date.now()}.jpg`, subFolder);
+      if (up.success && up.storedOnHostinger && up.url) {
+        return up.url;
+      }
+      uploadWarning = up.error || 'Could not hold uploaded picture on Hostinger /uploads.';
+      return '';
+    };
+
+    const rawImgs = (editingProduct.images || []).filter(Boolean);
+    const resolvedImgs: string[] = [];
+    for (let i = 0; i < rawImgs.length; i++) {
+      const saved = await persistIfDataUrl(rawImgs[i], `gallery-${i + 1}`);
+      if (saved) resolvedImgs.push(saved);
+    }
+
+    // If explicit cover image is given, make sure it takes priority and sits at position 0
+    const explicitCover = editingProduct.image
+      ? await persistIfDataUrl(editingProduct.image, 'cover')
+      : '';
+    const primaryImg = explicitCover || resolvedImgs[0] || '';
+    if (primaryImg && resolvedImgs[0] !== primaryImg) {
+      resolvedImgs.unshift(primaryImg);
+    }
+    const cleanImgs = Array.from(new Set(resolvedImgs));
 
     // Clean up packs so pricing packs always have the right images and synchronized pricing
     const currentPacks = (editingProduct.packs && editingProduct.packs.length > 0)
       ? editingProduct.packs
       : getProductPacks(editingProduct);
 
-    const cleanPacks = currentPacks.map((pack) => {
-      let pImg = pack.image ? normalizeImageUrl(pack.image) : '';
-      return {
+    const cleanPacks: ProductPack[] = [];
+    for (let i = 0; i < currentPacks.length; i++) {
+      const pack = currentPacks[i];
+      const pImg = pack.image
+        ? await persistIfDataUrl(pack.image, `pack-${pack.id || i + 1}`, `${productFolder}/packs`)
+        : '';
+      cleanPacks.push({
         ...pack,
         price: Number(pack.price) || Number(editingProduct.price),
         mrp: Number(pack.mrp) || Number(editingProduct.mrp) || Math.round(Number(pack.price || editingProduct.price) * 1.35),
         image: pImg || primaryImg,
-      };
-    });
+      });
+    }
+
+    if (uploadWarning) {
+      showToast(uploadWarning);
+      return;
+    }
+
+    const trialImg = cleanPacks[0]?.image || primaryImg;
+    const popularImg = cleanPacks[1]?.image || primaryImg;
 
     const updatedProduct: Product = {
       ...editingProduct,
@@ -250,18 +261,29 @@ export const AdminDeskPage: React.FC = () => {
       image: primaryImg,
       images: cleanImgs,
       packs: cleanPacks,
+      homepageImages: {
+        ...(editingProduct.homepageImages || {}),
+        coverImage: primaryImg,
+        trialImage: trialImg,
+        popularImage: popularImg,
+        galleryImages: cleanImgs,
+      },
     };
 
-    await updateProduct(updatedProduct.id, updatedProduct);
+    const ok = await updateProduct(updatedProduct.id, updatedProduct);
     setEditingProduct(null);
-    showToast('Product and pricing updated successfully and synced to storefront!');
+    if (ok) {
+      showToast('Product, images & pricing saved on Hostinger!');
+    } else {
+      showToast('Saved locally. Connect Hostinger MariaDB to persist catalog rows.');
+    }
   };
 
   // Handle adding new product
-  const handleCreateProduct = (e: React.FormEvent) => {
+  const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProductForm.name || !newProductForm.price) {
-      alert('Please fill out product name and price.');
+      showToast('Please fill out product name and price.');
       return;
     }
 
@@ -270,8 +292,30 @@ export const AdminDeskPage: React.FC = () => {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
 
-    const cleanImages = (newProductForm.images || []).map((img) => normalizeImageUrl(img)).filter(Boolean);
-    const primaryImg = cleanImages[0] || normalizeImageUrl(newProductForm.image || '');
+    const productFolder = `products/${generatedSlug || 'new-product'}`;
+    let uploadWarning: string | null = null;
+    const persistIfDataUrl = async (rawUrl: string, label: string) => {
+      const normalized = normalizeImageUrl(rawUrl);
+      if (!normalized) return '';
+      if (!normalized.startsWith('data:image')) return normalized;
+      const up = await uploadImageDataUrlToHostinger(normalized, `${label}-${Date.now()}.jpg`, productFolder);
+      if (up.success && up.storedOnHostinger && up.url) return up.url;
+      uploadWarning = up.error || 'Could not hold uploaded picture on Hostinger /uploads.';
+      return '';
+    };
+
+    const rawImgs = (newProductForm.images || []).filter(Boolean);
+    const cleanImages: string[] = [];
+    for (let i = 0; i < rawImgs.length; i++) {
+      const saved = await persistIfDataUrl(rawImgs[i], `gallery-${i + 1}`);
+      if (saved) cleanImages.push(saved);
+    }
+    const explicitPrimary = newProductForm.image ? await persistIfDataUrl(newProductForm.image, 'cover') : '';
+    const primaryImg = cleanImages[0] || explicitPrimary || '';
+    if (uploadWarning) {
+      showToast(uploadWarning);
+      return;
+    }
 
     const basePrice = Number(newProductForm.price) || 1499;
     const baseMrp = Number(newProductForm.mrp) || Math.round(basePrice * 1.35);
@@ -351,79 +395,12 @@ export const AdminDeskPage: React.FC = () => {
       safetyNotes: newProductForm.safetyNotes || 'Store in a cool, dry place. Keep away from direct sunlight.',
     };
 
-    addProduct(productToAdd);
+    const ok = await addProduct(productToAdd);
     setIsAddingNew(false);
-    showToast('New product added to catalog!');
-  };
-
-  // Handle Master Key Verification (titan@1234)
-  const handleVerifyMasterKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    setMasterKeyError(null);
-
-    if (isBanned) return;
-
-    if (!masterKeyInput.trim()) {
-      setMasterKeyError('Master passkey is required to access the Titan Admin Vault.');
-      return;
-    }
-
-    if (masterKeyInput.trim() === 'titan@supreme' || masterKeyInput.trim() === 'titan@1234') {
-      setIsMasterUnlocked(true);
-      setMasterKeyError(null);
-      setMasterFailedAttempts(0);
-      try {
-        sessionStorage.setItem('titan_master_unlocked_session', 'true');
-        sessionStorage.removeItem('titan_master_failed_attempts');
-      } catch (e) {}
-      showToast('🛡️ Master Clearance Approved: Welcome to Titan Shilajit Admin Vault');
-    } else {
-      const nextAttempts = masterFailedAttempts + 1;
-      setMasterFailedAttempts(nextAttempts);
-      try {
-        sessionStorage.setItem('titan_master_failed_attempts', nextAttempts.toString());
-      } catch (e) {}
-
-      if (nextAttempts >= 3) {
-        setIsBanned(true);
-        try {
-          sessionStorage.setItem('titan_master_banned', 'true');
-        } catch (e) {}
-      } else {
-        setMasterKeyError(
-          `INCORRECT MASTER KEY. Unauthorized public access is strictly prohibited. Warning: Attempt ${nextAttempts} of 3 before security lockdown.`
-        );
-      }
-    }
-  };
-
-  const handleLockVault = () => {
-    setIsMasterUnlocked(false);
-    setMasterKeyInput('');
-    try {
-      sessionStorage.removeItem('titan_master_unlocked_session');
-    } catch (e) {}
-    showToast('Admin Vault locked.');
-  };
-
-  const handleResetBanWithCredentials = () => {
-    setIsBanned(false);
-    setMasterFailedAttempts(0);
-    setMasterKeyError(null);
-    setMasterKeyInput('');
-    try {
-      sessionStorage.removeItem('titan_master_banned');
-      sessionStorage.removeItem('titan_master_failed_attempts');
-    } catch (e) {}
-    showToast('Security lockout reset for authorized administrator.');
+    showToast(ok ? 'New product & Hostinger images added to catalog!' : 'New product saved locally.');
   };
 
   const handleSignOutDesk = () => {
-    setIsMasterUnlocked(false);
-    setMasterKeyInput('');
-    try {
-      sessionStorage.removeItem('titan_master_unlocked_session');
-    } catch (e) {}
     signOut();
     showToast('Signed out of admin desk.');
     navigate('/');
@@ -432,215 +409,6 @@ export const AdminDeskPage: React.FC = () => {
   // IF NOT AUTHENTICATED: SHOW RBAC LOGIN GATE (Sign in / Request access / Check status)
   if (!isAdmin && !authLoading) {
     return <AdminLoginGate onSuccessToast={showToast} />;
-  }
-
-  // =========================================================================
-  // IF BANNED: SHOW HIGH-SECURITY ACCESS BANNED SCREEN
-  // =========================================================================
-  if (isBanned) {
-    return (
-      <div id="admin-banned-screen" className="min-h-screen pt-28 pb-20 bg-[#0A0606] text-[#F7F3E8] flex items-center justify-center px-4 animate-in fade-in duration-300">
-        <div className="w-full max-w-lg bg-red-950/40 border-2 border-red-600/70 rounded-sm p-8 sm:p-10 shadow-[0_0_50px_rgba(220,38,38,0.25)] backdrop-blur-md relative overflow-hidden text-center">
-          {/* Close to Website Button */}
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer flex items-center gap-1.5 border border-white/20 shadow-sm"
-            title="Close and Return to Website"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Close to Website</span>
-          </button>
-
-          {/* Emergency Alert Glows */}
-          <div className="absolute -top-20 -right-20 w-44 h-44 bg-red-600/20 rounded-full blur-3xl pointer-events-none animate-pulse" />
-          <div className="absolute -bottom-20 -left-20 w-44 h-44 bg-red-800/20 rounded-full blur-3xl pointer-events-none" />
-
-          {/* Banned Icon */}
-          <div className="w-16 h-16 mx-auto bg-red-900/60 border-2 border-red-500 rounded-full flex items-center justify-center mb-5 shadow-lg animate-bounce">
-            <Ban className="w-8 h-8 text-red-400" />
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-900/50 border border-red-500/50 text-red-300 text-[11px] font-bold tracking-[0.25em] uppercase mb-3">
-            <ShieldAlert className="w-3.5 h-3.5 text-red-400" />
-            <span>SECURITY LOCKDOWN PROTOCOL</span>
-          </div>
-
-          <h1 className="font-serif text-3xl sm:text-4xl font-black text-red-400 tracking-tight mb-3">
-            ACCESS BANNED
-          </h1>
-
-          <p className="text-xs sm:text-sm text-[#EEE8D7]/80 font-sans leading-relaxed mb-6">
-            Unauthorized intrusion attempt detected. Your session has been flagged and locked out of the <strong className="text-white">Titan Shilajit Merchant Vault</strong> for failure to enter the mandatory master security clearance key.
-          </p>
-
-          {/* Security Incident Details Box */}
-          <div className="p-4 rounded-xs bg-black/60 border border-red-600/40 text-left text-xs font-mono space-y-1.5 text-red-300/90 mb-6">
-            <div className="flex justify-between">
-              <span className="text-white/50">INCIDENT ID:</span>
-              <span className="text-red-400 font-bold">TS-BAN-CLEARANCE-FAIL</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-white/50">FLAGGED REASON:</span>
-              <span>Master Key Invalid / 3 Failed Attempts</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-white/50">PROTECTED RESOURCE:</span>
-              <span>Merchant Admin &amp; Storefront Config</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-white/50">STATUS:</span>
-              <span className="text-red-400 font-bold uppercase">Restricted / Blocked</span>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-3 justify-center mb-4">
-            <button
-              onClick={handleResetBanWithCredentials}
-              className="px-5 py-3 rounded-xs bg-red-700 hover:bg-red-600 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>Admin Re-Verification</span>
-            </button>
-
-            <button
-              onClick={handleSignOutDesk}
-              className="px-5 py-3 rounded-xs bg-white/10 hover:bg-white/20 text-[#EEE8D7] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Sign Out &amp; Exit</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="w-full py-2.5 rounded-xs bg-black/60 hover:bg-black text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 border border-white/10 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-            <span>Close &amp; Return to Storefront</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // IF MASTER PASSKEY LOCKED: SHOW MASTER PASSKEY VERIFICATION GATE
-  // =========================================================================
-  if (!isMasterUnlocked) {
-    return (
-      <div id="admin-master-gate-screen" className="min-h-screen pt-28 pb-20 bg-[#10110F] text-[#F7F3E8] flex items-center justify-center px-4">
-        <div className="w-full max-w-md bg-[#183D27]/35 border border-[#B88A32]/60 rounded-sm p-8 sm:p-10 shadow-2xl backdrop-blur-md relative overflow-hidden">
-          {/* Close to Website Button */}
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[#D4B66A] hover:text-white transition-all cursor-pointer flex items-center gap-1.5 border border-[#B88A32]/30 shadow-sm"
-            title="Close and Return to Website"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Close to Website</span>
-          </button>
-          {/* Ambient Gold Glow */}
-          <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#B88A32]/25 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-[#183D27]/50 rounded-full blur-3xl pointer-events-none" />
-
-          {/* Logo & Header */}
-          <div className="text-center mb-6 relative z-10">
-            <div className="w-14 h-14 mx-auto bg-[#183D27] border-2 border-[#B88A32] rounded-xs flex items-center justify-center mb-4 shadow-xl">
-              <KeyRound className="w-7 h-7 text-[#D4B66A]" />
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#B88A32]/20 border border-[#B88A32]/40 text-[#D4B66A] text-[10px] font-bold tracking-[0.25em] uppercase mb-2">
-              <ShieldCheck className="w-3 h-3 text-[#25D366]" />
-              <span>FINAL SECURITY CLEARANCE</span>
-            </div>
-
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#F7F3E8] tracking-tight">
-              MASTER PASSKEY
-            </h1>
-            <p className="text-xs text-[#EEE8D7]/75 font-sans mt-1.5">
-              Enter the secondary security passkey to access the Titan Shilajit Store Desk.
-            </p>
-          </div>
-
-          {/* Error / Attempt Warning Alert */}
-          {masterKeyError && (
-            <div className="mb-5 p-3.5 rounded-xs bg-red-950/70 border border-red-500/50 text-red-200 text-xs flex items-start gap-2.5 animate-in fade-in">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <span>{masterKeyError}</span>
-            </div>
-          )}
-
-          {/* Attempt indicator */}
-          <div className="mb-4 flex items-center justify-between text-[11px] font-mono px-3 py-1.5 rounded-xs bg-black/40 border border-[#B88A32]/20">
-            <span className="text-[#EEE8D7]/60">Security Clearance:</span>
-            <span className={masterFailedAttempts > 0 ? 'text-amber-400 font-bold' : 'text-emerald-400 font-bold'}>
-              {3 - masterFailedAttempts} Attempt(s) Remaining
-            </span>
-          </div>
-
-          <form onSubmit={handleVerifyMasterKey} className="space-y-4 relative z-10">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#EEE8D7]/90 mb-1.5 flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-[#D4B66A]" />
-                  <span>Master Passkey</span>
-                </span>
-              </label>
-              <div className="relative">
-                <input
-                  type={showMasterKey ? 'text' : 'password'}
-                  required
-                  autoFocus
-                  value={masterKeyInput}
-                  onChange={(e) => setMasterKeyInput(e.target.value)}
-                  placeholder="Enter master passkey"
-                  className="w-full px-4 py-3 rounded-xs bg-[#10110F] border border-[#B88A32]/50 text-[#F7F3E8] text-xs pr-10 focus:border-[#D4B66A] focus:outline-none transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowMasterKey(!showMasterKey)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#EEE8D7]/60 hover:text-[#EEE8D7]"
-                >
-                  {showMasterKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3.5 mt-2 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
-            >
-              <Unlock className="w-4 h-4" />
-              <span>Unlock Titan Vault</span>
-            </button>
-          </form>
-
-          {/* Sign out option */}
-          <div className="mt-6 pt-5 border-t border-[#B88A32]/20 flex items-center justify-end text-xs relative z-10">
-            <button
-              onClick={handleSignOutDesk}
-              className="text-[11px] text-red-300 hover:text-red-100 flex items-center gap-1 cursor-pointer"
-            >
-              <LogOut className="w-3 h-3" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-
-          {/* Prominent Close to Storefront Button */}
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="w-full py-3 mt-4 rounded-xs bg-black/60 hover:bg-black text-[#D4B66A] hover:text-white text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 border border-[#B88A32]/40 shadow-lg transition-all cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-            <span>Close Admin &amp; Return to Storefront</span>
-          </button>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -654,13 +422,13 @@ export const AdminDeskPage: React.FC = () => {
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Top Header with Firebase Auth & Cloud Sync status */}
+        {/* Top Header with Hostinger MariaDB Auth & Sync status */}
         <div className="bg-[#10110F] text-[#F7F3E8] rounded-sm p-4 sm:p-6 md:p-8 border border-[#B88A32]/30 shadow-xl mb-6 sm:mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 sm:gap-6">
           <div>
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-2">
               <span className="px-2.5 py-0.5 rounded-full bg-[#183D27] text-[#D4B66A] text-[9px] sm:text-[10px] font-bold tracking-widest uppercase border border-[#B88A32]/40 flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#25D366]" />
-                <span>FIREBASE ADMIN DESK</span>
+                <span>HOSTINGER MARIADB DESK</span>
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-[#B88A32]/20 text-[#D4B66A] text-[9px] sm:text-[10px] font-bold tracking-widest uppercase border border-[#B88A32]/40 flex items-center gap-1.5">
                 <KeyRound className="w-3 h-3 text-[#D4B66A]" />
@@ -669,7 +437,7 @@ export const AdminDeskPage: React.FC = () => {
               {isFirebaseSynced ? (
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 text-[9px] sm:text-[10px] font-bold tracking-wider uppercase border border-emerald-500/30 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Firestore Synced</span>
+                  <span>MariaDB Synced</span>
                 </span>
               ) : (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-950/80 text-amber-300 text-[9px] sm:text-[10px] font-bold tracking-wider uppercase border border-amber-500/30">
@@ -691,7 +459,7 @@ export const AdminDeskPage: React.FC = () => {
               </h1>
             </div>
             <p className="text-[11px] sm:text-xs text-[#EEE8D7]/75 font-sans mt-1">
-              Logged in as <strong className="text-[#D4B66A]">{user?.email || 'admin@titanshilajit.com'}</strong> • Live catalog, brand logo, launch banners, and copy control.
+              Logged in as <strong className="text-[#D4B66A]">{user?.email || 'concierge@titanshilajit.com'}</strong> • Live catalog, brand logo, launch banners, and Hostinger MariaDB control.
             </p>
           </div>
 
@@ -703,16 +471,7 @@ export const AdminDeskPage: React.FC = () => {
               className="px-3.5 sm:px-4 py-2.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all disabled:opacity-50 min-h-[38px]"
             >
               <Cloud className="w-3.5 h-3.5" />
-              <span>{isCloudSyncing ? 'Syncing...' : 'Sync Cloud'}</span>
-            </button>
-
-            <button
-              onClick={handleLockVault}
-              className="px-3 sm:px-3.5 py-2.5 rounded-xs bg-amber-950/70 hover:bg-amber-900/90 text-amber-200 border border-amber-500/40 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all min-h-[38px]"
-              title="Lock Admin Vault"
-            >
-              <Lock className="w-3.5 h-3.5 text-[#D4B66A]" />
-              <span>Lock Vault</span>
+              <span>{isCloudSyncing ? 'Syncing...' : 'Sync MariaDB'}</span>
             </button>
 
             <button
@@ -885,12 +644,12 @@ export const AdminDeskPage: React.FC = () => {
                 <button
                   onClick={() => {
                     saveAllToFirebase();
-                    showToast('Inventory status synced with Firestore cloud database.');
+                    showToast('Inventory status synced with Hostinger MariaDB database.');
                   }}
                   className="px-4 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0 shadow-sm transition-colors cursor-pointer"
                 >
                   <Cloud className="w-3.5 h-3.5 text-[#D4B66A]" />
-                  <span>Sync Stock Cloud</span>
+                  <span>Sync Stock DB</span>
                 </button>
               </div>
             ) : (
@@ -899,7 +658,7 @@ export const AdminDeskPage: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span className="font-semibold">All inventory levels are healthy (&ge; 20 pcs for all catalog items).</span>
                 </div>
-                <span className="text-[10px] font-mono text-emerald-700 uppercase tracking-widest">Firestore Live Synced</span>
+                <span className="text-[10px] font-mono text-emerald-700 uppercase tracking-widest">Hostinger MariaDB Live Synced</span>
               </div>
             )}
 
@@ -909,7 +668,7 @@ export const AdminDeskPage: React.FC = () => {
                   Product Catalog &amp; Live Stock Management ({products.length} Products)
                 </h2>
                 <p className="text-xs text-[#66704B]">
-                  Manage prices, images, backend quantities, and toggle out-of-stock status with instant Firestore persistence.
+                  Manage prices, images, backend quantities, and toggle out-of-stock status with instant Hostinger MariaDB persistence.
                 </p>
               </div>
 
@@ -917,12 +676,12 @@ export const AdminDeskPage: React.FC = () => {
                 <button
                   onClick={() => {
                     saveAllToFirebase();
-                    showToast('All product stock and content pushed to Firestore!');
+                    showToast('All product stock and content pushed to Hostinger MariaDB!');
                   }}
                   className="px-4 py-2.5 rounded-xs border border-[#183D27] text-[#183D27] hover:bg-[#183D27] hover:text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Cloud className="w-3.5 h-3.5" />
-                  <span>Push to Firestore</span>
+                  <span>Sync to MariaDB</span>
                 </button>
 
                 <button
@@ -955,17 +714,21 @@ export const AdminDeskPage: React.FC = () => {
                     <div>
                       {/* Image Preview */}
                       <div className="relative aspect-video w-full bg-[#10110F] overflow-hidden">
-                        <img
-                          src={p.images[0]}
-                          alt={p.name}
-                          className={`w-full h-full object-cover ${isItemOutOfStock ? 'opacity-50 grayscale' : ''}`}
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            if (p.images[1] && target.src !== p.images[1]) {
-                              target.src = p.images[1];
-                            }
-                          }}
-                        />
+                        {(() => {
+                          const cardImg = normalizeImageUrl(
+                            p.homepageImages?.coverImage || p.image || p.images[0] || ''
+                          );
+                          return cardImg ? (
+                            <img
+                              key={cardImg}
+                              src={cardImg}
+                              alt={p.name}
+                              referrerPolicy="no-referrer"
+                              className={`w-full h-full object-cover ${isItemOutOfStock ? 'opacity-50 grayscale' : ''}`}
+                              onError={(e) => handleImageError(e)}
+                            />
+                          ) : null;
+                        })()}
                         <div className="absolute top-2 left-2 px-2 py-0.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-[9px] font-bold uppercase tracking-wider border border-[#B88A32]/30">
                           {p.category}
                         </div>
@@ -1362,15 +1125,18 @@ export const AdminDeskPage: React.FC = () => {
                     <input
                       type="text"
                       value={content.launchBanner.imageUrl}
-                      onChange={(e) => updateLaunchBanner({ imageUrl: e.target.value })}
+                      onChange={(e) => updateLaunchBanner({ imageUrl: normalizeImageUrl(e.target.value) })}
                       placeholder="https://..."
                       className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm"
                     />
                     {content.launchBanner.imageUrl && (
                       <div className="mt-2 aspect-video w-full max-w-[240px] rounded-xs overflow-hidden border border-[#10110F]/10">
                         <img
-                          src={content.launchBanner.imageUrl}
+                          key={normalizeImageUrl(content.launchBanner.imageUrl)}
+                          src={normalizeImageUrl(content.launchBanner.imageUrl)}
                           alt="Banner Preview"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e)}
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -1565,7 +1331,7 @@ export const AdminDeskPage: React.FC = () => {
                     <input
                       type="text"
                       value={content.brandStory.imageUrl}
-                      onChange={(e) => updateBrandStory({ imageUrl: e.target.value })}
+                      onChange={(e) => updateBrandStory({ imageUrl: normalizeImageUrl(e.target.value) })}
                       className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm"
                     />
                   </div>
@@ -1735,10 +1501,149 @@ export const AdminDeskPage: React.FC = () => {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 4: SETTINGS, BACKUP & FACTORY RESTORE */}
+        {/* TAB 4: STOREWIDE OFFERS, SETTINGS & FACTORY RESTORE */}
         {/* ========================================================================= */}
         {activeTab === 'settings' && (
           <div className="space-y-6">
+            {/* Storewide Offers & Shipping Configuration (Section 7) */}
+            <div className="bg-white p-6 sm:p-8 rounded-xs border border-[#10110F]/10 shadow-xs space-y-6">
+              <div className="border-b border-[#10110F]/10 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-serif text-2xl font-bold text-[#10110F]">
+                    Storewide Offers, Shipping &amp; Support Settings
+                  </h3>
+                  <p className="text-xs text-[#66704B]">
+                    Configure free pan-India Delhivery shipping, single-application prepaid discount, first-order coupon, and concierge support contact.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSavingOffers}
+                  onClick={async () => {
+                    setIsSavingOffers(true);
+                    const ok = await updateStoreOffers(offersForm);
+                    setIsSavingOffers(false);
+                    if (ok) {
+                      showToast('Storewide offers & settings saved to Hostinger MariaDB!');
+                    } else {
+                      showToast('Offers updated locally; ensure MariaDB is reachable to persist.');
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4 text-[#D4B66A]" />
+                  <span>{isSavingOffers ? 'Saving...' : 'Save Offers & Settings'}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-3">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-[#10110F]">
+                    <input
+                      type="checkbox"
+                      checked={offersForm.freeShippingEnabled}
+                      onChange={(e) =>
+                        setOffersForm({
+                          ...offersForm,
+                          freeShippingEnabled: e.target.checked,
+                          shippingFee: e.target.checked ? 0 : offersForm.shippingFee,
+                        })
+                      }
+                      className="rounded-xs text-[#183D27]"
+                    />
+                    <span>Free Express Pan-India Shipping (Delhivery)</span>
+                  </label>
+                  {!offersForm.freeShippingEnabled && (
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-[#66704B] mb-1">
+                        Standard Shipping Fee (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={offersForm.shippingFee}
+                        onChange={(e) => setOffersForm({ ...offersForm, shippingFee: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-3">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-[#10110F]">
+                    <input
+                      type="checkbox"
+                      checked={offersForm.prepaidDiscountEnabled}
+                      onChange={(e) => setOffersForm({ ...offersForm, prepaidDiscountEnabled: e.target.checked })}
+                      className="rounded-xs text-[#183D27]"
+                    />
+                    <span>Enable Prepaid Order Discount (Non-Duplicated)</span>
+                  </label>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-[#66704B] mb-1">
+                      Prepaid Discount Amount (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={offersForm.prepaidDiscountAmount}
+                      onChange={(e) => setOffersForm({ ...offersForm, prepaidDiscountAmount: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#10110F] mb-1">
+                    First Order Coupon Code
+                  </label>
+                  <input
+                    type="text"
+                    value={offersForm.firstOrderCouponCode}
+                    onChange={(e) => setOffersForm({ ...offersForm, firstOrderCouponCode: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#10110F] mb-1">
+                    First Order Coupon Discount (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={offersForm.firstOrderDiscountAmount}
+                    onChange={(e) => setOffersForm({ ...offersForm, firstOrderDiscountAmount: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#10110F] mb-1">
+                    Support Phone
+                  </label>
+                  <input
+                    type="text"
+                    value={offersForm.supportPhone}
+                    onChange={(e) => setOffersForm({ ...offersForm, supportPhone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-[#10110F] mb-1">
+                    Support Email
+                  </label>
+                  <input
+                    type="email"
+                    value={offersForm.supportEmail}
+                    onChange={(e) => setOffersForm({ ...offersForm, supportEmail: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="bg-white p-6 sm:p-8 rounded-xs border border-[#10110F]/10 shadow-xs space-y-6">
               <div className="border-b border-[#10110F]/10 pb-4">
                 <h3 className="font-serif text-2xl font-bold text-[#10110F]">
@@ -1755,7 +1660,7 @@ export const AdminDeskPage: React.FC = () => {
                     Reset Products to Original
                   </h4>
                   <p className="text-xs text-[#66704B]">
-                    Reverts all prices, images, and items to the standard 6 Titan Himalayan catalog products.
+                    Reverts all prices, images, and items to the standard 4 Titan Himalayan catalog products.
                   </p>
                   <button
                     onClick={() => {
@@ -2009,6 +1914,7 @@ export const AdminDeskPage: React.FC = () => {
                 <AdminProductImageUploader
                   images={editingProduct.images || []}
                   coverImage={editingProduct.image || editingProduct.images?.[0] || ''}
+                  uploadFolder={`products/${editingProduct.slug || editingProduct.id || 'product'}`}
                   onCoverChange={(coverUrl) => {
                     const cleanImgs = [...(editingProduct.images || [])];
                     if (coverUrl) {
@@ -2134,7 +2040,14 @@ export const AdminDeskPage: React.FC = () => {
                           {/* Active pack photo preview */}
                           <div className="w-16 h-16 rounded-xs border-2 border-[#183D27]/30 overflow-hidden shrink-0 bg-[#F7F3E8] p-1 flex items-center justify-center">
                             {packImg ? (
-                              <img src={packImg} alt={activePack.name} className="w-full h-full object-contain" />
+                              <img
+                                key={normalizeImageUrl(packImg)}
+                                src={normalizeImageUrl(packImg)}
+                                alt={activePack.name}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => handleImageError(e)}
+                                className="w-full h-full object-contain"
+                              />
                             ) : (
                               <span className="text-[9px] text-gray-400 font-mono text-center">No Photo</span>
                             )}
@@ -2148,14 +2061,15 @@ export const AdminDeskPage: React.FC = () => {
                             {editingProduct.images.length > 0 ? (
                               <div className="flex flex-wrap items-center gap-2">
                                 {editingProduct.images.map((img, iIdx) => {
-                                  const isSelected = packImg === img;
+                                  const cleanImg = normalizeImageUrl(img);
+                                  const isSelected = normalizeImageUrl(packImg) === cleanImg;
                                   return (
                                     <button
                                       key={iIdx}
                                       type="button"
                                       onClick={() => {
                                         const updated = [...currentPacks];
-                                        updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: img };
+                                        updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: cleanImg };
                                         setEditingProduct({ ...editingProduct, packs: updated });
                                       }}
                                       className={`w-11 h-11 rounded-xs border-2 overflow-hidden relative cursor-pointer p-0.5 transition-all ${
@@ -2165,7 +2079,14 @@ export const AdminDeskPage: React.FC = () => {
                                       }`}
                                       title={`Assign Photo #${iIdx + 1} to ${activePack.name}`}
                                     >
-                                      <img src={img} alt="" className="w-full h-full object-contain" />
+                                      <img
+                                        key={cleanImg}
+                                        src={cleanImg}
+                                        alt=""
+                                        referrerPolicy="no-referrer"
+                                        onError={(e) => handleImageError(e)}
+                                        className="w-full h-full object-contain"
+                                      />
                                       {isSelected && (
                                         <div className="absolute top-0 right-0 bg-[#183D27] text-[#D4B66A] p-0.5 rounded-bl-xs">
                                           <Check className="w-2.5 h-2.5" />
@@ -2206,6 +2127,7 @@ export const AdminDeskPage: React.FC = () => {
                               className="hidden"
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
+                                e.target.value = '';
                                 if (!file) return;
                                 const reader = new FileReader();
                                 reader.onload = (ev) => {
@@ -2230,28 +2152,22 @@ export const AdminDeskPage: React.FC = () => {
                                     if (ctx) {
                                       ctx.drawImage(imgObj, 0, 0, width, height);
                                       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                                      // Persist to server /uploads immediately
-                                      fetch('/api/upload-image', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({
-                                          dataUrl,
-                                          productId: editingProduct.id,
-                                          packId: activePack.id || safeActiveIdx,
-                                        }),
-                                      })
-                                        .then((r) => r.json())
-                                        .then((d) => {
-                                          const finalUrl = d?.url || dataUrl;
+                                      const packSlug = activePack.id || `pack-${safeActiveIdx + 1}`;
+                                      const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
+                                      uploadImageDataUrlToHostinger(
+                                        dataUrl,
+                                        `${packSlug}-${file.name}`,
+                                        prodFolder
+                                      ).then((res) => {
+                                        if (res.success && res.storedOnHostinger && res.url) {
                                           const updated = [...currentPacks];
-                                          updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: finalUrl };
+                                          updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: res.url };
                                           setEditingProduct({ ...editingProduct, packs: updated });
-                                        })
-                                        .catch(() => {
-                                          const updated = [...currentPacks];
-                                          updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: dataUrl };
-                                          setEditingProduct({ ...editingProduct, packs: updated });
-                                        });
+                                          showToast(`Pack picture held on Hostinger (${res.url})`);
+                                        } else {
+                                          showToast(res.error || 'Failed to upload pack picture to Hostinger.');
+                                        }
+                                      });
                                     }
                                   };
                                   imgObj.src = ev.target?.result as string;
@@ -2698,6 +2614,7 @@ export const AdminDeskPage: React.FC = () => {
                               className="hidden"
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
+                                e.target.value = '';
                                 if (!file) return;
                                 const reader = new FileReader();
                                 reader.onload = (ev) => {
@@ -2722,9 +2639,23 @@ export const AdminDeskPage: React.FC = () => {
                                     if (ctx) {
                                       ctx.drawImage(img, 0, 0, width, height);
                                       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                                      const current = (editingProduct.packs && editingProduct.packs.length > 0) ? [...editingProduct.packs] : getProductPacks(editingProduct);
-                                      current[pIdx] = { ...current[pIdx], image: dataUrl };
-                                      setEditingProduct({ ...editingProduct, packs: current });
+                                      const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
+                                      uploadImageDataUrlToHostinger(
+                                        dataUrl,
+                                        `variant-${pIdx + 1}-${file.name}`,
+                                        prodFolder
+                                      ).then((res) => {
+                                        if (res.success && res.storedOnHostinger && res.url) {
+                                          const current = (editingProduct.packs && editingProduct.packs.length > 0)
+                                            ? [...editingProduct.packs]
+                                            : getProductPacks(editingProduct);
+                                          current[pIdx] = { ...current[pIdx], image: res.url };
+                                          setEditingProduct({ ...editingProduct, packs: current });
+                                          showToast(`Size picture held on Hostinger (${res.url})`);
+                                        } else {
+                                          showToast(res.error || 'Failed to upload pack picture to Hostinger.');
+                                        }
+                                      });
                                     }
                                   };
                                   img.src = ev.target?.result as string;
@@ -2957,6 +2888,10 @@ export const AdminDeskPage: React.FC = () => {
                 <AdminProductImageUploader
                   images={newProductForm.images || []}
                   coverImage={newProductForm.image || newProductForm.images?.[0] || ''}
+                  uploadFolder={`products/${(newProductForm.slug || newProductForm.name || 'new-product')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/(^-|-$)/g, '') || 'new-product'}`}
                   onCoverChange={(coverUrl) => {
                     const currentImgs = [...(newProductForm.images || [])];
                     if (coverUrl) {

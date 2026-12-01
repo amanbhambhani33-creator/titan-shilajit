@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStoreContent, DEFAULT_HERO_PICTURES } from '../context/StoreContentContext';
 import { HeroSlideImage } from '../types';
-import { handleImageError } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 export const HeroSection: React.FC = () => {
   const { content } = useStoreContent();
@@ -168,9 +168,12 @@ export const HeroSection: React.FC = () => {
               {/* 1. Ambient Blurred Backdrop for Ultra-Luxury Fill (Mobile & Desktop) */}
               <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-35 sm:opacity-20 z-0">
                 <img
-                  src={slide.mobileImageUrl || slide.imageUrl}
+                  key={`bg-${normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}`}
+                  src={normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}
                   alt=""
                   aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleImageError(e)}
                   className="w-full h-full object-cover blur-2xl scale-110"
                 />
               </div>
@@ -184,10 +187,11 @@ export const HeroSection: React.FC = () => {
               >
                 <picture className="w-full h-full flex items-center justify-center">
                   {slide.mobileImageUrl && (
-                    <source media="(max-width: 639px)" srcSet={slide.mobileImageUrl} />
+                    <source media="(max-width: 639px)" srcSet={normalizeImageUrl(slide.mobileImageUrl)} />
                   )}
                   <img
-                    src={slide.imageUrl}
+                    key={normalizeImageUrl(slide.imageUrl)}
+                    src={normalizeImageUrl(slide.imageUrl)}
                     alt={slide.altText || slide.title || `Himalayan Pure Shilajit Transition Slide ${index + 1}`}
                     referrerPolicy="no-referrer"
                     onLoad={(e) => handleImageLoaded(slide.id || index, e)}
@@ -197,9 +201,7 @@ export const HeroSection: React.FC = () => {
                         : 'object-contain sm:object-cover object-center'
                     }`}
                     loading={index === 0 ? 'eager' : 'lazy'}
-                    onError={(e) =>
-                      handleImageError(e, 'https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?auto=format&fit=crop&w=1920&q=85')
-                    }
+                    onError={(e) => handleImageError(e)}
                   />
                 </picture>
               </Link>

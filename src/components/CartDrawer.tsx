@@ -18,11 +18,12 @@ import { useCart } from '../context/CartContext';
 import { useStoreContent } from '../context/StoreContentContext';
 import { BRAND_CONTACT } from '../data/content';
 import { AnnouncementBar } from './AnnouncementBar';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 export const CartDrawer: React.FC = () => {
   const navigate = useNavigate();
   const { items, isOpen, closeCart, updateQuantity, removeFromCart, totalItems, totalPrice } = useCart();
-  const { checkCustomerFirstOrder, recordOrder } = useStoreContent();
+  const { checkCustomerFirstOrder, storeOffers } = useStoreContent();
 
   // Customer Contact Fields
   const [customerName, setCustomerName] = useState(() => {
@@ -44,7 +45,7 @@ export const CartDrawer: React.FC = () => {
 
   if (!isOpen) return null;
 
-  // Coupon Application & First-Order Eligibility Verification
+  // Coupon Application & Server/First-Order Verification
   const handleApplyCoupon = async (codeToApply?: string) => {
     const rawCode = (codeToApply || couponCode).trim().toUpperCase();
     if (!rawCode) return;
@@ -52,7 +53,40 @@ export const CartDrawer: React.FC = () => {
     setCouponMessage(null);
     setIsVerifyingCoupon(true);
 
-    const isFirstOrderCoupon = ['FIRST50', 'FIRSTORDER', 'WELCOME50', 'NEW50'].includes(rawCode);
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: rawCode,
+          cartTotal: totalPrice,
+          phone: customerPhone.trim(),
+          email: customerEmail.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.valid) {
+        setAppliedCoupon(data.code);
+        setDiscountAmount(Number(data.discountAmount || 0));
+        setCouponMessage({
+          type: 'success',
+          text: `Coupon "${data.code}" applied! Extra ₹${data.discountAmount} discount deducted.`,
+        });
+        setIsVerifyingCoupon(false);
+        return;
+      }
+      if (res.status !== 503 && data?.error) {
+        setAppliedCoupon(null);
+        setDiscountAmount(0);
+        setCouponMessage({ type: 'error', text: data.error });
+        setIsVerifyingCoupon(false);
+        return;
+      }
+    } catch {}
+
+    const firstCode = (storeOffers?.firstOrderCouponCode || 'FIRST50').toUpperCase();
+    const firstAmt = Number(storeOffers?.firstOrderDiscountAmount ?? 50);
+    const isFirstOrderCoupon = [firstCode, 'FIRST50', 'FIRSTORDER', 'WELCOME50', 'NEW50'].includes(rawCode);
 
     if (isFirstOrderCoupon) {
       const cleanPhone = customerPhone.trim();
@@ -67,7 +101,6 @@ export const CartDrawer: React.FC = () => {
         return;
       }
 
-      // Check Mobile Number in Firestore / Previous Orders
       if (cleanPhone) {
         const phoneCheck = await checkCustomerFirstOrder(cleanPhone);
         if (!phoneCheck.isFirstOrder) {
@@ -75,14 +108,13 @@ export const CartDrawer: React.FC = () => {
           setDiscountAmount(0);
           setCouponMessage({
             type: 'error',
-            text: `Coupon rejected: This coupon (${rawCode}) is only valid for your first order. A previous order was found with mobile number ${cleanPhone}.`,
+            text: `Coupon rejected: This coupon (${rawCode}) is only valid for your first order.`,
           });
           setIsVerifyingCoupon(false);
           return;
         }
       }
 
-      // Check Email ID in Firestore / Previous Orders
       if (cleanEmail) {
         const emailCheck = await checkCustomerFirstOrder(cleanEmail);
         if (!emailCheck.isFirstOrder) {
@@ -90,33 +122,25 @@ export const CartDrawer: React.FC = () => {
           setDiscountAmount(0);
           setCouponMessage({
             type: 'error',
-            text: `Coupon rejected: This coupon (${rawCode}) is only valid for your first order. A previous order was found with email ${cleanEmail}.`,
+            text: `Coupon rejected: This coupon (${rawCode}) is only valid for your first order.`,
           });
           setIsVerifyingCoupon(false);
           return;
         }
       }
 
-      // Passed check! Apply first order discount
       setAppliedCoupon(rawCode);
-      setDiscountAmount(50);
+      setDiscountAmount(firstAmt);
       setCouponMessage({
         type: 'success',
-        text: `First order coupon ${rawCode} applied! Extra ₹50 discount deducted from your total.`,
-      });
-    } else if (rawCode === 'TITAN100' && totalPrice >= 2000) {
-      setAppliedCoupon(rawCode);
-      setDiscountAmount(100);
-      setCouponMessage({
-        type: 'success',
-        text: `TITAN100 applied! Extra ₹100 discount deducted.`,
+        text: `First order coupon ${rawCode} applied! Extra ₹${firstAmt} discount deducted from your total.`,
       });
     } else {
       setAppliedCoupon(null);
       setDiscountAmount(0);
       setCouponMessage({
         type: 'error',
-        text: `Coupon "${rawCode}" is not recognized or does not meet minimum order requirements. Try "FIRST50".`,
+        text: `Coupon "${rawCode}" is invalid or requires an active store database connection.`,
       });
     }
 
@@ -185,7 +209,13 @@ export const CartDrawer: React.FC = () => {
             <div className="py-4 divide-y divide-[#10110F]/10 flex flex-col gap-4">
               {items.map((item) => {
                 const itemKey = item.id || (item.selectedPack ? `${item.product.id}-${item.selectedPack.id}` : item.product.id);
-                const displayImage = item.selectedPack ? item.selectedPack.image : item.product.images[0];
+                const displayImage = normalizeImageUrl(
+                  (item.selectedPack ? item.selectedPack.image : '') ||
+                  item.product.homepageImages?.coverImage ||
+                  item.product.image ||
+                  item.product.images[0] ||
+                  ''
+                );
                 const unitPrice = item.selectedPack ? item.selectedPack.price : item.product.price;
                 const unitMrp = item.selectedPack ? item.selectedPack.mrp : item.product.mrp;
                 const displaySize = item.selectedPack ? item.selectedPack.quantityText : item.product.size;
@@ -193,8 +223,11 @@ export const CartDrawer: React.FC = () => {
                 return (
                   <div key={itemKey} className="pt-4 first:pt-0 flex gap-4 items-center">
                     <img
+                      key={displayImage}
                       src={displayImage}
                       alt={item.product.name}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleImageError(e)}
                       className="w-16 h-16 sm:w-18 sm:h-18 object-cover rounded-sm border border-[#10110F]/10 shrink-0 bg-[#10110F]"
                     />
                     <div className="flex-1 min-w-0">

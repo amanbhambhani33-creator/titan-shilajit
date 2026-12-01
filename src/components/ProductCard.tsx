@@ -60,11 +60,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   // On Homepage, ALWAYS prioritize the Cover Picture so custom cover photos immediately display
   let displayImage = '';
   if (isHomeScreen) {
-    displayImage = activeCoverPicture || packImg || DEFAULT_PRODUCT_FALLBACK;
+    displayImage = activeCoverPicture || packImg || '';
   } else if (hasExplicitPackSelection) {
-    displayImage = packImg || activeCoverPicture || DEFAULT_PRODUCT_FALLBACK;
+    displayImage = packImg || activeCoverPicture || '';
   } else {
-    displayImage = activeCoverPicture || packImg || DEFAULT_PRODUCT_FALLBACK;
+    displayImage = activeCoverPicture || packImg || '';
   }
 
   // Secondary preview photo on hover (trial image if configured)
@@ -115,16 +115,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   secondaryHoverImage ? 'group-hover:opacity-0' : 'group-hover:scale-105'
                 } ${isOutOfStock ? 'opacity-50 grayscale' : 'opacity-100'}`}
                 loading="lazy"
-                onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
+                onError={(e) => handleImageError(e)}
               />
               {secondaryHoverImage && (
                 <img
+                  key={secondaryHoverImage}
                   src={secondaryHoverImage}
                   alt={`${product.name} alternate view`}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain object-center absolute inset-0 opacity-0 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500 pointer-events-none"
                   loading="lazy"
-                  onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
+                  onError={(e) => handleImageError(e)}
                 />
               )}
             </Link>

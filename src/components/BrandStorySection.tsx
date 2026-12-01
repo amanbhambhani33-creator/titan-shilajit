@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, Droplet, Award } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
-import { handleImageError } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 export const BrandStorySection: React.FC = () => {
   const { content } = useStoreContent();
@@ -16,11 +16,12 @@ export const BrandStorySection: React.FC = () => {
           <div className="lg:col-span-6 relative flex flex-col">
             <div className="relative rounded-sm overflow-hidden bg-[#10110F] shadow-2xl border border-[#10110F]/10 aspect-[16/10] sm:aspect-4/5 w-full">
               <img
-                src={story.imageUrl || 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=85'}
+                key={normalizeImageUrl(story.imageUrl) || 'story-default'}
+                src={normalizeImageUrl(story.imageUrl) || 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=85'}
                 alt="Pristine Himalayan Altitude & Shilajit Cliffs"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center"
-                onError={(e) => handleImageError(e, 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=85')}
+                onError={(e) => handleImageError(e)}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#10110F]/80 via-transparent to-transparent pointer-events-none" />
 

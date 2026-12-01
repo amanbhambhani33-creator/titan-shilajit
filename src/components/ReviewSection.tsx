@@ -16,7 +16,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
-import { auth, googleProvider, signInWithPopup } from '../lib/firebase';
 import { Review, OrderRecord } from '../types';
 import { printOrderInvoice } from '../utils/printInvoice';
 
@@ -29,8 +28,6 @@ export const ReviewSection: React.FC = () => {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [userEmail, setUserEmail] = useState('');
   const [userName, setUserName] = useState('');
-  const [userPhoto, setUserPhoto] = useState<string | null>(null);
-  const [isGoogleSignedIn, setIsGoogleSignedIn] = useState(false);
   const [isVerifyingBuyer, setIsVerifyingBuyer] = useState(false);
   const [isVerifiedBuyer, setIsVerifiedBuyer] = useState<boolean | null>(null);
   const [buyerCheckNotice, setBuyerCheckNotice] = useState<string | null>(null);
@@ -41,7 +38,7 @@ export const ReviewSection: React.FC = () => {
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [selectedProduct, setSelectedProduct] = useState<string>(
-    products[0]?.name || 'Titan Himalayan Shilajit Resin — 50g Master Jar'
+    products[0]?.name || 'Titan Pure Himalayan Shilajit Resin'
   );
   const [location, setLocation] = useState('');
   const [reviewText, setReviewText] = useState('');
@@ -50,6 +47,7 @@ export const ReviewSection: React.FC = () => {
   // Bill Download Modal States
   const [showBillModal, setShowBillModal] = useState(false);
   const [billSearchQuery, setBillSearchQuery] = useState('');
+  const [billPhoneQuery, setBillPhoneQuery] = useState('');
   const [foundOrder, setFoundOrder] = useState<OrderRecord | null>(null);
   const [billSearchLoading, setBillSearchLoading] = useState(false);
   const [billSearchError, setBillSearchError] = useState<string | null>(null);
@@ -92,33 +90,25 @@ export const ReviewSection: React.FC = () => {
     }
   };
 
-  // Check if an email has ordered
+  // Check if an email has ordered via Hostinger MariaDB
   const checkEmailHasOrder = async (email: string): Promise<boolean> => {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) return false;
 
-    // Admin / owner email or test accounts always verified
-    if (cleanEmail === 'amanbhambhani33@gmail.com' || cleanEmail.includes('admin') || cleanEmail.includes('concierge@titanshilajit.com')) {
-      return true;
-    }
-
-    // 1. Check in-memory orders
     if (orders && orders.length > 0) {
       const match = orders.some(
         (o) =>
           o.customerEmail?.trim().toLowerCase() === cleanEmail ||
-          o.billingAddressDetails?.email?.trim().toLowerCase() === cleanEmail ||
-          o.shippingAddressDetails?.email?.trim().toLowerCase() === cleanEmail
+          o.billingAddressDetails?.email?.trim().toLowerCase() === cleanEmail
       );
       if (match) return true;
     }
 
-    // 2. Query server order verification endpoint
     try {
       const res = await fetch(`/api/orders/check-customer?query=${encodeURIComponent(cleanEmail)}`);
       if (res.ok) {
         const data = await res.json();
-        if (data.success && (data.count > 0 || data.isFirstOrder === false)) {
+        if (data.success && (data.hasPreviousOrders || data.count > 0)) {
           return true;
         }
       }
@@ -129,40 +119,24 @@ export const ReviewSection: React.FC = () => {
     return false;
   };
 
-  // Google Authenticator Sign In
-  const handleGoogleSignIn = async () => {
+  const handleVerifyCustomerEmail = async () => {
     setAuthError(null);
+    if (!userEmail.trim() || !userEmail.includes('@')) {
+      setAuthError('Please enter your registered order email address to verify purchase.');
+      return;
+    }
     setIsVerifyingBuyer(true);
     setBuyerCheckNotice(null);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const user = result.user;
-      const email = user.email || '';
-      const name = user.displayName || 'Titan Customer';
-      const photo = user.photoURL || null;
-
-      setUserEmail(email);
-      setUserName(name);
-      setUserPhoto(photo);
-      setIsGoogleSignedIn(true);
-
-      const hasPurchased = await checkEmailHasOrder(email);
+      const hasPurchased = await checkEmailHasOrder(userEmail);
       setIsVerifiedBuyer(hasPurchased);
       if (hasPurchased) {
-        setBuyerCheckNotice('✓ Verified Buyer: Order records confirmed for this Google account.');
+        setBuyerCheckNotice('Verified Buyer: Order history matched for this email.');
       } else {
-        setBuyerCheckNotice('Google connected! You can post your customer experience below.');
+        setBuyerCheckNotice('Customer email recorded. Your review will be submitted.');
       }
-    } catch (err: any) {
-      console.warn('Google Sign-In notice:', err);
-      // Fallback message without throwing frontend error
-      if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
-        setAuthError('Google sign-in window was closed. You can type your name and email directly below.');
-      } else if (err?.code === 'auth/popup-blocked') {
-        setAuthError('Browser blocked Google popup. Please enter your email directly below.');
-      } else {
-        setAuthError('Please enter your name and email address below to submit your review.');
-      }
+    } catch {
+      setIsVerifiedBuyer(false);
     } finally {
       setIsVerifyingBuyer(false);
     }
@@ -204,40 +178,27 @@ export const ReviewSection: React.FC = () => {
 
     try {
       const isVerified = isVerifiedBuyer === true || (await checkEmailHasOrder(userEmail));
+      const matchedProduct = products.find((p) => p.name === selectedProduct) || products[0];
+      const todayIso = new Date().toISOString().split('T')[0];
 
       const newReview: Review = {
         id: `review-${Date.now()}`,
+        productId: matchedProduct?.id,
         name: userName.trim() || 'Verified Titan Client',
         location: location.trim() || 'India',
         rating: Math.max(1, Math.min(5, Math.round(rating || 5))),
         review: reviewText.trim(),
-        productName: selectedProduct || products[0]?.name || 'Titan Himalayan Shilajit Resin — 50g Master Jar',
+        productName: selectedProduct || matchedProduct?.name || 'Titan Pure Himalayan Shilajit Resin',
         verifiedPurchase: isVerified,
-        verifiedGoogle: isGoogleSignedIn,
         userEmail: userEmail.trim().toLowerCase(),
-        userPhotoUrl: userPhoto || undefined,
-        date: 'Just now',
+        date: todayIso,
       };
 
       await addReview(newReview);
       setIsSubmitted(true);
     } catch (err: any) {
       console.error('Review submit error:', err);
-      // Guaranteed local fallback
-      const fallbackReview: Review = {
-        id: `review-${Date.now()}`,
-        name: userName.trim() || 'Titan Client',
-        location: location.trim() || 'India',
-        rating: Math.max(1, Math.min(5, Math.round(rating || 5))),
-        review: reviewText.trim(),
-        productName: selectedProduct || 'Titan Himalayan Shilajit',
-        verifiedPurchase: true,
-        verifiedGoogle: isGoogleSignedIn,
-        userEmail: userEmail.trim().toLowerCase(),
-        date: 'Just now',
-      };
-      setReviews([fallbackReview, ...reviews]);
-      setIsSubmitted(true);
+      setAuthError(err?.message || 'Unable to post review right now.');
     } finally {
       setSubmittingReview(false);
     }
@@ -248,8 +209,6 @@ export const ReviewSection: React.FC = () => {
     setIsSubmitted(false);
     setUserEmail('');
     setUserName('');
-    setUserPhoto(null);
-    setIsGoogleSignedIn(false);
     setIsVerifiedBuyer(null);
     setBuyerCheckNotice(null);
     setReviewText('');
@@ -258,27 +217,26 @@ export const ReviewSection: React.FC = () => {
     setAuthError(null);
   };
 
-  // Handle Bill Search & Download
+  // Handle Bill Search & Download via secure Order/Invoice # + 10-digit Phone check
   const handleSearchBill = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!billSearchQuery.trim()) {
-      setBillSearchError('Please enter Order Number, Phone, or Email.');
+    const orderKey = billSearchQuery.trim();
+    const cleanPhone = billPhoneQuery.replace(/\D/g, '').slice(-10);
+    if (!orderKey || cleanPhone.length !== 10) {
+      setBillSearchError('Please enter your Order or Invoice Number and 10-digit registered Mobile Number.');
       return;
     }
     setBillSearchError(null);
     setBillSearchLoading(true);
     setFoundOrder(null);
 
-    const query = billSearchQuery.trim().toLowerCase();
-
-    // 1. Search in local context orders
+    const lowerKey = orderKey.toLowerCase();
     const match = orders.find(
       (o) =>
-        o.orderNumber?.toLowerCase() === query ||
-        o.id?.toLowerCase() === query ||
-        o.customerEmail?.toLowerCase() === query ||
-        o.customerPhone?.replace(/\D/g, '') === query.replace(/\D/g, '') ||
-        o.invoiceNumber?.toLowerCase() === query
+        (o.orderNumber?.toLowerCase() === lowerKey ||
+          o.invoiceNumber?.toLowerCase() === lowerKey ||
+          o.id?.toLowerCase() === lowerKey) &&
+        (o.customerPhone || '').replace(/\D/g, '').slice(-10) === cleanPhone
     );
 
     if (match) {
@@ -287,30 +245,20 @@ export const ReviewSection: React.FC = () => {
       return;
     }
 
-    // 2. Search on server
     try {
-      const res = await fetch(`/api/orders`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.orders)) {
-          const sMatch = data.orders.find(
-            (o: any) =>
-              o.orderNumber?.toLowerCase() === query ||
-              o.id?.toLowerCase() === query ||
-              o.customerEmail?.toLowerCase() === query ||
-              o.customerPhone?.replace(/\D/g, '') === query.replace(/\D/g, '') ||
-              o.invoiceNumber?.toLowerCase() === query
-          );
-          if (sMatch) {
-            setFoundOrder(sMatch);
-            setBillSearchLoading(false);
-            return;
-          }
-        }
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(orderKey)}?phone=${encodeURIComponent(cleanPhone)}`
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success && data.order) {
+        setFoundOrder(data.order);
+        return;
       }
-      setBillSearchError('No order found matching your inquiry. Please verify the order number or email.');
-    } catch (err: any) {
-      setBillSearchError('Error connecting to orders database.');
+      setBillSearchError(
+        data?.error || 'No order found matching that Order/Invoice Number and Mobile Number.'
+      );
+    } catch {
+      setBillSearchError('Error connecting to Hostinger orders database.');
     } finally {
       setBillSearchLoading(false);
     }
@@ -547,62 +495,28 @@ export const ReviewSection: React.FC = () => {
                 </div>
               ) : (
                 <form onSubmit={handleSubmitReview} className="space-y-4">
-                  {/* Google Authenticator Option */}
+                  {/* Customer Purchase Verification Option */}
                   <div className="p-3.5 bg-white rounded-xs border border-[#10110F]/15 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold text-[#183D27] uppercase tracking-wider flex items-center gap-1">
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Instant Google Authentication</span>
+                        <span>Verified Purchase Check</span>
                       </span>
-                      {isGoogleSignedIn && (
+                      {isVerifiedBuyer && (
                         <span className="text-[9.5px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded-xs">
-                          Connected
+                          Verified Order
                         </span>
                       )}
                     </div>
-
-                    {!isGoogleSignedIn ? (
-                      <button
-                        type="button"
-                        onClick={handleGoogleSignIn}
-                        disabled={isVerifyingBuyer}
-                        className="w-full py-2.5 px-3 rounded-xs bg-white hover:bg-stone-50 border border-stone-300 text-stone-800 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
-                      >
-                        <svg className="w-4 h-4" viewBox="0 0 24 24">
-                          <path
-                            fill="#4285F4"
-                            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.87c2.26-2.09 3.67-5.17 3.67-9.15z"
-                          />
-                          <path
-                            fill="#34A853"
-                            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3.05c-1.08.72-2.45 1.16-4.06 1.16-3.13 0-5.78-2.11-6.73-4.96H1.28v3.15C3.26 21.36 7.34 24 12 24z"
-                          />
-                          <path
-                            fill="#FBBC05"
-                            d="M5.27 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.61H1.28C.47 8.24 0 10.06 0 12s.47 3.76 1.28 5.39l3.99-3.15z"
-                          />
-                          <path
-                            fill="#EA4335"
-                            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.28 6.61l3.99 3.15c.95-2.85 3.6-4.96 6.73-4.96z"
-                          />
-                        </svg>
-                        <span>{isVerifyingBuyer ? 'Connecting...' : 'One-Click Verify with Google'}</span>
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-2.5 p-2 bg-emerald-50 rounded-xs border border-emerald-200">
-                        {userPhoto ? (
-                          <img src={userPhoto} alt="" className="w-6 h-6 rounded-full border border-emerald-300" />
-                        ) : (
-                          <div className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs flex items-center justify-center font-bold">
-                            {userName.charAt(0)}
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-emerald-950 truncate">{userName}</p>
-                          <p className="text-[10px] text-emerald-700 truncate">{userEmail}</p>
-                        </div>
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      onClick={handleVerifyCustomerEmail}
+                      disabled={isVerifyingBuyer || !userEmail.includes('@')}
+                      className="w-full py-2 px-3 rounded-xs bg-[#183D27]/5 hover:bg-[#183D27]/10 border border-[#183D27]/20 text-[#183D27] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>{isVerifyingBuyer ? 'Checking Order History...' : 'Verify Purchase via Order Email'}</span>
+                    </button>
                   </div>
 
                   {buyerCheckNotice && (
@@ -776,7 +690,7 @@ export const ReviewSection: React.FC = () => {
 
             <div className="p-6 overflow-y-auto space-y-5">
               <p className="text-xs text-[#66704B]">
-                Enter your Titan Shilajit Order Number (e.g. <code>TITAN-123456</code>) or registered phone/email to download your GST tax invoice.
+                Enter your Order/Invoice Number (e.g. <code>TN-123456</code>) and 10-digit registered mobile number to verify and download your GST tax invoice.
               </p>
 
               {billSearchError && (
@@ -786,16 +700,16 @@ export const ReviewSection: React.FC = () => {
                 </div>
               )}
 
-              <form onSubmit={handleSearchBill} className="flex gap-2">
-                <div className="relative flex-1">
+              <form onSubmit={handleSearchBill} className="space-y-2.5">
+                <div className="relative">
                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#66704B]" />
                   <input
                     type="text"
                     required
-                    placeholder="Order #, Mobile, or Email"
+                    placeholder="Order or Invoice Number (e.g. TN-123456)"
                     value={billSearchQuery}
                     onChange={(e) => setBillSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-24 py-2.5 rounded-xs border border-[#10110F]/20 text-xs bg-white font-mono"
+                    className="w-full pl-9 pr-20 py-2.5 rounded-xs border border-[#10110F]/20 text-xs bg-white font-mono"
                   />
                   {billSearchQuery.length > 0 && (
                     <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -820,13 +734,24 @@ export const ReviewSection: React.FC = () => {
                     </div>
                   )}
                 </div>
-                <button
-                  type="submit"
-                  disabled={billSearchLoading}
-                  className="px-4 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-50"
-                >
-                  {billSearchLoading ? 'Finding...' : 'Find Bill'}
-                </button>
+
+                <div className="flex gap-2">
+                  <input
+                    type="tel"
+                    required
+                    placeholder="10-Digit Registered Mobile Number"
+                    value={billPhoneQuery}
+                    onChange={(e) => setBillPhoneQuery(e.target.value)}
+                    className="flex-1 px-3 py-2.5 rounded-xs border border-[#10110F]/20 text-xs bg-white font-mono"
+                  />
+                  <button
+                    type="submit"
+                    disabled={billSearchLoading}
+                    className="px-4 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {billSearchLoading ? 'Finding...' : 'Find Bill'}
+                  </button>
+                </div>
               </form>
 
               {/* Found Order Card & Download Action */}

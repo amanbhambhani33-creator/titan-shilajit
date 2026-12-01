@@ -5,6 +5,7 @@ import {
   Award,
 } from 'lucide-react';
 import { useStoreContent, DEFAULT_QUALITY_TRUST } from '../context/StoreContentContext';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 export const QualityTrustSection: React.FC = () => {
   const { content } = useStoreContent();
@@ -55,8 +56,11 @@ export const QualityTrustSection: React.FC = () => {
                 {/* Image container */}
                 <div className="relative aspect-[4/3.5] w-full overflow-hidden bg-[#10110F]">
                   <img
-                    src={card.imageUrl}
+                    key={normalizeImageUrl(card.imageUrl)}
+                    src={normalizeImageUrl(card.imageUrl)}
                     alt={card.title}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleImageError(e)}
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#181A16] via-[#181A16]/30 to-transparent" />

@@ -1,12 +1,11 @@
 {
-  "projectId": "eighth-perception-gxjsq",
-  "appId": "1:80298388397:web:ffabc6fb38944b7389cf24",
-  "apiKey": "AIzaSyCPJAA2OmL2_G8HDt7Ysf9jxKyeIpNeY90",
-  "authDomain": "eighth-perception-gxjsq.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-titanshilajitpur-1452db60-7239-4a0f-a49f-6a6e1915aa02",
-  "storageBucket": "eighth-perception-gxjsq.firebasestorage.app",
-  "messagingSenderId": "80298388397",
+  "projectId": "gen-lang-client-0645620180",
+  "appId": "1:259533222806:web:7d2e91b501f699fa1b23b7",
+  "apiKey": "AIzaSyAW3XFjAu72kzhzQg46KVae5pCUdvK1hT8",
+  "authDomain": "gen-lang-client-0645620180.firebaseapp.com",
+  "storageBucket": "gen-lang-client-0645620180.firebasestorage.app",
+  "messagingSenderId": "259533222806",
   "measurementId": "",
-  "oAuthClientId": "80298388397-2n445mvi1vucil4sdud90vdl2g8s6jli.apps.googleusercontent.com",
+  "oAuthClientId": "259533222806-78848ogarur8bosi5fvt5jrug5cqfdp0.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

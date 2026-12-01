@@ -99,9 +99,9 @@ const QuickViewModalContent: React.FC<QuickViewModalContentProps> = ({ product: 
   if (isUserSelectedThumbnail && availableImages[selectedImageIndex]) {
     displayImage = availableImages[selectedImageIndex];
   } else if (hasExplicitVariantClick) {
-    displayImage = activeVariantImg || availableImages[selectedImageIndex] || DEFAULT_PRODUCT_FALLBACK;
+    displayImage = activeVariantImg || availableImages[selectedImageIndex] || '';
   } else {
-    displayImage = coverImg || activeVariantImg || availableImages[0] || DEFAULT_PRODUCT_FALLBACK;
+    displayImage = coverImg || activeVariantImg || availableImages[0] || '';
   }
 
   const displayPrice = currentPack ? currentPack.price : product.price;
@@ -173,7 +173,7 @@ const QuickViewModalContent: React.FC<QuickViewModalContentProps> = ({ product: 
                   className={`w-full h-full object-contain animate-in fade-in duration-300 ${
                     isOutOfStock ? 'opacity-55 grayscale' : ''
                   }`}
-                  onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
+                  onError={(e) => handleImageError(e)}
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#183D27] via-[#10110F] to-[#183D27]/80 text-[#D4B66A]">
@@ -237,11 +237,12 @@ const QuickViewModalContent: React.FC<QuickViewModalContentProps> = ({ product: 
                       }`}
                     >
                       <img
+                        key={img}
                         src={img}
                         alt="Thumbnail"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
-                        onError={(e) => handleImageError(e, DEFAULT_PRODUCT_FALLBACK)}
+                        onError={(e) => handleImageError(e)}
                       />
                     </button>
                   );

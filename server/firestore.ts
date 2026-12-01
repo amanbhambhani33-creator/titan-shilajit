@@ -4,7 +4,8 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { PRODUCTS as DEFAULT_PRODUCTS } from '../src/data/products';
 
 const PROJECT_ID = firebaseConfig.projectId;
-const DATABASE_ID = firebaseConfig.firestoreDatabaseId || '(default)';
+const DATABASE_ID =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || '(default)';
 const API_KEY = firebaseConfig.apiKey;
 const FIRESTORE_BASE_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 

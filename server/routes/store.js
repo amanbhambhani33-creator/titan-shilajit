@@ -1,0 +1,1375 @@
+import express from "express";
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import sharp from "sharp";
+import Razorpay from "razorpay";
+import { GoogleGenAI, Type } from "@google/genai";
+import {
+  db,
+  isDbConfigured,
+  pingDb,
+  withTransaction,
+  isDbConnectionError,
+  isDbInCooldown,
+  markDbUnreachable,
+  markDbReachable,
+} from "../db.js";
+import {
+  requireAdmin,
+  resolveAdminAuth,
+  rateLimit,
+  resolveSafeUploadPath,
+  validateSafeImageUrl,
+} from "../middleware/auth.js";
+import { MASTER_STORE_SETTINGS } from "../masterData.js";
+import { fetchAllProductsFromDb, upsertSingleProductTx } from "./products.js";
+import {
+  computeOrderPricing,
+  fetchFormattedOrders,
+  verifyRazorpaySignature,
+} from "./orders.js";
+import { migrateFirestoreToMariaDb } from "../migrate-firestore.js";
+import {
+  DELHIVERY_CONFIG,
+  updateDelhiveryRuntimeConfig,
+  checkDelhiveryPincodeServiceability,
+  createDelhiveryShipment,
+  testDelhiveryToken,
+  registerDelhiveryWarehouse,
+} from "../services/delhivery.js";
+
+const router = express.Router();
+
+function getUploadsDir() {
+  const dir = path.resolve(process.cwd(), process.env.UPLOADS_DIR || "public/uploads");
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+async function getSetting(key, fallback = null) {
+  if (!isDbConfigured() || isDbInCooldown()) return fallback;
+  try {
+    const [rows] = await db.execute(
+      "SELECT setting_value FROM store_settings WHERE setting_key = ? LIMIT 1",
+      [key]
+    );
+    markDbReachable();
+    if (Array.isArray(rows) && rows[0]?.setting_value) {
+      return JSON.parse(rows[0].setting_value);
+    }
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable();
+    }
+  }
+  return fallback;
+}
+
+async function setSetting(key, value, updatedBy = "admin") {
+  if (!isDbConfigured()) {
+    throw new Error("Database connection not available.");
+  }
+  await db.execute(
+    `INSERT INTO store_settings (setting_key, setting_value, updated_by)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)`,
+    [key, JSON.stringify(value), updatedBy]
+  );
+}
+
+// ============================================================================
+// STORE CONTENT & SETTINGS (MariaDB Primary)
+// ============================================================================
+
+router.get("/store-content", async (_req, res) => {
+  if (!isDbConfigured() || isDbInCooldown()) {
+    return res.json({
+      success: false,
+      code: "DB_UNAVAILABLE",
+      database: isDbConfigured() ? "unreachable" : "not_configured",
+      storeOffers: MASTER_STORE_SETTINGS,
+    });
+  }
+  try {
+    const products = await fetchAllProductsFromDb();
+    const [revRows] = await db.execute(
+      `SELECT id, product_id AS productId, product_name AS productName,
+              reviewer_name AS name, location, rating, review_text AS review,
+              verified_purchase AS verifiedPurchase, review_date AS date
+       FROM product_reviews
+       WHERE is_approved = 1
+       ORDER BY review_date DESC`
+    );
+    markDbReachable();
+    const reviews = (Array.isArray(revRows) ? revRows : []).map((r) => ({
+      ...r,
+      rating: Number(r.rating),
+      verifiedPurchase: Boolean(r.verifiedPurchase),
+      date: r.date instanceof Date ? r.date.toISOString().split("T")[0] : String(r.date),
+    }));
+    const cms = (await getSetting("cms_page_content", {})) || {};
+    const storeOffers = { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
+    return res.json({
+      success: true,
+      products,
+      reviews,
+      storeOffers,
+      content: {
+        ...cms,
+        products,
+        reviews,
+        storeOffers,
+      },
+    });
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable();
+      return res.json({
+        success: false,
+        code: "DB_UNAVAILABLE",
+        database: "unreachable",
+        storeOffers: MASTER_STORE_SETTINGS,
+      });
+    }
+    console.error("[GET /api/store-content] Error:", err);
+    return res.status(503).json({ success: false, error: "Unable to load store content from database." });
+  }
+});
+
+router.post("/store-content/save", requireAdmin("canEditContent"), async (req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  try {
+    const payload =
+      req.body?.content && typeof req.body.content === "object"
+        ? req.body.content
+        : req.body || {};
+    const { products, reviews, storeOffers, ...cmsRest } = payload;
+    await setSetting("cms_page_content", cmsRest, req.adminAuth.user.email);
+    if (storeOffers) {
+      await setSetting(
+        "store_offers",
+        { ...MASTER_STORE_SETTINGS, ...storeOffers },
+        req.adminAuth.user.email
+      );
+    }
+    if (Array.isArray(products) && products.length > 0) {
+      await withTransaction(async (conn) => {
+        for (let i = 0; i < products.length; i++) {
+          await upsertSingleProductTx(conn, products[i], i + 1);
+        }
+      });
+    }
+    if (Array.isArray(reviews)) {
+      for (const r of reviews) {
+        const revId = String(r.id || `rev-${crypto.randomUUID()}`).slice(0, 120);
+        await db.execute(
+          `INSERT INTO product_reviews (
+            id, product_id, product_name, reviewer_name, location, rating, review_text, verified_purchase, review_date, is_approved
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+          ON DUPLICATE KEY UPDATE
+            reviewer_name = VALUES(reviewer_name),
+            location = VALUES(location),
+            rating = VALUES(rating),
+            review_text = VALUES(review_text),
+            verified_purchase = VALUES(verified_purchase)`,
+          [
+            revId,
+            r.productId || null,
+            String(r.productName || "Titan Shilajit").slice(0, 255),
+            String(r.name || "Customer").slice(0, 120),
+            String(r.location || "India").slice(0, 120),
+            Number(r.rating || 5),
+            String(r.review || ""),
+            r.verifiedPurchase === false ? 0 : 1,
+            String(r.date || new Date().toISOString().split("T")[0]).slice(0, 10),
+          ]
+        );
+      }
+    }
+    return res.json({ success: true });
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable();
+      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+    }
+    console.error("[POST /api/store-content/save] Error:", err);
+    return res.status(500).json({ success: false, error: "Failed to save store content." });
+  }
+});
+
+router.post("/store-content/products", requireAdmin("canEditProducts"), async (req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  const products = Array.isArray(req.body?.products) ? req.body.products : null;
+  if (!products) {
+    return res.status(400).json({ success: false, error: "products array is required." });
+  }
+  try {
+    await withTransaction(async (conn) => {
+      for (let i = 0; i < products.length; i++) {
+        await upsertSingleProductTx(conn, products[i], i + 1);
+      }
+    });
+    const refreshed = await fetchAllProductsFromDb({ includeInactive: true });
+    return res.json({ success: true, products: refreshed });
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable();
+      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+    }
+    console.error("[POST /api/store-content/products] Error:", err);
+    return res.status(500).json({ success: false, error: "Failed to persist products." });
+  }
+});
+
+router.delete("/store-content/products/:id", requireAdmin("canEditProducts"), async (req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  try {
+    await db.execute("DELETE FROM products WHERE id = ? OR slug = ?", [
+      req.params.id,
+      req.params.id,
+    ]);
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to delete product." });
+  }
+});
+
+router.post("/store-content/reviews", requireAdmin("canEditContent"), async (req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  const reviews = Array.isArray(req.body?.reviews) ? req.body.reviews : [];
+  try {
+    await withTransaction(async (conn) => {
+      await conn.execute("DELETE FROM product_reviews");
+      for (const r of reviews) {
+        const revId = String(r.id || `rev-${crypto.randomUUID()}`).slice(0, 120);
+        await conn.execute(
+          `INSERT INTO product_reviews (
+            id, product_id, product_name, reviewer_name, location, rating, review_text, verified_purchase, review_date, is_approved
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          [
+            revId,
+            r.productId || null,
+            String(r.productName || "Titan Shilajit").slice(0, 255),
+            String(r.name || "Customer").slice(0, 120),
+            String(r.location || "India").slice(0, 120),
+            Number(r.rating || 5),
+            String(r.review || ""),
+            r.verifiedPurchase === false ? 0 : 1,
+            String(r.date || new Date().toISOString().split("T")[0]).slice(0, 10),
+          ]
+        );
+      }
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable();
+      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+    }
+    console.error("[POST /api/store-content/reviews] Error:", err);
+    return res.status(500).json({ success: false, error: "Failed to save reviews." });
+  }
+});
+
+router.get("/store-settings", async (_req, res) => {
+  const settings = { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
+  return res.json({ success: true, settings });
+});
+
+router.put("/store-settings", requireAdmin("canEditContent"), async (req, res) => {
+  try {
+    const current = { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
+    const next = {
+      ...current,
+      freeShippingEnabled:
+        req.body?.freeShippingEnabled !== undefined
+          ? Boolean(req.body.freeShippingEnabled)
+          : current.freeShippingEnabled,
+      shippingFee:
+        req.body?.shippingFee !== undefined ? Number(req.body.shippingFee) : current.shippingFee,
+      prepaidDiscountEnabled:
+        req.body?.prepaidDiscountEnabled !== undefined
+          ? Boolean(req.body.prepaidDiscountEnabled)
+          : current.prepaidDiscountEnabled,
+      prepaidDiscountAmount:
+        req.body?.prepaidDiscountAmount !== undefined
+          ? Math.max(0, Number(req.body.prepaidDiscountAmount))
+          : current.prepaidDiscountAmount,
+      firstOrderCouponCode: String(
+        req.body?.firstOrderCouponCode || current.firstOrderCouponCode || "FIRST50"
+      )
+        .trim()
+        .toUpperCase(),
+      firstOrderDiscountAmount:
+        req.body?.firstOrderDiscountAmount !== undefined
+          ? Math.max(0, Number(req.body.firstOrderDiscountAmount))
+          : current.firstOrderDiscountAmount,
+      supportPhone: String(req.body?.supportPhone || current.supportPhone).trim(),
+      supportEmail: String(req.body?.supportEmail || current.supportEmail).trim(),
+      announcementText: String(req.body?.announcementText || current.announcementText).trim(),
+    };
+    await setSetting("store_offers", next, req.adminAuth.user.email);
+    return res.json({ success: true, settings: next });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// COUPONS
+// ============================================================================
+
+router.get("/coupons", requireAdmin(), async (_req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  try {
+    const [rows] = await db.execute("SELECT * FROM coupons ORDER BY created_at DESC");
+    const coupons = (Array.isArray(rows) ? rows : []).map((c) => {
+      const minOrd = Number(c.min_order_amount || 0);
+      const maxDisc = c.max_discount_amount != null ? Number(c.max_discount_amount) : undefined;
+      return {
+        id: c.id,
+        code: c.code,
+        discountType: c.discount_type,
+        discountValue: Number(c.discount_value),
+        minOrderAmount: minOrd,
+        minOrderValue: minOrd,
+        maxDiscountAmount: maxDisc,
+        maxDiscount: maxDisc,
+        usageLimit: c.usage_limit != null ? Number(c.usage_limit) : undefined,
+        usedCount: Number(c.used_count || 0),
+        firstOrderOnly: Boolean(c.first_order_only),
+        isActive: Boolean(c.is_active),
+        description: c.description || "",
+        expiresAt: c.expires_at instanceof Date ? c.expires_at.toISOString() : c.expires_at || undefined,
+        createdAt: c.created_at instanceof Date ? c.created_at.toISOString() : String(c.created_at),
+      };
+    });
+    return res.json({ success: true, coupons });
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to load coupons." });
+  }
+});
+
+router.post("/coupons", requireAdmin("canEditContent"), async (req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  const b = req.body || {};
+  const code = String(b.code || "").trim().toUpperCase().slice(0, 64);
+  if (!code || !b.discountValue) {
+    return res.status(400).json({ success: false, error: "Coupon code and discount value are required." });
+  }
+  const minOrdVal = Number(b.minOrderAmount ?? b.minOrderValue ?? 0);
+  const rawMaxDisc = b.maxDiscountAmount ?? b.maxDiscount;
+  const maxDiscVal = rawMaxDisc != null && rawMaxDisc !== "" ? Number(rawMaxDisc) : null;
+  const id = String(b.id || `cpn-${crypto.randomUUID()}`).slice(0, 120);
+  try {
+    await db.execute(
+      `INSERT INTO coupons (
+        id, code, discount_type, discount_value, min_order_amount, max_discount_amount,
+        usage_limit, first_order_only, is_active, description, expires_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        discount_type = VALUES(discount_type),
+        discount_value = VALUES(discount_value),
+        min_order_amount = VALUES(min_order_amount),
+        max_discount_amount = VALUES(max_discount_amount),
+        usage_limit = VALUES(usage_limit),
+        first_order_only = VALUES(first_order_only),
+        is_active = VALUES(is_active),
+        description = VALUES(description),
+        expires_at = VALUES(expires_at)`,
+      [
+        id,
+        code,
+        b.discountType === "percentage" ? "percentage" : "flat",
+        Number(b.discountValue),
+        minOrdVal,
+        maxDiscVal,
+        b.usageLimit != null ? Number(b.usageLimit) : null,
+        b.firstOrderOnly || code === "FIRST50" ? 1 : 0,
+        b.isActive === false ? 0 : 1,
+        String(b.description || "").slice(0, 500),
+        b.expiresAt ? new Date(b.expiresAt) : null,
+      ]
+    );
+    return res.status(201).json({ success: true, id, code });
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete("/coupons/:id", requireAdmin("canEditContent"), async (req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  try {
+    await db.execute("DELETE FROM coupons WHERE id = ?", [req.params.id]);
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to delete coupon." });
+  }
+});
+
+router.post(
+  "/coupons/validate",
+  rateLimit({ windowMs: 60_000, max: 30, keyPrefix: "cpnval" }),
+  async (req, res) => {
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    const orderTotal = Number(req.body?.orderTotal ?? req.body?.cartTotal ?? 0);
+    const phone = String(req.body?.phone || "").replace(/\D/g, "").slice(-10);
+    const email = String(req.body?.email || "").trim().toLowerCase();
+
+    if (!code) {
+      return res.status(400).json({ success: false, error: "Coupon code is required." });
+    }
+    if (!isDbConfigured()) {
+      return res.status(503).json({ success: false, error: "Database unavailable." });
+    }
+    try {
+      const [rows] = await db.execute("SELECT * FROM coupons WHERE UPPER(code) = ? LIMIT 1", [code]);
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return res.status(404).json({ success: false, error: "Invalid coupon code." });
+      }
+      const coupon = rows[0];
+      if (!coupon.is_active) {
+        return res.status(400).json({ success: false, error: "This coupon is no longer active." });
+      }
+      if (coupon.expires_at && new Date(coupon.expires_at).getTime() < Date.now()) {
+        return res.status(400).json({ success: false, error: "This coupon has expired." });
+      }
+      if (coupon.usage_limit !== null && Number(coupon.used_count) >= Number(coupon.usage_limit)) {
+        return res.status(400).json({ success: false, error: "Coupon usage limit reached." });
+      }
+      if (orderTotal < Number(coupon.min_order_amount || 0)) {
+        return res.status(400).json({
+          success: false,
+          error: `Minimum order value of ₹${Number(coupon.min_order_amount)} required.`,
+        });
+      }
+      if (coupon.first_order_only && (phone.length === 10 || email)) {
+        const [prev] = await db.execute(
+          `SELECT COUNT(*) AS cnt FROM orders WHERE status != 'cancelled' AND (
+            (? != '' AND RIGHT(REGEXP_REPLACE(customer_phone, '[^0-9]', ''), 10) = ?)
+            OR (? != '' AND LOWER(customer_email) = ?)
+          )`,
+          [phone, phone, email, email]
+        );
+        if (Number(prev?.[0]?.cnt || 0) > 0) {
+          return res.status(400).json({
+            success: false,
+            error: `Coupon ${code} is valid on first orders only.`,
+          });
+        }
+      }
+
+      let discountAmount =
+        coupon.discount_type === "percentage"
+          ? (orderTotal * Number(coupon.discount_value)) / 100
+          : Number(coupon.discount_value);
+      if (coupon.max_discount_amount != null) {
+        discountAmount = Math.min(discountAmount, Number(coupon.max_discount_amount));
+      }
+      discountAmount = Number(Math.min(orderTotal, Math.max(0, discountAmount)).toFixed(2));
+
+      return res.json({
+        success: true,
+        valid: true,
+        code: coupon.code,
+        discountAmount,
+        coupon: {
+          id: coupon.id,
+          code: coupon.code,
+          discountType: coupon.discount_type,
+          discountValue: Number(coupon.discount_value),
+          description: coupon.description,
+        },
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+);
+
+router.post("/coupons/use", (_req, res) => {
+  // Usage increments are executed atomically server-side during POST /api/orders.
+  return res.json({ success: true });
+});
+
+// ============================================================================
+// RETURNS & 6h/24h POLICY REQUESTS
+// ============================================================================
+
+router.get("/returns", requireAdmin(), async (_req, res) => {
+  const list = (await getSetting("return_requests_log", [])) || [];
+  return res.json({ success: true, returns: Array.isArray(list) ? list : [] });
+});
+
+router.post(
+  "/returns/submit",
+  rateLimit({ windowMs: 60_000 * 10, max: 15, keyPrefix: "ret" }),
+  async (req, res) => {
+    if (!isDbConfigured()) {
+      return res.status(503).json({ success: false, error: "Database unavailable." });
+    }
+    try {
+      const b = req.body || {};
+      const key = String(b.orderNumber || b.invoiceNumber || "").trim();
+      const phone = String(b.customerPhone || "").replace(/\D/g, "").slice(-10);
+      if (!key || phone.length !== 10 || !b.reason) {
+        return res.status(400).json({
+          success: false,
+          error: "Order/Invoice number, 10-digit phone number, and reason are required.",
+        });
+      }
+
+      const [rows] = await db.execute(
+        `SELECT * FROM orders WHERE order_number = ? OR invoice_number = ? LIMIT 1`,
+        [key, key]
+      );
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return res.status(404).json({ success: false, error: "Matching order not found." });
+      }
+      const order = rows[0];
+      const orderPhone = String(order.customer_phone || "").replace(/\D/g, "").slice(-10);
+      if (orderPhone !== phone) {
+        return res.status(403).json({
+          success: false,
+          error: "Phone number does not match the order record.",
+        });
+      }
+
+      const reqType = b.requestType === "cancellation_6h" ? "cancellation_6h" : "return_24h_delivery";
+      if (reqType === "cancellation_6h") {
+        const hours = (Date.now() - new Date(order.created_at).getTime()) / (1000 * 60 * 60);
+        if (hours > 6) {
+          return res.status(400).json({
+            success: false,
+            error: "The 6-hour post-placement cancellation window has elapsed.",
+          });
+        }
+      } else if (order.delivered_at) {
+        const hoursSinceDelivery =
+          (Date.now() - new Date(order.delivered_at).getTime()) / (1000 * 60 * 60);
+        if (hoursSinceDelivery > 24) {
+          return res.status(400).json({
+            success: false,
+            error: "The 24-hour post-delivery return window has elapsed.",
+          });
+        }
+      }
+
+      const nextStatus = reqType === "cancellation_6h" ? "cancellation_pending" : "return_pending";
+      await db.execute(
+        "UPDATE orders SET return_status = ?, return_reason = ? WHERE id = ?",
+        [nextStatus, String(b.reason).slice(0, 500), order.id]
+      );
+
+      const newReq = {
+        id: `ret-${crypto.randomUUID()}`,
+        orderNumber: order.order_number,
+        invoiceNumber: order.invoice_number,
+        customerName: String(b.customerName || order.customer_name).slice(0, 120),
+        customerPhone: phone,
+        customerEmail: String(b.customerEmail || order.customer_email || "").slice(0, 191),
+        productName: String(b.productName || "Titan Shilajit").slice(0, 255),
+        requestType: reqType,
+        reason: String(b.reason).slice(0, 500),
+        details: String(b.details || "").slice(0, 1000),
+        refundUpiOrAccount: String(b.refundUpiOrAccount || "").slice(0, 160),
+        createdAt: new Date().toISOString(),
+        status: "PENDING_REVIEW",
+      };
+
+      const existing = (await getSetting("return_requests_log", [])) || [];
+      await setSetting("return_requests_log", [newReq, ...existing].slice(0, 500), phone);
+      return res.status(201).json({ success: true, returnRequest: newReq });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+);
+
+router.put("/returns/:id", requireAdmin(), async (req, res) => {
+  try {
+    const list = (await getSetting("return_requests_log", [])) || [];
+    const nextStatus = String(req.body?.status || "PENDING_REVIEW");
+    const updated = list.map((item) =>
+      item.id === req.params.id ? { ...item, status: nextStatus } : item
+    );
+    await setSetting("return_requests_log", updated, req.adminAuth.user.email);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// DELHIVERY B2C LOGISTICS
+// ============================================================================
+
+async function hydrateDelhiveryConfigFromStore() {
+  try {
+    const stored = (await getSetting("delhivery_config", {})) || {};
+    const patch = {};
+    if (stored.token && String(stored.token).trim()) {
+      patch.token = String(stored.token).trim();
+    }
+    if (stored.baseUrl && String(stored.baseUrl).trim()) {
+      patch.baseUrl = String(stored.baseUrl).trim();
+    }
+    if (stored.pickupLocation && String(stored.pickupLocation).trim()) {
+      patch.pickupLocation = String(stored.pickupLocation).trim();
+    }
+    if (Object.keys(patch).length > 0) {
+      updateDelhiveryRuntimeConfig(patch);
+    }
+    return stored;
+  } catch {
+    return {};
+  }
+}
+
+router.get("/delhivery/serviceability", async (req, res) => {
+  await hydrateDelhiveryConfigFromStore();
+  const pincode = String(req.query.pincode || "").trim();
+  const result = await checkDelhiveryPincodeServiceability(pincode);
+  return res.json(result);
+});
+
+router.get("/delhivery/config", requireAdmin(), async (_req, res) => {
+  const stored = await hydrateDelhiveryConfigFromStore();
+  const activeToken = stored.token || DELHIVERY_CONFIG.token || "";
+  const baseUrl = stored.baseUrl || DELHIVERY_CONFIG.baseUrl;
+  const pickupLocation = stored.pickupLocation || DELHIVERY_CONFIG.pickupLocation;
+  const tokenPreview = activeToken ? `••••${activeToken.slice(-4)}` : "";
+  return res.json({
+    success: true,
+    configured: Boolean(activeToken),
+    baseUrl,
+    pickupLocation,
+    hasToken: Boolean(activeToken),
+    tokenPreview,
+    config: {
+      baseUrl,
+      pickupLocation,
+      hasToken: Boolean(activeToken),
+      tokenPreview,
+      warehouse: DELHIVERY_CONFIG.warehouse,
+    },
+  });
+});
+
+async function handleSaveDelhiveryConfig(req, res) {
+  try {
+    const existing = (await getSetting("delhivery_config", {})) || {};
+    const suppliedToken = req.body?.token ? String(req.body.token).trim() : "";
+    const resolvedToken =
+      suppliedToken && !suppliedToken.startsWith("••••")
+        ? suppliedToken
+        : existing.token || DELHIVERY_CONFIG.token || "";
+    const next = {
+      token: resolvedToken,
+      baseUrl: String(req.body?.baseUrl || existing.baseUrl || DELHIVERY_CONFIG.baseUrl).trim(),
+      pickupLocation: String(
+        req.body?.pickupLocation || existing.pickupLocation || DELHIVERY_CONFIG.pickupLocation
+      ).trim(),
+    };
+    updateDelhiveryRuntimeConfig(next);
+    await setSetting("delhivery_config", next, req.adminAuth.user.email);
+    const tokenPreview = next.token ? `••••${next.token.slice(-4)}` : "";
+    return res.json({
+      success: true,
+      configured: Boolean(next.token),
+      hasToken: Boolean(next.token),
+      tokenPreview,
+      baseUrl: next.baseUrl,
+      pickupLocation: next.pickupLocation,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
+router.put("/delhivery/config", requireAdmin("canEditContent"), handleSaveDelhiveryConfig);
+router.post("/delhivery/config", requireAdmin("canEditContent"), handleSaveDelhiveryConfig);
+
+router.post("/delhivery/test-token", requireAdmin(), async (req, res) => {
+  await hydrateDelhiveryConfigFromStore();
+  const rawCandidate = req.body?.token ? String(req.body.token).trim() : "";
+  const tokenToTest = rawCandidate && !rawCandidate.startsWith("••••") ? rawCandidate : undefined;
+  const result = await testDelhiveryToken(tokenToTest);
+  return res.json(result);
+});
+
+router.post("/delhivery/register-warehouse", requireAdmin(), async (req, res) => {
+  await hydrateDelhiveryConfigFromStore();
+  const result = await registerDelhiveryWarehouse(req.body || {});
+  return res.json(result);
+});
+
+router.post("/delhivery/create-shipment", requireAdmin(), async (req, res) => {
+  await hydrateDelhiveryConfigFromStore();
+  const result = await createDelhiveryShipment(req.body || {});
+  return res.json(result);
+});
+
+router.post("/delhivery/sync-order", requireAdmin(), async (req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  const key = String(req.body?.orderId || req.body?.orderNumber || "").trim();
+  if (!key) {
+    return res.status(400).json({ success: false, error: "orderId is required." });
+  }
+  try {
+    const list = await fetchFormattedOrders(db, "WHERE o.id = ? OR o.order_number = ?", [key, key]);
+    if (!list.length) {
+      return res.status(404).json({ success: false, error: "Order not found." });
+    }
+    const order = list[0];
+    const result = await createDelhiveryShipment({
+      orderNumber: order.orderNumber,
+      invoiceNumber: order.invoiceNumber,
+      consignee: {
+        name: order.customerName,
+        phone: order.customerPhone,
+        email: order.customerEmail,
+        address: order.shippingAddressDetails.address,
+        city: order.shippingAddressDetails.city,
+        state: order.shippingAddressDetails.state,
+        pincode: order.shippingAddressDetails.pincode,
+      },
+      items: order.items.map((it) => ({
+        name: it.productName,
+        quantity: it.quantity,
+        price: it.price,
+      })),
+      totalAmount: order.total,
+      paymentMode: order.paymentMethod === "cash_on_delivery" ? "COD" : "Prepaid",
+    });
+
+    await db.execute(
+      `INSERT INTO shipping (
+        order_id, courier, waybill, tracking_url, manifest_id, pickup_location,
+        status, expected_delivery, delhivery_synced, delhivery_error, booked_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+      ON DUPLICATE KEY UPDATE
+        waybill = VALUES(waybill),
+        tracking_url = VALUES(tracking_url),
+        manifest_id = VALUES(manifest_id),
+        status = VALUES(status),
+        delhivery_synced = VALUES(delhivery_synced),
+        delhivery_error = VALUES(delhivery_error)`,
+      [
+        order.id,
+        result.courier,
+        result.waybill,
+        result.trackingUrl,
+        result.manifestId || "",
+        result.pickupLocation || "",
+        result.status || "",
+        result.expectedDelivery || "",
+        result.delhiverySynced ? 1 : 0,
+        result.error || null,
+      ]
+    );
+
+    return res.json({ success: true, deliveryDetails: result, shipment: result });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// RAZORPAY CHECKOUT (Server-verified pricing & HMAC signature)
+// ============================================================================
+
+async function getRazorpayCredentials() {
+  const stored = (await getSetting("razorpay_config", {})) || {};
+  const keyId = String(stored.keyId || process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || "").trim();
+  const keySecret = String(stored.keySecret || process.env.RAZORPAY_KEY_SECRET || "").trim();
+  return { keyId, keySecret };
+}
+
+router.get("/razorpay/config", async (_req, res) => {
+  const { keyId, keySecret } = await getRazorpayCredentials();
+  const configured = Boolean(keyId && keySecret);
+  return res.json({
+    success: true,
+    keyId,
+    configured,
+    isConfigured: configured,
+    isTest: keyId.startsWith("rzp_test_"),
+  });
+});
+
+async function handleSaveRazorpayConfig(req, res) {
+  try {
+    const existing = (await getSetting("razorpay_config", {})) || {};
+    const suppliedSecret = req.body?.keySecret ? String(req.body.keySecret).trim() : "";
+    const next = {
+      keyId: String(req.body?.keyId || existing.keyId || "").trim(),
+      keySecret:
+        suppliedSecret && !suppliedSecret.startsWith("••••")
+          ? suppliedSecret
+          : existing.keySecret || "",
+    };
+    await setSetting("razorpay_config", next, req.adminAuth.user.email);
+    const configured = Boolean(next.keyId && next.keySecret);
+    return res.json({
+      success: true,
+      keyId: next.keyId,
+      configured,
+      isConfigured: configured,
+      isTest: next.keyId.startsWith("rzp_test_"),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
+router.put("/razorpay/config", requireAdmin("canEditContent"), handleSaveRazorpayConfig);
+router.post("/razorpay/config", requireAdmin("canEditContent"), handleSaveRazorpayConfig);
+
+router.post("/razorpay/test-keys", requireAdmin(), async (req, res) => {
+  const creds = await getRazorpayCredentials();
+  const keyId = String(req.body?.keyId || creds.keyId).trim();
+  const keySecret = String(req.body?.keySecret || creds.keySecret).trim();
+  if (!keyId || !keySecret) {
+    return res.status(400).json({ valid: false, message: "Razorpay Key ID and Key Secret are required." });
+  }
+  try {
+    const rz = new Razorpay({ key_id: keyId, key_secret: keySecret });
+    await rz.orders.all({ count: 1 });
+    return res.json({ valid: true, message: "Razorpay Live/Test API credentials verified!" });
+  } catch (err) {
+    return res.status(400).json({ valid: false, message: err?.error?.description || err.message });
+  }
+});
+
+router.post(
+  "/create-order",
+  rateLimit({ windowMs: 60_000, max: 20, keyPrefix: "rzcreate" }),
+  async (req, res) => {
+    const { keyId, keySecret } = await getRazorpayCredentials();
+    if (!keyId || !keySecret) {
+      return res.status(503).json({
+        success: false,
+        error: "Razorpay credentials are not configured on the server.",
+      });
+    }
+
+    try {
+      let amountInRupees = Number(req.body?.amount || 0);
+
+      // Recompute authoritative total from MariaDB when cart items are provided
+      if (isDbConfigured() && Array.isArray(req.body?.items) && req.body.items.length > 0) {
+        const pricing = await withTransaction(async (conn) =>
+          computeOrderPricing(conn, {
+            items: req.body.items,
+            paymentMethod: "online",
+            couponCode: req.body?.couponCode || "",
+            customerPhone: req.body?.customerPhone || "",
+            customerEmail: req.body?.customerEmail || "",
+          })
+        );
+        amountInRupees = pricing.total;
+      }
+
+      if (!amountInRupees || amountInRupees <= 0) {
+        return res.status(400).json({ success: false, error: "Valid positive order amount is required." });
+      }
+
+      const rz = new Razorpay({ key_id: keyId, key_secret: keySecret });
+      const rzOrder = await rz.orders.create({
+        amount: Math.round(amountInRupees * 100),
+        currency: "INR",
+        receipt: String(req.body?.receipt || `rcpt_${Date.now()}`).slice(0, 40),
+      });
+      return res.json({
+        success: true,
+        order_id: rzOrder.id,
+        key_id: keyId,
+        order: rzOrder,
+        keyId,
+        computedTotal: amountInRupees,
+      });
+    } catch (err) {
+      return res.status(400).json({
+        success: false,
+        error: err?.error?.description || err.message || "Failed to initialize Razorpay order.",
+      });
+    }
+  }
+);
+
+router.post("/verify-payment", async (req, res) => {
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, orderId } = req.body || {};
+  const { keySecret } = await getRazorpayCredentials();
+  if (!keySecret) {
+    return res.status(503).json({ success: false, error: "Razorpay secret is not configured." });
+  }
+  const valid = verifyRazorpaySignature(
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+    keySecret
+  );
+  if (!valid) {
+    return res.status(400).json({ success: false, verified: false, error: "Invalid payment signature." });
+  }
+  if (isDbConfigured() && orderId) {
+    try {
+      await db.execute(
+        "UPDATE payments SET gateway_payment_id = ?, gateway_signature = ?, status = 'captured' WHERE order_id = ?",
+        [razorpay_payment_id, razorpay_signature, orderId]
+      );
+      await db.execute(
+        "UPDATE orders SET payment_status = 'PAID', status = 'confirmed' WHERE id = ?",
+        [orderId]
+      );
+    } catch {
+      // ignore if order is created immediately after verification
+    }
+  }
+  return res.json({ success: true, verified: true });
+});
+
+// ============================================================================
+// IMAGE STORAGE, UPLOAD, CACHING & SSRF-SAFE PROXY
+// ============================================================================
+
+router.post("/upload-image", requireAdmin(), async (req, res) => {
+  try {
+    const { base64Data, dataUrl, filename, folder } = req.body || {};
+    const rawInput = base64Data || dataUrl;
+    if (!rawInput || typeof rawInput !== "string") {
+      return res.status(400).json({ success: false, error: "base64Data or dataUrl is required." });
+    }
+    const rawBase64 = rawInput.includes(",") ? rawInput.split(",")[1] : rawInput;
+    const buffer = Buffer.from(rawBase64, "base64");
+    if (buffer.length === 0 || buffer.length > 10 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: "Image must be between 1B and 10MB." });
+    }
+
+    // Verify image bytes with sharp and re-encode safely
+    const metadata = await sharp(buffer).metadata();
+    if (!metadata.format) {
+      return res.status(400).json({ success: false, error: "Invalid image format." });
+    }
+
+    const uploadsRoot = getUploadsDir();
+    const safeSubdir = String(folder || "")
+      .replace(/[^a-zA-Z0-9/_-]/g, "")
+      .replace(/\.\./g, "")
+      .replace(/^\/+|\/+$/g, "");
+    const safeBase =
+      String(filename || "img")
+        .replace(/\.[^/.]+$/, "")
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 64) || "img";
+    const uniqueSuffix = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+    const ext =
+      metadata.format === "png"
+        ? ".png"
+        : metadata.format === "webp"
+        ? ".webp"
+        : metadata.format === "gif"
+        ? ".gif"
+        : ".jpg";
+    const finalFileName = `${safeBase}-${uniqueSuffix}${ext}`;
+    const relPath = safeSubdir ? path.join(safeSubdir, finalFileName) : finalFileName;
+    const destPath = resolveSafeUploadPath(uploadsRoot, relPath);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.writeFileSync(destPath, buffer);
+
+    const webPath = `/uploads/${relPath.split(path.sep).join("/")}`;
+    return res.json({
+      success: true,
+      url: webPath,
+      imageUrl: webPath,
+      storedOnHostinger: true,
+      sizeBytes: buffer.length,
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message || "Upload failed." });
+  }
+});
+
+const REMOTE_IMAGE_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+};
+
+const FORMAT_TO_MIME = {
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+};
+
+router.post("/cache-image-url", requireAdmin(), async (req, res) => {
+  try {
+    const safeUrl = validateSafeImageUrl(req.body?.url);
+    const response = await fetch(safeUrl, {
+      signal: AbortSignal.timeout(12000),
+      headers: REMOTE_IMAGE_HEADERS,
+      redirect: "follow",
+    });
+    if (!response.ok) {
+      return res.status(400).json({ success: false, error: `Remote image HTTP ${response.status}` });
+    }
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length === 0 || buf.length > 12 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: "Invalid remote image size." });
+    }
+    const meta = await sharp(buf).metadata();
+    const ext = meta.format === "png" ? ".png" : meta.format === "webp" ? ".webp" : ".jpg";
+    const baseHint =
+      String(req.body?.filenameHint || "cached").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) ||
+      "cached";
+    const uniqueSuffix = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+    const finalName = `${baseHint}-${uniqueSuffix}${ext}`;
+    const safeSubdir = String(req.body?.folder || "")
+      .replace(/[^a-zA-Z0-9/_-]/g, "")
+      .replace(/\.\./g, "")
+      .replace(/^\/+|\/+$/g, "");
+    const relPath = safeSubdir ? path.join(safeSubdir, finalName) : finalName;
+    const uploadsRoot = getUploadsDir();
+    const destPath = resolveSafeUploadPath(uploadsRoot, relPath);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.writeFileSync(destPath, buf);
+    const webPath = `/uploads/${relPath.split(path.sep).join("/")}`;
+    return res.json({
+      success: true,
+      url: webPath,
+      localUrl: webPath,
+      storedOnHostinger: true,
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// List images currently held on Hostinger /uploads storage
+function walkUploadFiles(rootDir, currentDir = rootDir) {
+  const results = [];
+  if (!fs.existsSync(currentDir)) return results;
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    const full = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkUploadFiles(rootDir, full));
+    } else if (entry.isFile() && /\.(jpg|jpeg|png|webp|gif|avif|svg)$/i.test(entry.name)) {
+      const stat = fs.statSync(full);
+      const rel = path.relative(rootDir, full).split(path.sep).join("/");
+      results.push({
+        url: `/uploads/${rel}`,
+        sizeBytes: stat.size,
+        updatedAt: stat.mtime.toISOString(),
+      });
+    }
+  }
+  return results;
+}
+
+router.get("/uploads/list", requireAdmin(), (_req, res) => {
+  try {
+    const uploadsRoot = getUploadsDir();
+    const files = walkUploadFiles(uploadsRoot).sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    );
+    return res.json({
+      success: true,
+      count: files.length,
+      uploadsDir: "/uploads",
+      files: files.slice(0, 200),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// GOOGLE SHEETS ORDER TRACKING CONFIG (Non-secret sheet link & tab metadata)
+// ============================================================================
+
+router.get("/google-sheet/config", requireAdmin(), async (_req, res) => {
+  const stored = await getSetting("google_sheets_order_tracker", null);
+  return res.json({
+    success: true,
+    config: stored || null,
+  });
+});
+
+router.put("/google-sheet/config", requireAdmin("canEditContent"), async (req, res) => {
+  const body = req.body || {};
+  const spreadsheetId = String(body.spreadsheetId || "").trim().slice(0, 160);
+  if (!spreadsheetId) {
+    return res.status(400).json({ success: false, error: "spreadsheetId is required." });
+  }
+  const config = {
+    spreadsheetId,
+    spreadsheetUrl: String(
+      body.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`
+    ).slice(0, 512),
+    spreadsheetTitle: String(body.spreadsheetTitle || "Titan Shilajit Order Tracker").slice(0, 200),
+    sheetName: String(body.sheetName || "").slice(0, 120),
+    lastSyncedAt: body.lastSyncedAt ? String(body.lastSyncedAt).slice(0, 64) : new Date().toISOString(),
+    connectedEmail: body.connectedEmail ? String(body.connectedEmail).slice(0, 191) : "",
+  };
+  if (!isDbConfigured() || isDbInCooldown()) {
+    return res.json({ success: true, config, persistedLocalOnly: true });
+  }
+  try {
+    await setSetting("google_sheets_order_tracker", config, req.adminAuth.user.email);
+    return res.json({ success: true, config });
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable();
+      return res.json({ success: true, config, persistedLocalOnly: true });
+    }
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get("/proxy-image", rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "imgp" }), async (req, res) => {
+  try {
+    const safeUrl = validateSafeImageUrl(req.query.url);
+    const response = await fetch(safeUrl, {
+      signal: AbortSignal.timeout(10000),
+      headers: REMOTE_IMAGE_HEADERS,
+      redirect: "follow",
+    });
+    if (!response.ok) {
+      return res.status(404).end();
+    }
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length === 0 || buf.length > 10 * 1024 * 1024) {
+      return res.status(413).end();
+    }
+
+    const headerCt = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    let resolvedCt = headerCt.startsWith("image/") ? headerCt : "";
+
+    if (!resolvedCt) {
+      const headText = buf.subarray(0, 256).toString("utf8").trimStart();
+      if (headText.startsWith("<svg") || (headText.startsWith("<?xml") && headText.includes("<svg"))) {
+        resolvedCt = "image/svg+xml";
+      } else {
+        try {
+          const meta = await sharp(buf).metadata();
+          if (meta?.format && FORMAT_TO_MIME[meta.format]) {
+            resolvedCt = FORMAT_TO_MIME[meta.format];
+          }
+        } catch {
+          return res.status(415).end();
+        }
+      }
+    }
+
+    if (!resolvedCt) {
+      return res.status(415).end();
+    }
+
+    res.setHeader("Content-Type", resolvedCt);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(buf);
+  } catch {
+    return res.status(400).end();
+  }
+});
+
+// ============================================================================
+// WELLNESS ASSESSMENT (Server-side Gemini integration)
+// ============================================================================
+
+router.post(
+  "/assessment",
+  rateLimit({ windowMs: 60_000, max: 15, keyPrefix: "assess" }),
+  async (req, res) => {
+    const form = req.body || {};
+    const isRestricted = Boolean(
+      form.isPregnantOrBreastfeeding ||
+        form.isUnderMedicalTreatment ||
+        form.takesPrescriptionMedication ||
+        form.hasDiagnosedMedicalCondition ||
+        form.hasIngredientAllergies
+    );
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (apiKey && !apiKey.startsWith("MY_")) {
+      try {
+        const ai = new GoogleGenAI({ apiKey });
+        const result = await ai.models.generateContent({
+          model: "gemini-2.5-flash",
+          contents: `Analyze this adult wellness profile and return a helpful, conservative Ayurvedic routine recommendation referencing ONLY Titan Pure Himalayan Shilajit Resin or Titan Shilajit Honey Sticks (Classic Honey, Dark Chocolate, Strawberry). Restricted medical flag: ${isRestricted}. Profile: ${JSON.stringify(
+            form
+          )}`,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                primaryGoal: { type: Type.STRING },
+                lifestyleSummary: { type: Type.STRING },
+                suggestedProduct: { type: Type.STRING },
+                productSlug: { type: Type.STRING },
+                whyThisFits: { type: Type.STRING },
+                approvedServing: { type: Type.STRING },
+                approvedTiming: { type: Type.STRING },
+                consistencyDuration: { type: Type.STRING },
+                whatYouMayNotice: { type: Type.STRING },
+                safetyAdvisory: { type: Type.STRING },
+              },
+            },
+          },
+        });
+        const parsed = JSON.parse(result.text || "{}");
+        return res.json({
+          ...parsed,
+          isSafetyRestricted: isRestricted,
+          suggestedRoutine: [
+            {
+              time: "Morning",
+              action: parsed.approvedTiming || "Lukewarm water/milk mix",
+              details: parsed.approvedServing || "250mg–500mg pea-sized portion or 1 Honey Stick",
+            },
+          ],
+        });
+      } catch {
+        // fallback cleanly
+      }
+    }
+
+    const activeLifestyle = form.lifestyle === "Athlete / Gym" || form.lifestyle === "Very Active";
+    return res.json({
+      primaryGoal: (form.wellnessGoals && form.wellnessGoals[0]) || "Cellular Vitality & Stamina",
+      lifestyleSummary: `${form.lifestyle || "Moderately Active"} wellness routine`,
+      suggestedProduct: activeLifestyle
+        ? "Titan Pure Himalayan Shilajit Resin"
+        : "Titan Shilajit Honey Sticks — Classic Honey",
+      productSlug: activeLifestyle ? "titan-shilajit-resin" : "titan-honey-sticks-classic",
+      whyThisFits: activeLifestyle
+        ? "High-altitude 70%+ fulvic acid gold-grade resin supports cellular ATP recovery and endurance."
+        : "Single-serve 350mg purified Shilajit honey sticks provide effortless daily mineral vitality on the go.",
+      suggestedRoutine: [
+        {
+          time: "Morning Ritual",
+          action: "Dissolve in lukewarm water, milk, or green tea",
+          details: activeLifestyle
+            ? "Scoop a pea-sized portion (250mg–500mg) using the included steel spoon."
+            : "Tear open one 8g Honey Stick directly or stir into warm tea.",
+        },
+      ],
+      approvedServing: activeLifestyle ? "250mg–500mg daily" : "1 Stick (350mg Shilajit)",
+      approvedTiming: "Morning or 30 mins pre-workout",
+      consistencyDuration: "60–90 days consistent routine",
+      whatYouMayNotice: "Balanced daily stamina, clearer morning alertness, and smoother recovery.",
+      safetyAdvisory: isRestricted
+        ? "Consult your physician prior to starting any dietary supplement due to your medical/pregnancy screening responses."
+        : "Do not exceed suggested daily servings. Store in a cool, dry place.",
+      isSafetyRestricted: isRestricted,
+    });
+  }
+);
+
+// ============================================================================
+// HOSTINGER ADMIN DIAGNOSTICS & ONE-TIME FIRESTORE IMPORT
+// ============================================================================
+
+router.get("/hostinger/status", requireAdmin(), async (_req, res) => {
+  const ping = await pingDb();
+  let counts = { products: 0, orders: 0, users: 0, reviews: 0, coupons: 0, migrations: 0 };
+  if (ping.ok) {
+    try {
+      const [[p], [o], [u], [r], [c], [m]] = await Promise.all([
+        db.execute("SELECT COUNT(*) AS cnt FROM products"),
+        db.execute("SELECT COUNT(*) AS cnt FROM orders"),
+        db.execute("SELECT COUNT(*) AS cnt FROM users"),
+        db.execute("SELECT COUNT(*) AS cnt FROM product_reviews"),
+        db.execute("SELECT COUNT(*) AS cnt FROM coupons"),
+        db.execute("SELECT COUNT(*) AS cnt FROM migration_logs"),
+      ]);
+      counts = {
+        products: Number(p?.[0]?.cnt || 0),
+        orders: Number(o?.[0]?.cnt || 0),
+        users: Number(u?.[0]?.cnt || 0),
+        reviews: Number(r?.[0]?.cnt || 0),
+        coupons: Number(c?.[0]?.cnt || 0),
+        migrations: Number(m?.[0]?.cnt || 0),
+      };
+    } catch {
+      // ignore if schema not imported yet
+    }
+  }
+  return res.json({
+    success: true,
+    databaseConnected: ping.ok,
+    databaseConfigured: ping.configured,
+    counts,
+    uploadsDir: "/uploads",
+  });
+});
+
+router.post("/hostinger/test-mysql", requireAdmin(), async (_req, res) => {
+  const ping = await pingDb();
+  if (!ping.ok) {
+    return res.status(503).json({ success: false, error: ping.reason || "Database unreachable." });
+  }
+  return res.json({ success: true, message: "Connected to Hostinger MariaDB / MySQL successfully." });
+});
+
+router.post("/hostinger/migrate-firestore", requireAdmin("canSyncCloud"), async (_req, res) => {
+  try {
+    const report = await migrateFirestoreToMariaDb();
+    return res.json({ success: true, report });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get("/hostinger/backup-download", requireAdmin("canExportData"), async (_req, res) => {
+  if (!isDbConfigured()) {
+    return res.status(503).json({ success: false, error: "Database unavailable." });
+  }
+  try {
+    const [products, orders, users] = await Promise.all([
+      fetchAllProductsFromDb({ includeInactive: true }),
+      fetchFormattedOrders(db),
+      db.execute("SELECT id, name, email, phone, orders_count, total_spent, created_at FROM users"),
+    ]);
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      source: "hostinger_mariadb",
+      products,
+      orders,
+      users: users[0] || [],
+    };
+    res.setHeader("Content-Disposition", `attachment; filename="titan-mariadb-backup-${Date.now()}.json"`);
+    res.setHeader("Content-Type", "application/json");
+    return res.send(JSON.stringify(payload, null, 2));
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+export default router;

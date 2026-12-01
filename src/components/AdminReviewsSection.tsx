@@ -96,7 +96,7 @@ export const AdminReviewsSection: React.FC<AdminReviewsSectionProps> = ({
     setIsSubmitting(false);
 
     if (success) {
-      showToast('Review published and pushed live to Firebase & storefront!');
+      showToast('Review published and pushed live to Hostinger MariaDB & storefront!');
       setAuthorName('');
       setReviewText('');
       setShowAddForm(false);
@@ -109,7 +109,7 @@ export const AdminReviewsSection: React.FC<AdminReviewsSectionProps> = ({
     if (window.confirm(`Delete review from "${name}"?`)) {
       const ok = await deleteReview(id);
       if (ok) {
-        showToast('Review deleted from Firebase & storefront.');
+        showToast('Review deleted from Hostinger MariaDB & storefront.');
       }
     }
   };
@@ -118,7 +118,7 @@ export const AdminReviewsSection: React.FC<AdminReviewsSectionProps> = ({
     if (window.confirm('Reset all customer reviews to factory defaults?')) {
       const ok = await resetReviewsToDefault();
       if (ok) {
-        showToast('Reviews reset to factory defaults and synced to Firebase.');
+        showToast('Reviews reset to factory defaults and synced to Hostinger MariaDB.');
       }
     }
   };
@@ -194,7 +194,7 @@ export const AdminReviewsSection: React.FC<AdminReviewsSectionProps> = ({
             onClick={handleRefresh}
             disabled={isRefreshing}
             className="px-3.5 py-2.5 rounded-xs bg-[#10110F] hover:bg-[#183D27] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
-            title="Refresh customer reviews from Firestore & server database"
+            title="Refresh customer reviews from Hostinger MariaDB database"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span>{isRefreshing ? 'Refreshing...' : 'Refresh Reviews'}</span>
@@ -383,7 +383,7 @@ export const AdminReviewsSection: React.FC<AdminReviewsSectionProps> = ({
                 className="px-6 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5 text-[#D4B66A]" />
-                <span>{isSubmitting ? 'Publishing...' : 'Publish & Push to Firebase'}</span>
+                <span>{isSubmitting ? 'Publishing...' : 'Publish & Save to MariaDB'}</span>
               </button>
             </div>
           </div>

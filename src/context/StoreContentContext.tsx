@@ -1,12 +1,26 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Product, BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, OrderRecord, Review, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig } from '../types';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { Product, BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, OrderRecord, Review, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig, StoreOffersConfig } from '../types';
 import { PRODUCTS as DEFAULT_PRODUCTS } from '../data/products';
 import { REVIEWS as DEFAULT_REVIEWS } from '../data/reviews';
 import { TRUST_STRIP_ITEMS, BRAND_CONTACT, getStoredBrandContact } from '../data/content';
-import { db, doc, getDoc, setDoc, safeSetDoc, isFirestoreQuotaExhausted, onSnapshot, collection, getDocs, query, where } from '../lib/firebase';
 import { normalizeImageUrl } from '../utils/imageUrl';
+import { useAuth } from './AuthContext';
+import { authFetch } from '../utils/authSession';
 
-export type { BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig };
+export type { BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig, StoreOffersConfig };
+
+export const DEFAULT_STORE_OFFERS: StoreOffersConfig = {
+  freeShippingEnabled: true,
+  shippingFee: 0,
+  shippingCarrier: 'Delhivery One',
+  prepaidDiscountEnabled: true,
+  prepaidDiscountAmount: 50,
+  firstOrderCouponCode: 'FIRST50',
+  firstOrderDiscountAmount: 50,
+  supportPhone: '+91 99584 74229',
+  supportEmail: 'concierge@titanshilajit.com',
+  announcementText: 'PURE 16,000+ FT HIMALAYAN GOLD SHILAJIT • FREE EXPRESS DELHIVERY • EXTRA ₹50 OFF PREPAID & FIRST50',
+};
 
 export interface HeroBannerConfig {
   kicker: string;
@@ -469,6 +483,8 @@ const DEFAULT_PAGE_CONTENT: PageContentConfig = {
 interface StoreContentContextType {
   products: Product[];
   content: PageContentConfig;
+  storeOffers: StoreOffersConfig;
+  updateStoreOffers: (updates: Partial<StoreOffersConfig>) => Promise<boolean>;
   showSplash: boolean;
   isFirebaseSynced: boolean;
   lastSyncTime: string | null;
@@ -486,7 +502,8 @@ interface StoreContentContextType {
   lowStockCount: number;
   // Orders & Customer First-Order validation
   orders: OrderRecord[];
-  recordOrder: (order: Omit<OrderRecord, 'id' | 'createdAt'>) => Promise<string>;
+  refreshOrders: () => Promise<OrderRecord[]>;
+  recordOrder: (order: Omit<OrderRecord, 'id' | 'createdAt'> & { id?: string; createdAt?: string }) => Promise<string>;
   checkCustomerFirstOrder: (mobileOrEmail: string) => Promise<{ isFirstOrder: boolean; previousOrderCount: number; message?: string }>;
   // Banner, logo and content actions
   updateBrandLogo: (updates: Partial<BrandLogoConfig>) => void;
@@ -497,8 +514,13 @@ interface StoreContentContextType {
   updateTrustStripItem: (index: number, title: string, subtitle: string) => void;
   updateProductBenefits: (cards: BenefitCard[]) => Promise<boolean>;
   updateBenefitCard: (cardId: string, updates: Partial<BenefitCard>) => Promise<boolean>;
+  updateProductBenefitCard: (cardId: string, updates: Partial<BenefitCard>) => Promise<boolean>;
+  resetProductBenefitsToDefault: () => Promise<boolean>;
   updateQualityTrust: (updates: Partial<QualityTrustConfig>) => Promise<boolean>;
   updateQualityTrustCard: (cardId: string, updates: Partial<QualityTrustCard>) => Promise<boolean>;
+  addQualityTrustCard: (card: Omit<QualityTrustCard, 'id'>) => Promise<boolean>;
+  deleteQualityTrustCard: (cardId: string) => Promise<boolean>;
+  resetQualityTrustToDefault: () => Promise<boolean>;
   updatePageContent: <K extends keyof PageContentConfig>(section: K, updates: Partial<PageContentConfig[K]>) => void;
   // Homepage Product Custom Pictures Controller
   updateHomepageProductImages: (productId: string, config: HomepageProductImageConfig) => Promise<boolean>;
@@ -514,6 +536,7 @@ interface StoreContentContextType {
   updateThemeFont: (updates: Partial<ThemeFontConfig>) => void;
   // Reviews management
   reviews: Review[];
+  setReviews: React.Dispatch<React.SetStateAction<Review[]>>;
   addReview: (review: Review) => Promise<boolean>;
   updateReview: (id: string, updates: Partial<Review>) => Promise<boolean>;
   deleteReview: (id: string) => Promise<boolean>;
@@ -531,8 +554,9 @@ const StoreContentContext = createContext<StoreContentContextType | undefined>(u
 const PRODUCTS_STORAGE_KEY = 'titan_store_products_v5';
 const CONTENT_STORAGE_KEY = 'titan_store_content_v5';
 const REVIEWS_STORAGE_KEY = 'titan_store_reviews_v5';
+const STORE_OFFERS_STORAGE_KEY = 'titan_store_offers_v1';
 const SPLASH_SEEN_KEY = 'titan_splash_seen_session';
-const LAST_SYNC_STORAGE_KEY = 'titan_last_firestore_sync';
+const LAST_SYNC_STORAGE_KEY = 'titan_last_mariadb_sync';
 
 // Immediately purge stale legacy storage keys on boot so live Vercel deployments reflect the latest images
 try {
@@ -632,6 +656,7 @@ function sanitizeProductsImages(items: Product[]): Product[] {
 }
 
 export const StoreContentProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { isAdmin } = useAuth();
   const lastLocalSaveTimeRef = React.useRef<number>(0);
   const [isFirebaseSynced, setIsFirebaseSynced] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(() => {
@@ -640,6 +665,14 @@ export const StoreContentProvider: React.FC<{ children: ReactNode }> = ({ childr
     } catch {
       return null;
     }
+  });
+
+  const [storeOffers, setStoreOffers] = useState<StoreOffersConfig>(() => {
+    try {
+      const saved = localStorage.getItem(STORE_OFFERS_STORAGE_KEY);
+      if (saved) return { ...DEFAULT_STORE_OFFERS, ...JSON.parse(saved) };
+    } catch {}
+    return DEFAULT_STORE_OFFERS;
   });
 
   // Load reviews with fallback
@@ -765,267 +798,131 @@ function addDeletedProductId(id: string) {
     }
   });
 
-  // Orders State (synced with Firestore)
-  const [orders, setOrders] = useState<OrderRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem('titan_store_orders_v1');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Orders State (loaded from Hostinger MariaDB when authenticated as admin)
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
 
-  // Firestore Realtime Synchronization
+  const applyServerStorePayload = useCallback((data: any) => {
+    if (!data || !data.success) return;
+    if (Array.isArray(data.products) && data.products.length > 0) {
+      if (Date.now() - lastLocalSaveTimeRef.current >= 15000) {
+        const deletedIds = getDeletedProductIds();
+        const active = data.products.filter((p: any) => !deletedIds.has(p.id));
+        const clean = sanitizeProductsImages(active);
+        setProducts((prev) => (JSON.stringify(prev) === JSON.stringify(clean) ? prev : clean));
+        try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean)); } catch {}
+      }
+    }
+    if (Array.isArray(data.reviews) && data.reviews.length > 0) {
+      setReviews((prev) => (JSON.stringify(prev) === JSON.stringify(data.reviews) ? prev : data.reviews));
+      try { localStorage.setItem(REVIEWS_STORAGE_KEY, JSON.stringify(data.reviews)); } catch {}
+    }
+    const incomingOffers = data.storeOffers || data.content?.storeOffers;
+    if (incomingOffers && typeof incomingOffers === 'object') {
+      const mergedOffers = { ...DEFAULT_STORE_OFFERS, ...incomingOffers };
+      setStoreOffers(mergedOffers);
+      try { localStorage.setItem(STORE_OFFERS_STORAGE_KEY, JSON.stringify(mergedOffers)); } catch {}
+    }
+    if (data.content && typeof data.content === 'object') {
+      setContent((prev) => ({
+        ...prev,
+        ...data.content,
+        logo: sanitizeBrandLogo({
+          ...(prev.logo || {}),
+          ...(data.content.logo || {}),
+        }),
+        hero: {
+          ...prev.hero,
+          ...(data.content.hero || {}),
+        },
+        footer: {
+          ...prev.footer,
+          ...(data.content.footer || {}),
+          creditText: 'Designed by Supreme Ads',
+          designedBy: 'Designed by Supreme Ads',
+        },
+        contact: data.content.contact
+          ? { ...DEFAULT_CONTACT, ...(prev.contact || {}), ...data.content.contact }
+          : (prev.contact || DEFAULT_CONTACT),
+      }));
+    }
+    setIsFirebaseSynced(true);
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setLastSyncTime(nowStr);
+    try { localStorage.setItem(LAST_SYNC_STORAGE_KEY, nowStr); } catch {}
+  }, []);
+
+  const refreshOrders = useCallback(async (): Promise<OrderRecord[]> => {
+    if (!isAdmin) return [];
+    try {
+      const res = await authFetch('/api/orders');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.orders)) {
+          setOrders(data.orders);
+          return data.orders;
+        }
+      }
+    } catch {}
+    return [];
+  }, [isAdmin]);
+
+  // Hostinger MariaDB Polling Synchronization (100% Firebase-free)
   useEffect(() => {
-    let unsubscribeContent: (() => void) | null = null;
-    let unsubscribeProducts: (() => void) | null = null;
-    let unsubscribeReviews: (() => void) | null = null;
-    let unsubscribeOrders: (() => void) | null = null;
-    let pollInterval: any = null;
-    let handleWindowFocus: any = null;
-    let handleStorageChange: any = null;
-
-    try {
-      const contentDocRef = doc(db, 'store_content', 'main');
-      unsubscribeContent = onSnapshot(
-        contentDocRef,
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data() as Partial<PageContentConfig>;
-            setContent((prev) => ({
-              ...prev,
-              ...data,
-              logo: sanitizeBrandLogo({
-                ...(prev.logo || {}),
-                ...(data.logo || {}),
-              }),
-              hero: {
-                ...prev.hero,
-                ...(data.hero || {}),
-                pictures: Array.isArray(data.hero?.pictures) && data.hero!.pictures!.length > 0
-                  ? data.hero!.pictures!
-                  : (prev.hero?.pictures && prev.hero.pictures.length > 0 ? prev.hero.pictures : DEFAULT_HERO_PICTURES),
-                showWords: data.hero?.showWords !== undefined ? data.hero.showWords : (prev.hero?.showWords ?? false),
-              },
-              launchBanner: { ...prev.launchBanner, ...(data.launchBanner || {}) },
-              brandStory: { ...prev.brandStory, ...(data.brandStory || {}) },
-              productBenefits: Array.isArray(data.productBenefits) && data.productBenefits.length > 0
-                ? data.productBenefits
-                : prev.productBenefits || DEFAULT_PRODUCT_BENEFITS,
-              qualityTrust: data.qualityTrust
-                ? {
-                    ...DEFAULT_QUALITY_TRUST,
-                    ...(prev.qualityTrust || {}),
-                    ...data.qualityTrust,
-                    cards: Array.isArray(data.qualityTrust.cards) && data.qualityTrust.cards.length > 0
-                      ? data.qualityTrust.cards
-                      : (prev.qualityTrust?.cards || DEFAULT_QUALITY_TRUST.cards),
-                  }
-                : prev.qualityTrust || DEFAULT_QUALITY_TRUST,
-              footer: { ...prev.footer, ...(data.footer || {}), creditText: 'Designed by Supreme Ads', designedBy: 'Designed by Supreme Ads' },
-              contact: data.contact ? { ...DEFAULT_CONTACT, ...(prev.contact || {}), ...data.contact } : (prev.contact || DEFAULT_CONTACT),
-              faqs: Array.isArray(data.faqs) && data.faqs.length > 0 ? data.faqs : (prev.faqs || DEFAULT_FAQS),
-              themeFont: data.themeFont ? { ...DEFAULT_THEME_FONT, ...(prev.themeFont || {}), ...data.themeFont } : (prev.themeFont || DEFAULT_THEME_FONT),
-            }));
-            setIsFirebaseSynced(true);
-            const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            setLastSyncTime(nowStr);
-            try { localStorage.setItem(LAST_SYNC_STORAGE_KEY, nowStr); } catch {}
-          }
-        },
-        (error) => {
-          console.warn('Firestore content sync notice (using local cache):', error.message);
-        }
-      );
-
-      const productsDocRef = doc(db, 'store_content', 'products');
-      unsubscribeProducts = onSnapshot(
-        productsDocRef,
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data && Array.isArray(data.items)) {
-              // Protect fresh user edits from being overwritten by stale remote snapshot
-              if (Date.now() - lastLocalSaveTimeRef.current < 25000) {
-                return;
-              }
-              const deletedIds = getDeletedProductIds();
-              const activeItems = data.items.filter((item: any) => !deletedIds.has(item?.id));
-              const clean = sanitizeProductsImages(activeItems);
-              setProducts((prev) => {
-                // Keep local non-empty pictures if snapshot has empty images
-                return clean.map((cleanItem) => {
-                  const existing = prev.find((p) => p.id === cleanItem.id);
-                  if (existing && (!cleanItem.images || cleanItem.images.length === 0) && existing.images?.length > 0) {
-                    return { ...cleanItem, images: existing.images, packs: existing.packs || cleanItem.packs };
-                  }
-                  return cleanItem;
-                });
-              });
-              try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean)); } catch {}
-            }
-          }
-        },
-        (error) => {
-          console.warn('Firestore products sync notice (using local cache):', error.message);
-        }
-      );
-
-      // Reviews realtime snapshot
-      const reviewsDocRef = doc(db, 'store_content', 'reviews');
-      unsubscribeReviews = onSnapshot(
-        reviewsDocRef,
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data && Array.isArray(data.items) && data.items.length > 0) {
-              setReviews(data.items);
-            }
-          }
-        },
-        (error) => {
-          console.warn('Firestore reviews sync notice (using local cache):', error.message);
-        }
-      );
-
-      // Orders realtime snapshot
-      const ordersColRef = collection(db, 'orders');
-      unsubscribeOrders = onSnapshot(
-        ordersColRef,
-        (snap) => {
-          const fetchedOrders: OrderRecord[] = [];
-          snap.forEach((docSnap) => {
-            fetchedOrders.push({ id: docSnap.id, ...(docSnap.data() as any) });
-          });
-          if (fetchedOrders.length > 0) {
-            setOrders(fetchedOrders);
-            try { localStorage.setItem('titan_store_orders_v1', JSON.stringify(fetchedOrders)); } catch {}
-          }
-        },
-        (error) => {
-          console.warn('Firestore orders sync notice:', error.message);
-        }
-      );
-
-      // Automated periodic and event-driven sync for Hostinger & Firestore
-      const syncStoreContentFromServer = async () => {
-        try {
-          const res = await fetch('/api/store-content');
-          if (!res.ok) return;
+    let dbUnavailable = false;
+    const syncStoreContentFromServer = async (force = false) => {
+      if (dbUnavailable && !force) return;
+      try {
+        const res = await fetch('/api/store-content');
+        if (res.ok) {
           const data = await res.json();
-          if (data && data.success) {
-            if (Array.isArray(data.products)) {
-              if (Date.now() - lastLocalSaveTimeRef.current < 15000) {
-                return;
-              }
-              const deletedIds = getDeletedProductIds();
-              const active = data.products.filter((p: any) => !deletedIds.has(p.id));
-              const clean = sanitizeProductsImages(active);
-              setProducts((prev) => {
-                // If deep equal or same timestamp, avoid unnecessary re-render
-                if (JSON.stringify(prev) === JSON.stringify(clean)) return prev;
-                return clean;
-              });
-              try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean)); } catch {}
-            }
-            if (Array.isArray(data.reviews) && data.reviews.length > 0) {
-              setReviews((prev) => {
-                if (JSON.stringify(prev) === JSON.stringify(data.reviews)) return prev;
-                return data.reviews;
-              });
-              try { localStorage.setItem(REVIEWS_STORAGE_KEY, JSON.stringify(data.reviews)); } catch {}
-            }
-            if (data.content && typeof data.content === 'object') {
-              setContent((prev) => {
-                const updated = {
-                  ...prev,
-                  ...data.content,
-                  logo: sanitizeBrandLogo({
-                    ...(prev.logo || {}),
-                    ...(data.content.logo || {}),
-                  }),
-                  hero: {
-                    ...prev.hero,
-                    ...(data.content.hero || {}),
-                  },
-                  footer: {
-                    ...prev.footer,
-                    ...(data.content.footer || {}),
-                    creditText: 'Designed by Supreme Ads',
-                    designedBy: 'Designed by Supreme Ads',
-                  },
-                  contact: data.content.contact
-                    ? { ...DEFAULT_CONTACT, ...(prev.contact || {}), ...data.content.contact }
-                    : (prev.contact || DEFAULT_CONTACT),
-                };
-                return updated;
-              });
-            }
+          if (data?.code === 'DB_UNAVAILABLE') {
+            dbUnavailable = true;
+            return;
           }
-        } catch {
-          // Silent fallback to local state
+          dbUnavailable = false;
+          applyServerStorePayload(data);
         }
-      };
+      } catch {
+        // Fallback to local state cache if server DB is offline in local preview
+      }
+    };
 
-      // Initial fetch
-      syncStoreContentFromServer();
+    syncStoreContentFromServer(true);
+    const pollInterval = setInterval(() => syncStoreContentFromServer(false), 15000);
 
-      // Recurring automated poll every 12 seconds so Hostinger stock/pricing updates appear live
-      pollInterval = setInterval(syncStoreContentFromServer, 12000);
+    const handleWindowFocus = () => {
+      syncStoreContentFromServer(true);
+    };
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', handleWindowFocus);
 
-      // Re-sync when tab regains focus or becomes visible
-      handleWindowFocus = () => {
-        syncStoreContentFromServer();
-      };
-      window.addEventListener('focus', handleWindowFocus);
-      document.addEventListener('visibilitychange', handleWindowFocus);
-
-      // Multi-tab sync via storage events
-      handleStorageChange = (e: StorageEvent) => {
-        if (e.key === PRODUCTS_STORAGE_KEY && e.newValue) {
-          try {
-            const parsed = JSON.parse(e.newValue);
-            if (Array.isArray(parsed)) {
-              setProducts(sanitizeProductsImages(parsed));
-            }
-          } catch {}
-        }
-      };
-      window.addEventListener('storage', handleStorageChange);
-
-      // Resilient server-side fetch fallback for orders
-      fetch('/api/orders')
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data && data.success && Array.isArray(data.orders) && data.orders.length > 0) {
-            setOrders((prev) => {
-              const prevIds = new Set(prev.map((o) => o.id || o.orderNumber));
-              const missing = data.orders.filter((o: any) => !prevIds.has(o.id || o.orderNumber));
-              if (missing.length === 0) return prev;
-              return [...missing, ...prev];
-            });
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === PRODUCTS_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setProducts(sanitizeProductsImages(parsed));
           }
-        })
-        .catch(() => {});
-    } catch (err) {
-      console.warn('Firebase sync initialization notice:', err);
-    }
+        } catch {}
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
 
     return () => {
-      if (pollInterval) clearInterval(pollInterval);
-      if (handleWindowFocus) {
-        window.removeEventListener('focus', handleWindowFocus);
-        document.removeEventListener('visibilitychange', handleWindowFocus);
-      }
-      if (handleStorageChange) {
-        window.removeEventListener('storage', handleStorageChange);
-      }
-      if (unsubscribeContent) unsubscribeContent();
-      if (unsubscribeProducts) unsubscribeProducts();
-      if (unsubscribeReviews) unsubscribeReviews();
-      if (unsubscribeOrders) unsubscribeOrders();
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', handleWindowFocus);
+      window.removeEventListener('storage', handleStorageChange);
     };
-  }, []);
+  }, [applyServerStorePayload]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      refreshOrders();
+    } else {
+      setOrders([]);
+    }
+  }, [isAdmin, refreshOrders]);
 
   // Save to localStorage whenever state changes
   useEffect(() => {
@@ -1053,28 +950,16 @@ function addDeletedProductId(id: string) {
     }
   }, [content]);
 
-  // Helper to sync content changes directly to Firestore and server API in background
-  const syncContentToFirestore = async (newContent: PageContentConfig): Promise<boolean> => {
+  // Helper to sync content changes directly to Hostinger MariaDB API
+  const syncContentToServer = async (newContent: PageContentConfig): Promise<boolean> => {
     let success = false;
-
-    // Resilient server API write first (Guaranteed to persist on disk and Firestore if quota permits)
     try {
-      const res = await fetch('/api/store-content/save', {
+      const res = await authFetch('/api/store-content/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: newContent }),
       });
       if (res.ok) success = true;
-    } catch {}
-
-    // Direct Firestore write (only if quota is not exhausted)
-    try {
-      const contentDocRef = doc(db, 'store_content', 'main');
-      await safeSetDoc(contentDocRef, {
-        ...newContent,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-      success = true;
     } catch {}
 
     if (success) {
@@ -1086,52 +971,50 @@ function addDeletedProductId(id: string) {
     return success;
   };
 
+  const updateStoreOffers = async (updates: Partial<StoreOffersConfig>): Promise<boolean> => {
+    const next = { ...storeOffers, ...updates };
+    setStoreOffers(next);
+    try { localStorage.setItem(STORE_OFFERS_STORAGE_KEY, JSON.stringify(next)); } catch {}
+    try {
+      const res = await authFetch('/api/store-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.settings) {
+          setStoreOffers({ ...DEFAULT_STORE_OFFERS, ...data.settings });
+        }
+        return true;
+      }
+    } catch {}
+    return false;
+  };
+
   const saveAllToFirebase = async (): Promise<boolean> => {
     let success = false;
-
-    // Dual server write pipeline for guaranteed persistence
     try {
-      await Promise.all([
-        fetch('/api/store-content/save', {
+      const responses = await Promise.all([
+        authFetch('/api/store-content/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ content }),
         }),
-        fetch('/api/store-content/products', {
+        authFetch('/api/store-content/products', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ products }),
         }),
-        fetch('/api/store-content/reviews', {
+        authFetch('/api/store-content/reviews', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reviews }),
         }),
       ]);
-      success = true;
-    } catch {}
-
-    // Direct Firestore batch sync (quota-safe)
-    try {
-      const contentDocRef = doc(db, 'store_content', 'main');
-      await safeSetDoc(contentDocRef, {
-        ...content,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-
-      const productsDocRef = doc(db, 'store_content', 'products');
-      await safeSetDoc(productsDocRef, {
-        items: products,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-
-      const reviewsDocRef = doc(db, 'store_content', 'reviews');
-      await safeSetDoc(reviewsDocRef, {
-        items: reviews,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-
-      success = true;
+      if (responses.some((r) => r.ok)) {
+        success = true;
+      }
     } catch {}
 
     if (success) {
@@ -1163,21 +1046,7 @@ function addDeletedProductId(id: string) {
       const res = await fetch('/api/store-content');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.products) && data.products.length > 0) {
-          setProducts(data.products);
-          try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(data.products)); } catch {}
-        }
-        if (Array.isArray(data.reviews) && data.reviews.length > 0) {
-          setReviews(data.reviews);
-          try { localStorage.setItem(REVIEWS_STORAGE_KEY, JSON.stringify(data.reviews)); } catch {}
-        }
-        if (data.content && typeof data.content === 'object') {
-          setContent((prev) => ({ ...prev, ...data.content }));
-          try { localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(data.content)); } catch {}
-        }
-        setIsFirebaseSynced(true);
-        const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setLastSyncTime(nowStr);
+        applyServerStorePayload(data);
         return true;
       }
     } catch {}
@@ -1186,99 +1055,51 @@ function addDeletedProductId(id: string) {
 
   const testFirestoreConnection = async (): Promise<{ success: boolean; message: string }> => {
     try {
-      const snap = await getDoc(doc(db, 'store_content', 'main'));
+      const res = await fetch('/api/health');
+      const data = await res.json().catch(() => ({}));
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      setLastSyncTime(timeStr);
-      setIsFirebaseSynced(true);
-      return {
-        success: true,
-        message: `Firestore is fully connected & responsive! Verified cloud read at ${timeStr}`,
-      };
-    } catch (err: any) {
-      // Fallback check server proxy
-      try {
-        const res = await fetch('/api/store-content');
-        if (res.ok) {
-          setIsFirebaseSynced(true);
-          return {
-            success: true,
-            message: `Store persistence operational via Server & Cloud proxy.`,
-          };
-        }
-      } catch {}
+      if (res.ok && data?.database === 'connected') {
+        setLastSyncTime(timeStr);
+        setIsFirebaseSynced(true);
+        return {
+          success: true,
+          message: `Hostinger MariaDB & API connected! Verified at ${timeStr}`,
+        };
+      }
       return {
         success: false,
-        message: `Firestore connection notice: ${err?.message || 'Using local database cache'}`,
+        message: data?.reason || 'Hostinger MariaDB is not reachable from this environment.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: `Backend connection error: ${err?.message || 'Unable to reach /api/health'}`,
       };
     }
   };
 
-  const pullFromHostinger = async (remoteUrl?: string): Promise<{ success: boolean; message: string; details?: any }> => {
+  const pullFromHostinger = async (_remoteUrl?: string): Promise<{ success: boolean; message: string; details?: any }> => {
     try {
-      let endpoint = '/api/hostinger/pull-all';
-      let requestOptions: RequestInit = { method: 'GET' };
-
-      if (remoteUrl && remoteUrl.trim()) {
-        endpoint = '/api/hostinger/pull-from-remote';
-        requestOptions = {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ remoteUrl: remoteUrl.trim() }),
-        };
-      }
-
-      const res = await fetch(endpoint, requestOptions);
-      const data = await res.json();
-
-      if (data && data.success) {
-        if (Array.isArray(data.products) && data.products.length > 0) {
-          const clean = sanitizeProductsImages(data.products);
-          setProducts(clean);
-          try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean)); } catch {}
-        }
-
-        if (Array.isArray(data.reviews) && data.reviews.length > 0) {
-          setReviews(data.reviews);
-          try { localStorage.setItem(REVIEWS_STORAGE_KEY, JSON.stringify(data.reviews)); } catch {}
-        }
-
-        if (data.content && typeof data.content === 'object') {
-          setContent((prev) => ({
-            ...prev,
-            ...data.content,
-            footer: {
-              ...prev.footer,
-              ...(data.content.footer || {}),
-              creditText: 'Designed by Supreme Ads',
-              designedBy: 'Designed by Supreme Ads',
-            },
-          }));
-          try { localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(data.content)); } catch {}
-        }
-
-        if (Array.isArray(data.orders) && data.orders.length > 0) {
-          setOrders(data.orders);
-          try { localStorage.setItem('titan_store_orders_v1', JSON.stringify(data.orders)); } catch {}
-        }
-
-        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setLastSyncTime(timeStr);
-
+      const [contentOk, fetchedOrders] = await Promise.all([
+        refreshStoreData(),
+        isAdmin ? refreshOrders() : Promise.resolve([]),
+      ]);
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (contentOk) {
         return {
           success: true,
-          message: data.message || `Successfully pulled & updated all records from Hostinger at ${timeStr}!`,
-          details: data.details,
+          message: `Synced live data from Hostinger MariaDB at ${timeStr}.`,
+          details: { ordersCount: fetchedOrders.length },
         };
       }
-
       return {
         success: false,
-        message: data.error || 'Failed to pull updates from Hostinger.',
+        message: 'Could not reach Hostinger MariaDB /api/store-content endpoint.',
       };
     } catch (err: any) {
       return {
         success: false,
-        message: err?.message || 'Sync connection failed.',
+        message: err?.message || 'Hostinger sync failed.',
       };
     }
   };
@@ -1297,10 +1118,9 @@ function addDeletedProductId(id: string) {
   );
   const lowStockCount = lowStockProducts.length;
 
-  // Product mutations
+  // Product mutations (MariaDB primary via authFetch)
   const addProduct = async (newProduct: Product): Promise<boolean> => {
     lastLocalSaveTimeRef.current = Date.now();
-    // If stockQty <= 0, automatically mark out of stock
     const sanitizedProduct: Product = {
       ...newProduct,
       inStock: (newProduct.stockQty ?? 50) > 0 ? Boolean(newProduct.inStock) : false,
@@ -1311,78 +1131,91 @@ function addDeletedProductId(id: string) {
     try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated)); } catch {}
     let success = false;
     try {
-      const res = await fetch('/api/store-content/products', {
+      const res = await authFetch('/api/store-content/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ products: updated }),
       });
       if (res.ok) success = true;
     } catch {}
-
-    if (!isFirestoreQuotaExhausted()) {
-      try {
-        const productsDocRef = doc(db, 'store_content', 'products');
-        await safeSetDoc(productsDocRef, { items: updated, updatedAt: new Date().toISOString() }, { merge: true });
-        success = true;
-      } catch {}
-    }
-
     if (success) setIsFirebaseSynced(true);
     return success;
   };
 
   const updateProduct = async (id: string, updates: Partial<Product>): Promise<boolean> => {
     lastLocalSaveTimeRef.current = Date.now();
-    let targetUpdatedProd: Product | null = null;
     const updated = products.map((item) => {
       if (item.id !== id) return item;
       const nextStock = updates.stockQty !== undefined ? updates.stockQty : item.stockQty;
-      const nextInStock = updates.inStock !== undefined 
-        ? updates.inStock 
+      const nextInStock = updates.inStock !== undefined
+        ? updates.inStock
         : (nextStock !== undefined ? nextStock > 0 : item.inStock);
 
       const mergedImages = updates.images !== undefined ? updates.images : item.images;
-      const cleanImages = (mergedImages || []).map((img) => {
-        if (typeof img === 'string' && img.includes('/uploads/')) {
-          return img.substring(img.indexOf('/uploads/'));
-        }
-        return img;
-      }).filter(Boolean);
-      const primaryImg = cleanImages[0] || '';
+      const cleanImages = (mergedImages || [])
+        .map((img) => normalizeImageUrl(typeof img === 'string' ? img : ''))
+        .filter(Boolean);
+      const explicitCover = updates.image !== undefined ? normalizeImageUrl(updates.image) : '';
+      const primaryImg = explicitCover || cleanImages[0] || '';
+      if (primaryImg && cleanImages[0] !== primaryImg) {
+        cleanImages.unshift(primaryImg);
+      }
 
       const mergedPacks = updates.packs !== undefined ? updates.packs : item.packs;
       const cleanPacks = (mergedPacks || []).map((pk) => {
-        let pkImg = pk.image || '';
-        if (typeof pkImg === 'string' && pkImg.includes('/uploads/')) {
-          pkImg = pkImg.substring(pkImg.indexOf('/uploads/'));
-        }
+        const pkImg = pk.image ? normalizeImageUrl(pk.image) : '';
         return {
           ...pk,
           image: pkImg || primaryImg,
         };
       });
 
-      const updatedObj: Product = {
+      const resolvedHomepageImages =
+        updates.homepageImages !== undefined
+          ? {
+              ...(item.homepageImages || {}),
+              ...updates.homepageImages,
+              coverImage: updates.homepageImages.coverImage !== undefined
+                ? normalizeImageUrl(updates.homepageImages.coverImage)
+                : primaryImg,
+              trialImage: updates.homepageImages.trialImage !== undefined
+                ? normalizeImageUrl(updates.homepageImages.trialImage)
+                : (cleanPacks[0]?.image || primaryImg),
+              popularImage: updates.homepageImages.popularImage !== undefined
+                ? normalizeImageUrl(updates.homepageImages.popularImage)
+                : (cleanPacks[1]?.image || primaryImg),
+              galleryImages: Array.isArray(updates.homepageImages.galleryImages)
+                ? updates.homepageImages.galleryImages.map((u) => normalizeImageUrl(u)).filter(Boolean)
+                : cleanImages,
+            }
+          : (updates.images !== undefined || updates.image !== undefined || updates.packs !== undefined)
+          ? {
+              ...(item.homepageImages || {}),
+              coverImage: primaryImg,
+              trialImage: cleanPacks[0]?.image || primaryImg,
+              popularImage: cleanPacks[1]?.image || primaryImg,
+              galleryImages: cleanImages,
+            }
+          : item.homepageImages;
+
+      return {
         ...item,
         ...updates,
-        image: updates.image || primaryImg || item.image || '',
+        image: primaryImg || normalizeImageUrl(item.image) || '',
         images: cleanImages,
         packs: cleanPacks,
+        homepageImages: resolvedHomepageImages,
         stockQty: nextStock,
         inStock: (nextStock !== undefined && nextStock <= 0) ? false : nextInStock,
       };
-      targetUpdatedProd = updatedObj;
-      return updatedObj;
     });
 
     setProducts(updated);
     try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated)); } catch {}
 
     let success = false;
-
-    // 1. Dual server write pipeline: converts any base64 images to static files and persists to disk cache & Firestore
     try {
-      const res = await fetch('/api/store-content/products', {
+      const res = await authFetch('/api/store-content/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ products: updated }),
@@ -1397,16 +1230,6 @@ function addDeletedProductId(id: string) {
         }
       }
     } catch {}
-
-    // 2. Direct Firestore write (quota-safe, avoids queuing failed mutations)
-    if (!isFirestoreQuotaExhausted()) {
-      try {
-        const productsDocRef = doc(db, 'store_content', 'products');
-        await safeSetDoc(productsDocRef, { items: updated, updatedAt: new Date().toISOString() }, { merge: false });
-        success = true;
-      } catch {}
-    }
-
     if (success) setIsFirebaseSynced(true);
     return success;
   };
@@ -1418,8 +1241,7 @@ function addDeletedProductId(id: string) {
   const toggleProductInStock = async (id: string): Promise<boolean> => {
     const target = products.find((p) => p.id === id);
     if (!target) return false;
-    const nextInStock = !target.inStock;
-    return await updateProduct(id, { inStock: nextInStock });
+    return await updateProduct(id, { inStock: !target.inStock });
   };
 
   const deleteProduct = async (id: string): Promise<boolean> => {
@@ -1430,25 +1252,17 @@ function addDeletedProductId(id: string) {
     try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated)); } catch {}
     let success = false;
     try {
-      const res = await fetch(`/api/store-content/products/${encodeURIComponent(id)}`, {
+      const res = await authFetch(`/api/store-content/products/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ products: updated }),
       });
       if (res.ok) success = true;
     } catch {}
-    if (!isFirestoreQuotaExhausted()) {
-      try {
-        const productsDocRef = doc(db, 'store_content', 'products');
-        await safeSetDoc(productsDocRef, { items: updated, updatedAt: new Date().toISOString() }, { merge: false });
-        success = true;
-      } catch {}
-    }
     if (success) setIsFirebaseSynced(true);
     return success;
   };
 
-  // Reviews actions (realtime Firestore push + backend server fallback for 100% reliability)
+  // Reviews actions (MariaDB API)
   const addReview = async (newReview: Review): Promise<boolean> => {
     const updated = [newReview, ...reviews];
     setReviews(updated);
@@ -1458,18 +1272,13 @@ function addDeletedProductId(id: string) {
 
     let synced = false;
     try {
-      const res = await fetch('/api/store-content/reviews', {
+      const productSlugOrId = encodeURIComponent(newReview.productId || products[0]?.id || 'titan-shilajit-resin');
+      const res = await fetch(`/api/products/${productSlugOrId}/reviews`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reviews: updated }),
+        body: JSON.stringify(newReview),
       });
       if (res.ok) synced = true;
-    } catch {}
-
-    try {
-      const reviewsDocRef = doc(db, 'store_content', 'reviews');
-      await safeSetDoc(reviewsDocRef, { items: updated, updatedAt: new Date().toISOString() }, { merge: true });
-      synced = true;
     } catch {}
 
     if (synced) setIsFirebaseSynced(true);
@@ -1481,20 +1290,13 @@ function addDeletedProductId(id: string) {
     setReviews(updated);
     let success = false;
     try {
-      await fetch('/api/store-content/reviews', {
+      const res = await authFetch('/api/store-content/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reviews: updated }),
       });
-      success = true;
+      if (res.ok) success = true;
     } catch {}
-
-    try {
-      const reviewsDocRef = doc(db, 'store_content', 'reviews');
-      await safeSetDoc(reviewsDocRef, { items: updated, updatedAt: new Date().toISOString() }, { merge: true });
-      success = true;
-    } catch {}
-
     if (success) setIsFirebaseSynced(true);
     return success;
   };
@@ -1504,20 +1306,13 @@ function addDeletedProductId(id: string) {
     setReviews(updated);
     let success = false;
     try {
-      await fetch('/api/store-content/reviews', {
+      const res = await authFetch('/api/store-content/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reviews: updated }),
       });
-      success = true;
+      if (res.ok) success = true;
     } catch {}
-
-    try {
-      const reviewsDocRef = doc(db, 'store_content', 'reviews');
-      await safeSetDoc(reviewsDocRef, { items: updated, updatedAt: new Date().toISOString() }, { merge: true });
-      success = true;
-    } catch {}
-
     if (success) setIsFirebaseSynced(true);
     return success;
   };
@@ -1526,25 +1321,18 @@ function addDeletedProductId(id: string) {
     setReviews(DEFAULT_REVIEWS);
     let success = false;
     try {
-      await fetch('/api/store-content/reviews', {
+      const res = await authFetch('/api/store-content/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reviews: DEFAULT_REVIEWS }),
       });
-      success = true;
+      if (res.ok) success = true;
     } catch {}
-
-    try {
-      const reviewsDocRef = doc(db, 'store_content', 'reviews');
-      await safeSetDoc(reviewsDocRef, { items: DEFAULT_REVIEWS, updatedAt: new Date().toISOString() }, { merge: true });
-      success = true;
-    } catch {}
-
     if (success) setIsFirebaseSynced(true);
     return success;
   };
 
-  // Check if phone or email has placed an order previously
+  // Check if phone or email has placed an order previously via MariaDB endpoint
   const checkCustomerFirstOrder = async (
     mobileOrEmail: string
   ): Promise<{ isFirstOrder: boolean; previousOrderCount: number; message?: string }> => {
@@ -1553,118 +1341,51 @@ function addDeletedProductId(id: string) {
       return { isFirstOrder: true, previousOrderCount: 0 };
     }
 
-    // 1. Check in local cache first
-    const localMatches = orders.filter((o) => {
-      const oPhone = (o.customerPhone || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const oEmail = (o.customerEmail || '').toLowerCase().trim();
-      return (oPhone && cleanQuery.includes(oPhone)) || (oEmail && oEmail === cleanQuery);
-    });
-
-    if (localMatches.length > 0) {
-      return {
-        isFirstOrder: false,
-        previousOrderCount: localMatches.length,
-        message: 'A prior order was found with this phone number or email.',
-      };
-    }
-
-    // 2. Query server endpoint directly (instant & resilient)
     try {
       const serverRes = await fetch(`/api/orders/check-customer?query=${encodeURIComponent(cleanQuery)}`);
       if (serverRes.ok) {
         const serverData = await serverRes.json();
-        if (serverData.success && !serverData.isFirstOrder) {
+        const count = Number(serverData?.count || 0);
+        if (serverData?.hasPreviousOrders || count > 0) {
           return {
             isFirstOrder: false,
-            previousOrderCount: serverData.count || 1,
+            previousOrderCount: count || 1,
             message: 'Previous order found in Titan records with this mobile number or email ID.',
           };
         }
       }
     } catch {}
 
-    // 3. Query Firestore orders collection via Web SDK
-    try {
-      const ordersCol = collection(db, 'orders');
-      const snap = await getDocs(ordersCol);
-      let matchCount = 0;
-      snap.forEach((docSnap) => {
-        const data = docSnap.data();
-        const oPhone = (data.customerPhone || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '');
-        const oEmail = (data.customerEmail || '').toString().toLowerCase().trim();
-        if ((oPhone && (cleanQuery.includes(oPhone) || oPhone.includes(cleanQuery))) || (oEmail && oEmail === cleanQuery)) {
-          matchCount++;
-        }
-      });
-
-      if (matchCount > 0) {
-        return {
-          isFirstOrder: false,
-          previousOrderCount: matchCount,
-          message: 'Previous order found in Titan records with this mobile number or email ID.',
-        };
-      }
-    } catch (err) {
-      console.warn('Order lookup in Firestore fallback to clean:', err);
-    }
-
     return { isFirstOrder: true, previousOrderCount: 0 };
   };
 
-  // Record an order to Firestore and local state
+  // Record server-confirmed order into local context state (MariaDB persistence is handled by POST /api/orders/confirm)
   const recordOrder = async (
-    orderInput: Omit<OrderRecord, 'id' | 'createdAt'>
+    orderInput: Omit<OrderRecord, 'id' | 'createdAt'> & { id?: string; createdAt?: string }
   ): Promise<string> => {
-    const newId = `order_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const newId = orderInput.id || `ord-${Date.now()}`;
     const fullOrder: OrderRecord = {
       ...orderInput,
       id: newId,
-      createdAt: new Date().toISOString(),
+      createdAt: orderInput.createdAt || new Date().toISOString(),
     };
-
-    setOrders((prev) => [fullOrder, ...prev]);
-
-    // 1. Send to server backend to push directly to Firestore REST API & Hostinger DB (Dual Persistence)
-    try {
-      fetch('/api/orders/push-firestore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fullOrder),
-      }).catch((e) => console.warn('Background server firestore push notice:', e));
-    } catch {}
-
-    try {
-      fetch('/api/hostinger/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fullOrder),
-      }).catch(() => {});
-    } catch {}
-
-    // 2. Write via Firebase Web SDK (quota-safe)
-    try {
-      const orderDocRef = doc(db, 'orders', newId);
-      await safeSetDoc(orderDocRef, fullOrder);
-      // Reduce product stock quantities accordingly in Firestore
-      for (const item of orderInput.items) {
-        const prod = products.find((p) => p.id === item.productId);
-        if (prod && prod.stockQty !== undefined) {
-          const nextStock = Math.max(0, prod.stockQty - item.quantity);
-          updateProductStock(prod.id, nextStock);
-        }
+    setOrders((prev) => {
+      if (prev.some((o) => o.id === newId || o.orderNumber === fullOrder.orderNumber)) {
+        return prev;
       }
-    } catch {}
-
+      return [fullOrder, ...prev];
+    });
     return newId;
   };
 
   const resetProductsToDefault = () => {
     setProducts(DEFAULT_PRODUCTS);
     localStorage.removeItem(PRODUCTS_STORAGE_KEY);
-    try {
-      const productsDocRef = doc(db, 'store_content', 'products');
-      safeSetDoc(productsDocRef, { items: DEFAULT_PRODUCTS, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
-    } catch (e) {}
+    authFetch('/api/store-content/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ products: DEFAULT_PRODUCTS }),
+    }).catch(() => {});
   };
 
   // Content mutations
@@ -1674,7 +1395,7 @@ function addDeletedProductId(id: string) {
       hero: { ...content.hero, ...updates },
     };
     setContent(newContent);
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const updateLaunchBanner = (updates: Partial<LaunchBannerConfig>) => {
@@ -1683,7 +1404,7 @@ function addDeletedProductId(id: string) {
       launchBanner: { ...content.launchBanner, ...updates },
     };
     setContent(newContent);
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const updateAnnouncementBar = (updates: Partial<AnnouncementBarConfig>) => {
@@ -1692,7 +1413,7 @@ function addDeletedProductId(id: string) {
       announcement: { ...content.announcement, ...updates },
     };
     setContent(newContent);
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const updateBrandStory = (updates: Partial<BrandStoryConfig>) => {
@@ -1701,7 +1422,7 @@ function addDeletedProductId(id: string) {
       brandStory: { ...content.brandStory, ...updates },
     };
     setContent(newContent);
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const updateTrustStripItem = (index: number, title: string, subtitle: string) => {
@@ -1711,7 +1432,7 @@ function addDeletedProductId(id: string) {
     }
     const newContent = { ...content, trustStrip: nextStrip };
     setContent(newContent);
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const updateProductBenefits = async (cards: BenefitCard[]): Promise<boolean> => {
@@ -1720,7 +1441,7 @@ function addDeletedProductId(id: string) {
       productBenefits: cards,
     };
     setContent(newContent);
-    return await syncContentToFirestore(newContent);
+    return await syncContentToServer(newContent);
   };
 
   const updateBenefitCard = async (cardId: string, updates: Partial<BenefitCard>): Promise<boolean> => {
@@ -1728,6 +1449,12 @@ function addDeletedProductId(id: string) {
       card.id === cardId ? { ...card, ...updates } : card
     );
     return await updateProductBenefits(updatedCards);
+  };
+
+  const updateProductBenefitCard = updateBenefitCard;
+
+  const resetProductBenefitsToDefault = async (): Promise<boolean> => {
+    return await updateProductBenefits(DEFAULT_PRODUCT_BENEFITS);
   };
 
   const updateQualityTrust = async (updates: Partial<QualityTrustConfig>): Promise<boolean> => {
@@ -1741,7 +1468,7 @@ function addDeletedProductId(id: string) {
       qualityTrust: newQualityTrust,
     };
     setContent(newContent);
-    return await syncContentToFirestore(newContent);
+    return await syncContentToServer(newContent);
   };
 
   const updateQualityTrustCard = async (cardId: string, updates: Partial<QualityTrustCard>): Promise<boolean> => {
@@ -1749,6 +1476,26 @@ function addDeletedProductId(id: string) {
       card.id === cardId ? { ...card, ...updates } : card
     );
     return await updateQualityTrust({ cards: updatedCards });
+  };
+
+  const addQualityTrustCard = async (card: Omit<QualityTrustCard, 'id'>): Promise<boolean> => {
+    const newCard: QualityTrustCard = {
+      ...card,
+      id: `qt-${Date.now()}`,
+    };
+    return await updateQualityTrust({
+      cards: [...(content.qualityTrust?.cards || DEFAULT_QUALITY_TRUST.cards), newCard],
+    });
+  };
+
+  const deleteQualityTrustCard = async (cardId: string): Promise<boolean> => {
+    return await updateQualityTrust({
+      cards: (content.qualityTrust?.cards || []).filter((c) => c.id !== cardId),
+    });
+  };
+
+  const resetQualityTrustToDefault = async (): Promise<boolean> => {
+    return await updateQualityTrust(DEFAULT_QUALITY_TRUST);
   };
 
   const updateBrandLogo = (updates: Partial<BrandLogoConfig>) => {
@@ -1759,7 +1506,7 @@ function addDeletedProductId(id: string) {
       logo: newLogo,
     };
     setContent(newContent);
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const updatePageContent = <K extends keyof PageContentConfig>(
@@ -1771,7 +1518,7 @@ function addDeletedProductId(id: string) {
       [section]: { ...content[section], ...updates },
     };
     setContent(newContent);
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const updateContact = async (updates: Partial<ContactConfig>): Promise<boolean> => {
@@ -1811,7 +1558,7 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    return await syncContentToFirestore(newContent);
+    return await syncContentToServer(newContent);
   };
 
   const updateHomepageProductImages = async (
@@ -1823,10 +1570,22 @@ function addDeletedProductId(id: string) {
     if (!target) return false;
 
     const mergedImages: HomepageProductImageConfig = {
-      coverImage: config.coverImage !== undefined ? config.coverImage : (target.homepageImages?.coverImage || ''),
-      trialImage: config.trialImage !== undefined ? config.trialImage : (target.homepageImages?.trialImage || ''),
-      popularImage: config.popularImage !== undefined ? config.popularImage : (target.homepageImages?.popularImage || ''),
-      galleryImages: config.galleryImages !== undefined ? config.galleryImages : (target.homepageImages?.galleryImages || []),
+      coverImage:
+        config.coverImage !== undefined
+          ? normalizeImageUrl(config.coverImage)
+          : normalizeImageUrl(target.homepageImages?.coverImage || ''),
+      trialImage:
+        config.trialImage !== undefined
+          ? normalizeImageUrl(config.trialImage)
+          : normalizeImageUrl(target.homepageImages?.trialImage || ''),
+      popularImage:
+        config.popularImage !== undefined
+          ? normalizeImageUrl(config.popularImage)
+          : normalizeImageUrl(target.homepageImages?.popularImage || ''),
+      galleryImages:
+        config.galleryImages !== undefined
+          ? config.galleryImages.map((u) => normalizeImageUrl(u)).filter(Boolean)
+          : (target.homepageImages?.galleryImages || []).map((u) => normalizeImageUrl(u)).filter(Boolean),
       customBadge: config.customBadge !== undefined ? config.customBadge : (target.homepageImages?.customBadge || ''),
     };
 
@@ -1834,14 +1593,18 @@ function addDeletedProductId(id: string) {
     const productUpdates: Partial<Product> = {
       homepageImages: mergedImages,
     };
-    if (mergedImages.coverImage) {
-      productUpdates.image = mergedImages.coverImage;
-      const curImages = target.images || [];
-      productUpdates.images = [
-        mergedImages.coverImage,
-        ...curImages.filter((img) => img !== mergedImages.coverImage),
-      ];
+    const extraImages = [
+      mergedImages.coverImage,
+      mergedImages.trialImage,
+      mergedImages.popularImage,
+      ...(mergedImages.galleryImages || []),
+    ].filter(Boolean);
+
+    if (extraImages.length > 0) {
+      productUpdates.images = Array.from(new Set(extraImages));
     }
+    productUpdates.image = mergedImages.coverImage || extraImages[0] || '';
+
     if (target.packs && target.packs.length > 0) {
       productUpdates.packs = target.packs.map((pk, idx) => {
         const isTrial = pk.id === 'trial' || idx === 0;
@@ -1871,7 +1634,7 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
 
     return productOk;
   };
@@ -1901,7 +1664,7 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    return await syncContentToFirestore(newContent);
+    return await syncContentToServer(newContent);
   };
 
   const addFaqItem = async (faq: Omit<FaqItem, 'id'>): Promise<boolean> => {
@@ -1916,7 +1679,7 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    return await syncContentToFirestore(newContent);
+    return await syncContentToServer(newContent);
   };
 
   const deleteFaqItem = async (id: string): Promise<boolean> => {
@@ -1927,7 +1690,7 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    return await syncContentToFirestore(newContent);
+    return await syncContentToServer(newContent);
   };
 
   const resetFaqsToDefault = async (): Promise<boolean> => {
@@ -1936,7 +1699,7 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    return await syncContentToFirestore(newContent);
+    return await syncContentToServer(newContent);
   };
 
   const updateThemeFont = (updates: Partial<ThemeFontConfig>) => {
@@ -1947,13 +1710,13 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    syncContentToFirestore(newContent);
+    syncContentToServer(newContent);
   };
 
   const resetAllContent = () => {
     setContent(DEFAULT_PAGE_CONTENT);
     localStorage.removeItem(CONTENT_STORAGE_KEY);
-    syncContentToFirestore(DEFAULT_PAGE_CONTENT);
+    syncContentToServer(DEFAULT_PAGE_CONTENT);
   };
 
   return (
@@ -1961,6 +1724,8 @@ function addDeletedProductId(id: string) {
       value={{
         products,
         content,
+        storeOffers,
+        updateStoreOffers,
         showSplash,
         isFirebaseSynced,
         lastSyncTime,
@@ -1975,6 +1740,7 @@ function addDeletedProductId(id: string) {
         lowStockProducts,
         lowStockCount,
         orders,
+        refreshOrders,
         recordOrder,
         checkCustomerFirstOrder,
         updateBrandLogo,
@@ -1985,8 +1751,13 @@ function addDeletedProductId(id: string) {
         updateTrustStripItem,
         updateProductBenefits,
         updateBenefitCard,
+        updateProductBenefitCard,
+        resetProductBenefitsToDefault,
         updateQualityTrust,
         updateQualityTrustCard,
+        addQualityTrustCard,
+        deleteQualityTrustCard,
+        resetQualityTrustToDefault,
         updatePageContent,
         updateHomepageProductImages,
         updateContact,
@@ -1997,6 +1768,7 @@ function addDeletedProductId(id: string) {
         resetFaqsToDefault,
         updateThemeFont,
         reviews,
+        setReviews,
         addReview,
         updateReview,
         deleteReview,

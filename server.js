@@ -1,9 +1,17 @@
-/**
- * Hostinger Node.js Application Startup File
- *
- * Forwards execution to the compiled production bundle in dist/server.cjs.
- * You can set the "Application startup file" in Hostinger hPanel or PM2 to either:
- *   - dist/server.cjs (Direct compiled bundle)
- *   - server.js       (This universal bridge)
- */
-import './dist/server.cjs';
+import "dotenv/config";
+import { createServerApp, mountStaticFrontendAndStart } from "./server/app.js";
+
+export { createServerApp, mountStaticFrontendAndStart };
+
+// Start immediately when invoked directly as `node server.js`
+if (
+  typeof process !== "undefined" &&
+  process.argv[1] &&
+  (process.argv[1].endsWith("server.js") || process.argv[1].endsWith("/server"))
+) {
+  const app = createServerApp();
+  mountStaticFrontendAndStart(app);
+}
+
+const defaultApp = createServerApp();
+export default defaultApp;

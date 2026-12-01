@@ -1,349 +1,100 @@
 # Hostinger Production Deployment Guide for Titan Shilajit Store
 
-This guide provides end-to-end instructions for deploying the **Titan Shilajit** e-commerce application to **Hostinger** while preserving **Firebase Firestore**, **Firebase Authentication**, **Razorpay Payments**, and **Delhivery One Logistics**.
+This guide covers deploying **Titan Shilajit** to **Hostinger** with **Node.js + Express** (`server.js`), **Hostinger MariaDB / MySQL** (`database/schema.sql`), **Hostinger Local Image Storage** (`public/uploads/products/`), **Razorpay**, and **Delhivery One**.
+
+Firebase is used strictly as a **read-only migration source** (`server/migrate-firestore.js`) and never for live product, order, inventory, or customer reads/writes. Existing Firebase data is left untouched.
 
 ---
 
-## 1. Hosting Plan Assessment & Compatibility
+## 1. Hosting Plan Compatibility
 
-### Critical Assessment: Standard PHP Hosting vs. Node.js / VPS
-- **Standard Shared Web Hosting (PHP / Apache / LiteSpeed only)**:  
-  ❌ **Cannot run this application.** The project requires an active, long-running Node.js process to execute the Express backend (`server.ts` / `dist/server.cjs`), handle Razorpay HMAC-SHA256 payment verification, interact with Delhivery APIs, serve server-side Gemini AI chat, and manage invoice counters.
-- **Hostinger KVM VPS (Recommended — KVM 1, KVM 2, KVM 4, or KVM 8)**:  
-  ✅ **Best & Most Reliable Choice.** Gives dedicated resources, Ubuntu Linux OS, full root access, PM2 process management, Nginx reverse proxy, free automated Let's Encrypt SSL, and permanent disk persistence for `/uploads`.
-- **Hostinger Cloud Hosting / Node.js Web Hosting (hPanel with Node.js Manager)**:  
-  ✅ **Supported.** If your Hostinger plan includes the **Node.js Application Manager** in hPanel (Cloud Startup, Cloud Professional, or Cloud Enterprise), you can run Node.js 18.x, 20.x, or 22.x with reverse-proxied ports.
+- **Standard Shared Web Hosting (PHP / Apache only)**: Not supported for the Node.js API process.
+- **Hostinger KVM VPS or Cloud Plan with hPanel Node.js Manager**: Supported (Node.js 18.x, 20.x, or 22.x + MariaDB / MySQL). Verify Node.js support on your Hostinger plan before deployment.
 
 ---
 
-## 2. Architecture & Runtime Overview
+## 2. Architecture Overview
 
-| Layer | Technology | Details |
-|---|---|---|
-| **Frontend** | React 19 + Vite | Compiled to static HTML/JS/CSS in `dist/` |
-| **Backend** | Node.js + Express | Bundled to `dist/server.cjs`, started via `server.js` or `npm start` |
-| **Database** | Firebase Firestore | Cloud database — completely preserved, zero migration needed |
-| **Authentication** | Firebase Auth | Google Sign-In & Email/Password — completely preserved |
-| **Payments** | Razorpay | Server-side HMAC validation + direct fallback |
-| **Shipping** | Delhivery One | Live AWB generation, pincode serviceability, and order sync |
-| **File Storage** | Hybrid Local & CDN | Stored in `public/uploads/` (or configurable `UPLOADS_DIR`), with image URL support |
-| **Port Binding** | Dynamic Port | Uses `process.env.PORT` automatically with fallback to `3000` |
+```text
+Frontend (React + Vite SPA, /api base URL)
+          ↓
+Hostinger Node.js API (server.js -> Express + mysql2/promise pool)
+          ↓
+Hostinger MariaDB / MySQL (database/schema.sql)
+          ↓
+Hostinger Product Image Storage (/uploads/products/<slug>/{banner,trial,popular,super-saver}.jpg)
+```
 
 ---
 
-## 3. Option A: Deployment on Hostinger KVM VPS (Recommended)
+## 3. Database Setup (Hostinger MariaDB / MySQL)
 
-### Step 1: Initial VPS Setup (Ubuntu 22.04 or 24.04 LTS)
-SSH into your VPS as `root`:
-```bash
-ssh root@your-vps-ip
-```
+1. In Hostinger hPanel, create your MariaDB/MySQL database and user, and rotate credentials before going live.
+2. Import `/database/schema.sql` via phpMyAdmin or the MySQL CLI:
+   ```bash
+   mysql -u "$DB_USER" -p "$DB_NAME" < database/schema.sql
+   ```
+   This creates all 16 tables (`products`, `product_variants`, `product_images`, `product_reviews`, `users`, `customer_addresses`, `orders`, `order_items`, `inventory`, `coupons`, `payments`, `shipping`, `admin_users`, `admin_sessions`, `store_settings`, `migration_logs`) and seeds the 4 Section 6 master products and `FIRST50` coupon.
 
-Update packages and install Node.js 20 LTS, Git, Nginx, and PM2:
-```bash
-# Update system
-apt update && apt upgrade -y
+---
 
-# Install Node.js 20 LTS
-curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-apt install -y nodejs git nginx certbot python3-certbot-nginx
+## 4. Environment Variables (Configure Inside Hostinger Only)
 
-# Install PM2 process manager globally
-npm install -g pm2
-```
+Never commit real secrets or database passwords to GitHub. Use `.env.example` as a reference and set real rotated values inside Hostinger's environment configuration (`.env` or hPanel Node.js env vars):
 
-### Step 2: Clone Repository & Install Dependencies
-```bash
-# Create application directory
-mkdir -p /var/www/titan-store
-cd /var/www/titan-store
-
-# Clone your GitHub repository
-git clone https://github.com/your-username/your-repo.git .
-
-# Install dependencies (production + build devDependencies)
-npm install
-```
-
-### Step 3: Configure Production Environment Variables
-Create `/var/www/titan-store/.env`:
-```bash
-nano .env
-```
-Paste your production environment variables:
 ```ini
-NODE_ENV=production
-PORT=3000
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=<YOUR_HOSTINGER_DB_NAME>
+DB_USER=<YOUR_HOSTINGER_DB_USER>
+DB_PASSWORD=<YOUR_ROTATED_DB_PASSWORD>
 
-# Persistent uploads directory (outside git checkout so git pull never touches it)
+API_KEY=<YOUR_INTERNAL_API_KEY>
+ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
+PORT=3000
+NODE_ENV=production
+
 UPLOADS_DIR=/var/www/titan-store-uploads
 
-# Razorpay
-RAZORPAY_KEY_ID=rzp_live_your_actual_key_id
-RAZORPAY_KEY_SECRET=your_actual_razorpay_secret
-VITE_RAZORPAY_KEY_ID=rzp_live_your_actual_key_id
+RAZORPAY_KEY_ID=rzp_live_<YOUR_KEY_ID>
+RAZORPAY_KEY_SECRET=<YOUR_RAZORPAY_SECRET>
+VITE_RAZORPAY_KEY_ID=rzp_live_<YOUR_KEY_ID>
 
-# Delhivery One Shipping
-DELHIVERY_TOKEN=your_delhivery_api_token
+DELHIVERY_TOKEN=<YOUR_DELHIVERY_TOKEN>
 DELHIVERY_PICKUP_LOCATION="SHRI RAM TRADERS 1 B2B"
-DELHIVERY_CLIENT_ID=ucp-service-cli
-DELHIVERY_CLIENT_SECRET=your_delhivery_client_secret
-
-# Gemini AI (Optional for wellness assistant)
-GEMINI_API_KEY=your_gemini_api_key
+GEMINI_API_KEY=<OPTIONAL_GEMINI_API_KEY>
 ```
 
-### Step 4: Set Up Persistent Uploads Directory
-To ensure uploaded product images survive `git pull` or codebase updates:
+---
+
+## 5. Build, Migrate & Start
+
 ```bash
-# Create external persistent uploads folder
-mkdir -p /var/www/titan-store-uploads
-
-# Copy initial seed product images if needed
-cp -rn /var/www/titan-store/public/uploads/* /var/www/titan-store-uploads/ 2>/dev/null || true
-
-# Set correct permissions
-chown -R www-data:www-data /var/www/titan-store-uploads
-chmod -R 775 /var/www/titan-store-uploads
-```
-
-### Step 5: Build the Application
-```bash
-cd /var/www/titan-store
+# 1. Install dependencies & build frontend
+npm install
 npm run build
-```
-This builds the React frontend to `dist/` and compiles `server.ts` to `dist/server.cjs`.
 
-### Step 6: Start with PM2
-```bash
-# Start the production server
+# 2. (Optional) One-time read-only import of legacy Firestore records into MariaDB
+node server/migrate-firestore.js
+
+# 3. Start production Node.js server
+npm start
+# or with PM2 on Hostinger VPS:
 pm2 start server.js --name "titan-store" --env production
-
-# Ensure PM2 starts automatically on server boot
-pm2 save
-pm2 startup
-# (Run the sudo env PATH=... command printed by pm2 startup)
 ```
-
-Verify the app is running locally:
-```bash
-curl http://127.0.0.1:3000/api/health
-# Expected: {"status":"ok","brand":"Titan Shilajit",...}
-```
-
-### Step 7: Configure Nginx as Reverse Proxy
-Create `/etc/nginx/sites-available/titan-store`:
-```bash
-nano /etc/nginx/sites-available/titan-store
-```
-Paste the following configuration:
-```nginx
-server {
-    listen 80;
-    server_name yourdomain.com www.yourdomain.com;
-
-    # Maximum upload size for product images
-    client_max_body_size 50M;
-
-    # Directly serve persistent uploads with aggressive caching
-    location /uploads/ {
-        alias /var/www/titan-store-uploads/;
-        expires 30d;
-        add_header Cache-Control "public, no-transform";
-        try_files $uri @proxy;
-    }
-
-    # Proxy all other requests to Node.js / Express
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_cache_bypass $http_upgrade;
-    }
-
-    location @proxy {
-        proxy_pass http://127.0.0.1:3000;
-    }
-}
-```
-
-Enable the site and test Nginx:
-```bash
-ln -s /etc/nginx/sites-available/titan-store /etc/nginx/sites-enabled/
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl restart nginx
-```
-
-### Step 8: Free SSL Certificate (HTTPS)
-```bash
-certbot --nginx -d yourdomain.com -d www.yourdomain.com
-```
-Follow the prompts. Certbot automatically configures auto-renewing SSL certificates.
 
 ---
 
-## 4. Option B: Deployment on Hostinger Cloud Hosting (hPanel Node.js Manager)
+## 6. Product Images Note
 
-If your Hostinger account is a **Cloud Plan** with the **Node.js** icon in hPanel:
-
-1. **Deploy Repository**:
-   - In hPanel, go to **Advanced > GIT** or clone your repository into your domain's folder (e.g. `/home/uXXXX/domains/yourdomain.com/public_html`).
-2. **Access Node.js Application Manager**:
-   - In hPanel, search for **Node.js** and click **Create Application**.
-   - **Node.js version**: Select `20.x` (or `18.x`).
-   - **Application mode**: `Production`.
-   - **Application root**: `public_html` (or the folder where the project files reside).
-   - **Application startup file**: `dist/server.cjs` (or `server.js`).
-3. **Set Environment Variables**:
-   - In the Node.js settings panel, add:
-     - `NODE_ENV` = `production`
-     - `RAZORPAY_KEY_ID` = `rzp_live_...`
-     - `RAZORPAY_KEY_SECRET` = `...`
-     - `VITE_RAZORPAY_KEY_ID` = `rzp_live_...`
-     - `DELHIVERY_TOKEN` = `...`
-     - `DELHIVERY_PICKUP_LOCATION` = `SHRI RAM TRADERS 1 B2B`
-4. **Build the Application via SSH**:
-   - Connect via SSH to your Hostinger account:
-     ```bash
-     cd public_html
-     npm install
-     npm run build
-     ```
-5. **Start Application**:
-   - In hPanel, click **Restart Application** or **Start**.
+- Local Hostinger-relative paths under `/uploads/products/<slug>/` serve `banner.jpg`, `trial.jpg`, `popular.jpg`, and `super-saver.jpg` for all 4 master products.
+- Only the **Pure Resin** banner image URL was supplied in full in the migration brief and freshly downloaded into `public/uploads/products/titan-shilajit-resin/banner.jpg`; the remaining 15 URLs in the prompt were truncated, so the existing authentic product JPEGs previously stored in `public/uploads/` were preserved in those 15 slots and validated with `sharp`. You can replace any image anytime from the Admin Desk (`Products & Stock`) via URL or file upload.
 
 ---
 
-## 5. Environment Variables Reference
+## 7. Verification Checklist
 
-| Variable Name | Required | Location | Description |
-|---|---|---|---|
-| `PORT` | Auto | Server-side | Assigned by Hostinger or defaults to `3000` |
-| `NODE_ENV` | Yes | Server-side | Set to `production` |
-| `UPLOADS_DIR` | Optional | Server-side | Custom path for persistent uploads (e.g., `/var/www/titan-store-uploads`) |
-| `RAZORPAY_KEY_ID` | Yes | Server-side | Razorpay Key ID for backend order creation & HMAC verification |
-| `RAZORPAY_KEY_SECRET` | Yes | Server-side (Private) | Razorpay Key Secret (never exposed to client) |
-| `VITE_RAZORPAY_KEY_ID` | Yes | Frontend bundle | Public client key for opening standard checkout modal |
-| `DELHIVERY_TOKEN` | Yes | Server-side | Delhivery API token for shipment dispatch & AWB generation |
-| `DELHIVERY_PICKUP_LOCATION` | Yes | Server-side | Registered pickup hub name (e.g. `SHRI RAM TRADERS 1 B2B`) |
-| `DELHIVERY_CLIENT_ID` | Optional | Server-side | Delhivery UCP Client ID |
-| `DELHIVERY_CLIENT_SECRET` | Optional | Server-side (Private) | Delhivery UCP Client Secret |
-| `GEMINI_API_KEY` | Optional | Server-side | Google Gemini API key for Ayurvedic wellness chat |
-
-> **Note on Firebase Credentials**: Firebase Firestore configuration (`firebase-applet-config.json` and client SDK) is committed safely to the codebase because Firebase client keys are designed for public client authorization protected by `firestore.rules`. Firestore admin and token settings are synchronized automatically.
-
----
-
-## 6. Continuous Deployment & Future Updates
-
-When you push updates to GitHub, deploy them to your Hostinger VPS in 3 simple commands:
-
-```bash
-cd /var/www/titan-store
-git pull origin main
-npm install && npm run build
-pm2 reload titan-store
-```
-
-Because `UPLOADS_DIR` points to an external directory (or because `public/uploads` is preserved on disk), existing uploaded product images will **never** be deleted or broken by new deployments.
-
----
-
----
-
-## 7. Custom Domain & Firebase Auth Whitelist Setup
-
-To connect your custom domain (e.g. `yourdomain.com` and `www.yourdomain.com`):
-
-### Step 1: DNS Records at Domain Registrar (GoDaddy, Namecheap, Cloudflare, etc.)
-Point your domain's DNS to your Hostinger server IP:
-| Type | Name / Host | Target / Value | TTL |
-|---|---|---|---|
-| `A` | `@` (or leave blank) | `YOUR_HOSTINGER_VPS_IP` | Automatic / 300s |
-| `CNAME` | `www` | `yourdomain.com` | Automatic / 300s |
-
-### Step 2: Authorize Custom Domain in Firebase Console (CRITICAL)
-Because this app uses Firebase Authentication (and Firestore), Firebase will block authentication requests from unregistered domains:
-1. Go to the [Firebase Console](https://console.firebase.google.com/).
-2. Select your project: `ai-studio-titanshilajitpur-1452db60-7239-4a0f-a49f-6a6e1915aa02`.
-3. In the left sidebar, navigate to **Build > Authentication > Settings**.
-4. Click the **Authorized domains** tab.
-5. Click **Add domain** and enter your custom domain:
-   - Add `yourdomain.com`
-   - Add `www.yourdomain.com`
-6. Click **Save**.
-
-### Step 3: Issue Free SSL (HTTPS)
-Once your DNS records point to your Hostinger VPS, run Certbot:
-```bash
-certbot --nginx -d yourdomain.com -d www.yourdomain.com
-```
-Certbot will automatically obtain certificates and configure Nginx to redirect all HTTP traffic to HTTPS.
-
----
-
-## 8. Hidden Admin Desk Access (`/supreme-titanadmin`)
-
-For security and brand aesthetics:
-- **Public storefront buttons removed**: The Admin Desk button is completely hidden from the footer, navigation header, and checkout confirmation pages. Standard shoppers will never see any administrative link.
-- **Dedicated Secret Route**: The Admin Panel is exclusively accessible by directly appending `/supreme-titanadmin` to your domain:
-  ```
-  https://yourdomain.com/supreme-titanadmin
-  ```
-- **Automatic Protection**: Legacy URLs (`/admin` and `/admin-desk`) automatically redirect back to the storefront (`/`) so unauthorized visitors cannot guess or access admin endpoints.
-- **Permanent Super Admin Credentials**: The pre-authorized admin (`amanbhambhani33@gmail.com`) retains full Super Admin authority to approve new staff requests, manage the catalog, configure Delhivery shipping, and view order receipts.
-
----
-
-## 9. Verification Checklist
-
-After deploying on Hostinger, test these endpoints:
-
-- [ ] **Health Check**:
-  ```bash
-  curl -i https://yourdomain.com/api/health
-  # Response: HTTP 200 OK {"status":"ok","brand":"Titan Shilajit","razorpayConfigured":true}
-  ```
-- [ ] **Storefront Products API**:
-  ```bash
-  curl -i https://yourdomain.com/api/store-content/products
-  # Response: HTTP 200 OK with product catalog JSON
-  ```
-- [ ] **Static Assets & Uploaded Images**:
-  ```bash
-  curl -i https://yourdomain.com/uploads/titan-honey-sticks-classic-0.jpg
-  # Response: HTTP 200 OK image/jpeg
-  ```
-- [ ] **Delhivery Pincode Serviceability**:
-  ```bash
-  curl -i "https://yourdomain.com/api/delhivery/serviceability?pincode=110001"
-  # Response: HTTP 200 OK with delivery estimate
-  ```
-- [ ] **Hidden Admin Panel Route**:
-  Open `https://yourdomain.com/supreme-titanadmin` in your browser. Verify the Admin Login Gate opens.
-- [ ] **Legacy Route Protection**:
-  Open `https://yourdomain.com/admin` or `https://yourdomain.com/admin-desk`. Verify it immediately redirects to the storefront home page (`/`).
-- [ ] **Frontend Single Page Navigation**:
-  Open `https://yourdomain.com/` in your browser. Navigate to `/shop`, `/product/titan-shilajit-resin`, and `/cart`. Refresh the page on any subpath to confirm Nginx rewrites correctly to `index.html`.
-- [ ] **Order Placement (COD & Online)**:
-  Perform a test order with Cash on Delivery (COD) to verify Firestore order persistence and continuous invoice numbering.
-
----
-
-## 10. Safe DNS Cutover from Vercel
-
-To ensure zero downtime:
-1. Complete all setup steps on Hostinger first.
-2. Verify all API routes and frontend pages using your VPS IP address or Hostinger temporary preview URL.
-3. Once 100% verified, update your domain's DNS `A` records (at GoDaddy, Namecheap, or Cloudflare) from Vercel's IP to your Hostinger VPS IP:
-   - Type: `A`, Host: `@`, Value: `YOUR_HOSTINGER_VPS_IP`
-   - Type: `CNAME`, Host: `www`, Value: `yourdomain.com`
-4. Once DNS propagates (15-30 minutes), issue the SSL certificate via `certbot --nginx`.
-5. Add the domain to Firebase Auth Authorized Domains.
-6. Keep Vercel active as a standby until all DNS caches resolve to Hostinger.
+- `GET /api/health` returns HTTP `200` with `database: "connected"` once MariaDB env vars are configured.
+- `GET /api/products` returns all 4 Section 6 master products with relative `/uploads/products/...` paths.
+- `GET /api/orders` and `GET /api/users/:id` reject unauthenticated callers with HTTP `401`.
+- Protected admin route `/supreme-titanadmin` creates the first root admin or authenticates against `admin_users` + `admin_sessions` in MariaDB.

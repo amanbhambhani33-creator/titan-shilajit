@@ -15,6 +15,7 @@ import {
 import { useStoreContent, DEFAULT_BRAND_LOGO, PERMANENT_OFFICIAL_LOGO_URL } from '../context/StoreContentContext';
 import { BrandLogoConfig } from '../types';
 import { normalizeImageUrl, handleImageError, downloadAndCacheImageUrl } from '../utils/imageUrl';
+import { authFetch } from '../utils/authSession';
 
 interface AdminBrandLogoSectionProps {
   onToast: (msg: string) => void;
@@ -74,7 +75,7 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
 
         try {
           // Upload to persistent server storage
-          const response = await fetch('/api/upload-image', {
+          const response = await authFetch('/api/upload-image', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -285,14 +286,13 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
             <div className="flex items-center py-2">
               {useCustomImage && imageUrl ? (
                 <img
-                  src={imageUrl}
+                  key={normalizeImageUrl(imageUrl)}
+                  src={normalizeImageUrl(imageUrl)}
                   alt="Logo Preview"
                   referrerPolicy="no-referrer"
                   style={{ height: `${heightPx}px` }}
                   className="w-auto max-w-[280px] object-contain"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = 'none';
-                  }}
+                  onError={(e) => handleImageError(e)}
                 />
               ) : (
                 <div className="flex items-center gap-2.5">
@@ -323,14 +323,13 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
             <div className="flex items-center py-2">
               {useCustomImage && imageUrl ? (
                 <img
-                  src={imageUrl}
+                  key={`dark-${normalizeImageUrl(imageUrl)}`}
+                  src={normalizeImageUrl(imageUrl)}
                   alt="Logo Preview"
                   referrerPolicy="no-referrer"
                   style={{ height: `${heightPx}px` }}
                   className="w-auto max-w-[280px] object-contain brightness-110"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = 'none';
-                  }}
+                  onError={(e) => handleImageError(e)}
                 />
               ) : (
                 <div className="flex items-center gap-2.5">
