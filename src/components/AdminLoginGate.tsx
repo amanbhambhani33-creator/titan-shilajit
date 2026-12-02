@@ -221,15 +221,20 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onSuccessToast }
             <div className="leading-relaxed space-y-1.5">
               <strong className="block text-[#D4B66A]">Hostinger MariaDB Not Connected Yet</strong>
               <span>
-                Admin sign-in requires a live MariaDB connection.
                 {dbMissingVars.length > 0 ? (
                   <>
-                    {' '}Missing environment variable{dbMissingVars.length > 1 ? 's' : ''}:{' '}
+                    Missing environment variable{dbMissingVars.length > 1 ? 's' : ''}:{' '}
                     <code className="font-mono text-[#D4B66A]">{dbMissingVars.join(', ')}</code>.
+                  </>
+                ) : hasEnvBootstrap ? (
+                  <>
+                    MariaDB is not reachable from this server right now, but you can still sign in using{' '}
+                    <code className="font-mono text-[#D4B66A]">{rootAdminEmail}</code> and your configured{' '}
+                    <code className="font-mono text-[#D4B66A]">ADMIN_BOOTSTRAP_PASSWORD</code> secret.
                   </>
                 ) : (
                   <>
-                    {' '}Verify <code className="font-mono text-[#D4B66A]">DB_HOST</code>,{' '}
+                    Verify <code className="font-mono text-[#D4B66A]">DB_HOST</code>,{' '}
                     <code className="font-mono text-[#D4B66A]">DB_NAME</code>,{' '}
                     <code className="font-mono text-[#D4B66A]">DB_USER</code>, and{' '}
                     <code className="font-mono text-[#D4B66A]">DB_PASSWORD</code> in Hostinger environment variables, then check <code className="font-mono text-[#D4B66A]">/api/health</code>.

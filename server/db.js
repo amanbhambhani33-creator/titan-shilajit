@@ -4,12 +4,12 @@ import path from "path";
 import "dotenv/config";
 
 export const db = mysql.createPool({
-  host: process.env.DB_HOST || "127.0.0.1",
+  host: (process.env.DB_HOST || "127.0.0.1").trim(),
   port: Number(process.env.DB_PORT || 3306),
-  socketPath: process.env.DB_SOCKET_PATH || undefined,
-  user: process.env.DB_USER,
+  socketPath: process.env.DB_SOCKET_PATH ? process.env.DB_SOCKET_PATH.trim() : undefined,
+  user: process.env.DB_USER ? process.env.DB_USER.trim() : undefined,
   password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
+  database: process.env.DB_NAME ? process.env.DB_NAME.trim() : undefined,
   connectionLimit: 10,
   waitForConnections: true,
   queueLimit: 0,
@@ -21,6 +21,7 @@ const DB_CONN_ERROR_CODES = new Set([
   "ECONNREFUSED",
   "ETIMEDOUT",
   "ENOTFOUND",
+  "EAI_AGAIN",
   "ECONNRESET",
   "EHOSTUNREACH",
   "ENETUNREACH",
@@ -39,8 +40,8 @@ export function getLastDbErrorCode() {
 
 export function getDbMissingEnvVars() {
   const missing = [];
-  if (!process.env.DB_NAME) missing.push("DB_NAME");
-  if (!process.env.DB_USER) missing.push("DB_USER");
+  if (!String(process.env.DB_NAME || "").trim()) missing.push("DB_NAME");
+  if (!String(process.env.DB_USER || "").trim()) missing.push("DB_USER");
   if (process.env.DB_PASSWORD === undefined) missing.push("DB_PASSWORD");
   return missing;
 }
@@ -79,8 +80,8 @@ export function isDbInCooldown() {
 
 export function isDbConfigured() {
   return Boolean(
-    process.env.DB_USER &&
-      process.env.DB_NAME &&
+    String(process.env.DB_USER || "").trim() &&
+      String(process.env.DB_NAME || "").trim() &&
       process.env.DB_PASSWORD !== undefined
   );
 }

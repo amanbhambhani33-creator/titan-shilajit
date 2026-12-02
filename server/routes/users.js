@@ -18,6 +18,7 @@ import {
   verifyPassword,
   timingSafeEqualStr,
   createAdminSession,
+  createEnvRootSessionToken,
   resolveAdminAuth,
   requireAdmin,
   setSessionCookie,
@@ -169,22 +170,72 @@ router.post(
   "/login",
   rateLimit({ windowMs: 60_000 * 15, max: 20, keyPrefix: "login" }),
   async (req, res) => {
-    if (!isDbConfigured()) {
-      return res.status(503).json({
-        success: false,
-        error: "Hostinger MariaDB database is not reachable.",
-      });
-    }
-
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     if (!email || !password) {
       return res.status(400).json({ success: false, error: "Email and password are required." });
     }
 
+    const envBootstrap = String(process.env.ADMIN_BOOTSTRAP_PASSWORD || "").trim();
+    const matchesEnvBootstrap = Boolean(
+      envBootstrap &&
+        email === ROOT_ADMIN_EMAIL &&
+        timingSafeEqualStr(password, envBootstrap)
+    );
+
+    const issueEnvFallbackLogin = () => {
+      const session = createEnvRootSessionToken();
+      setSessionCookie(res, session.token, req);
+      return res.json({
+        success: true,
+        token: session.token,
+        expiresAt: session.expiresAt.toISOString(),
+        envFallbackSession: true,
+        dbConnected: false,
+        user: {
+          id: "admin-root-titan",
+          email: ROOT_ADMIN_EMAIL,
+          name: "Titan Super Admin",
+          role: "super_admin",
+          isPermanent: true,
+          status: "active",
+          permissions: DEFAULT_ROLE_PERMISSIONS.super_admin,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    };
+
+    if (!isDbConfigured() || isDbInCooldown()) {
+      if (matchesEnvBootstrap) {
+        return issueEnvFallbackLogin();
+      }
+      if (envBootstrap) {
+        return res.status(401).json({
+          success: false,
+          code: "INVALID_CREDENTIALS_DB_OFFLINE",
+          error:
+            "Hostinger MariaDB is offline, and the email or password does not match the configured ADMIN_BOOTSTRAP_PASSWORD secret.",
+        });
+      }
+      return res.status(503).json({
+        success: false,
+        code: "DB_UNAVAILABLE",
+        error: "Hostinger MariaDB database is not reachable.",
+      });
+    }
+
     try {
-      await ensureDatabaseSchema();
-      const envBootstrap = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+      const schemaOk = await ensureDatabaseSchema();
+      if (!schemaOk && isDbInCooldown()) {
+        if (matchesEnvBootstrap) {
+          return issueEnvFallbackLogin();
+        }
+        return res.status(503).json({
+          success: false,
+          code: "DB_UNAVAILABLE",
+          error: "Hostinger MariaDB database is not reachable.",
+        });
+      }
 
       // Look up admin user in MariaDB
       const [rows] = await db.execute(
@@ -194,11 +245,7 @@ router.post(
       let userRow = Array.isArray(rows) && rows[0] ? rows[0] : null;
 
       // Support configured ADMIN_BOOTSTRAP_PASSWORD for the root super admin
-      if (
-        envBootstrap &&
-        email === ROOT_ADMIN_EMAIL &&
-        timingSafeEqualStr(password, envBootstrap)
-      ) {
+      if (matchesEnvBootstrap) {
         if (!userRow) {
           const newId = "admin-root-titan";
           await db.execute(
@@ -262,10 +309,32 @@ router.post(
     } catch (err) {
       if (isDbConnectionError(err)) {
         markDbUnreachable(err);
+        if (matchesEnvBootstrap) {
+          return issueEnvFallbackLogin();
+        }
+        if (envBootstrap) {
+          return res.status(401).json({
+            success: false,
+            code: "INVALID_CREDENTIALS_DB_OFFLINE",
+            error:
+              "Hostinger MariaDB is offline, and the email or password does not match the configured ADMIN_BOOTSTRAP_PASSWORD secret.",
+          });
+        }
         return res.status(503).json({
           success: false,
           code: "DB_UNAVAILABLE",
           error: "Hostinger MariaDB database is not reachable.",
+        });
+      }
+      if (err?.code === "ER_ACCESS_DENIED_ERROR" || err?.code === "ER_BAD_DB_ERROR") {
+        markDbUnreachable(err);
+        if (matchesEnvBootstrap) {
+          return issueEnvFallbackLogin();
+        }
+        return res.status(503).json({
+          success: false,
+          code: String(err.code),
+          error: `MariaDB connection error (${err.code}). Verify DB_NAME, DB_USER, DB_PASSWORD, and Remote MySQL permissions.`,
         });
       }
       console.error("[POST /api/users/login] Error:", err);

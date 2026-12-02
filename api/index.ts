@@ -13,19 +13,7 @@ export const config = {
  * are NEVER dropped, misrouted, or 404'd regardless of rewrite scheme or serverless container state.
  */
 export default function handler(req: any, res: any) {
-  // 1. Universal CORS for Vercel, Localhost & Custom Domains
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Origin, X-Requested-With, Content-Type, Accept, Authorization, Cache-Control'
-  );
-  if (req.method === 'OPTIONS') {
-    res.statusCode = 200;
-    return res.end();
-  }
-
-  // 2. Extract and Normalize Rewritten Subpaths
+  // 1. Extract and Normalize Rewritten Subpaths
   let subPath = '';
 
   const q = req.query || {};

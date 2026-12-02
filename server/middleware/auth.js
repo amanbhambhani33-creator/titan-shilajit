@@ -251,6 +251,39 @@ export function rateLimit({ windowMs = 60_000, max = 30, keyPrefix = "rl" } = {}
   };
 }
 
+export function createEnvRootSessionToken() {
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const expMs = expiresAt.getTime();
+  const payload = `envroot:${ROOT_ADMIN_EMAIL}:${expMs}`;
+  const sigHex = crypto
+    .createHmac("sha256", SESSION_SIGNING_SECRET)
+    .update(payload)
+    .digest("hex");
+  return {
+    token: `envroot.${expMs}.${sigHex}`,
+    expiresAt,
+  };
+}
+
+export function verifyEnvRootSessionToken(rawToken) {
+  if (!rawToken || typeof rawToken !== "string" || !rawToken.startsWith("envroot.")) {
+    return false;
+  }
+  const hasBootstrap = Boolean(String(process.env.ADMIN_BOOTSTRAP_PASSWORD || "").trim());
+  if (!hasBootstrap) return false;
+  const parts = rawToken.split(".");
+  if (parts.length !== 3) return false;
+  const expMs = Number(parts[1]);
+  const sigHex = parts[2];
+  if (!Number.isFinite(expMs) || expMs <= Date.now() || !sigHex) return false;
+  const payload = `envroot:${ROOT_ADMIN_EMAIL}:${expMs}`;
+  const expectedSigHex = crypto
+    .createHmac("sha256", SESSION_SIGNING_SECRET)
+    .update(payload)
+    .digest("hex");
+  return timingSafeEqualStr(sigHex, expectedSigHex);
+}
+
 export async function createAdminSession(adminUserId, req) {
   const rawToken = generateSessionToken();
   const tokenHash = hashSessionToken(rawToken);
@@ -306,7 +339,7 @@ export async function resolveAdminAuth(req) {
     }
   }
 
-  if (!rawToken || !isDbConfigured()) {
+  if (!rawToken) {
     return { authenticated: false };
   }
 
@@ -331,6 +364,29 @@ export async function resolveAdminAuth(req) {
     if (!hasCustomHeader && !sameOrigin) {
       return { authenticated: false, csrfRejected: true };
     }
+  }
+
+  // Stateless HMAC-signed root session (used when MariaDB is unreachable in preview/maintenance)
+  if (rawToken.startsWith("envroot.")) {
+    if (!verifyEnvRootSessionToken(rawToken)) {
+      return { authenticated: false };
+    }
+    return {
+      authenticated: true,
+      via: fromCookie ? "cookie_env_root" : "bearer_env_root",
+      user: {
+        id: "admin-root-titan",
+        email: ROOT_ADMIN_EMAIL,
+        name: "Titan Super Admin",
+        role: "super_admin",
+        isPermanent: true,
+        permissions: DEFAULT_ROLE_PERMISSIONS.super_admin,
+      },
+    };
+  }
+
+  if (!isDbConfigured()) {
+    return { authenticated: false };
   }
 
   try {
