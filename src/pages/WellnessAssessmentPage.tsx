@@ -129,7 +129,7 @@ export const WellnessAssessmentPage: React.FC = () => {
   };
 
   return (
-    <div id="wellness-assessment-page" className="min-h-screen pt-28 pb-24 bg-[#F7F3E8] text-[#10110F]">
+    <div id="wellness-assessment-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F3E8] text-[#10110F]">
       {/* Header Banner */}
       <div className="max-w-3xl mx-auto px-4 text-center mb-10">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#183D27]/10 text-[#183D27] text-xs font-bold tracking-[0.2em] uppercase mb-2">

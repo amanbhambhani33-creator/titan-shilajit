@@ -28,6 +28,7 @@ import {
   handleImageError,
   uploadImageDataUrlToHostinger,
   downloadAndCacheImageUrl,
+  prepareCrispImageDataUrl,
 } from '../utils/imageUrl';
 import { GoogleDriveImagePickerModal } from './GoogleDriveImagePickerModal';
 
@@ -84,45 +85,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
     setJustSaved(false);
   };
 
-  // Compress image file to lightweight canvas JPEG data URL
-  const compressFile = (file: File): Promise<string> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const maxDim = 900;
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.8));
-          } else {
-            resolve((e.target?.result as string) || '');
-          }
-        };
-        img.onerror = () => resolve((e.target?.result as string) || '');
-        img.src = (e.target?.result as string) || '';
-      };
-      reader.onerror = () => resolve('');
-      reader.readAsDataURL(file);
-    });
-  };
-
-  // Handle file uploads for specific targets -> always persist on Hostinger /uploads storage
+  // Handle file uploads for specific targets -> always persist on Hostinger /uploads storage at crisp resolution
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'cover' | 'trial' | 'popular' | 'gallery') => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -130,7 +93,10 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
 
     setIsSaving(true);
     try {
-      const dataUrl = await compressFile(file);
+      const dataUrl = await prepareCrispImageDataUrl(file, {
+        maxDim: 1800,
+        quality: 0.92,
+      });
       if (!dataUrl) {
         onSuccessToast?.('Unable to read selected image file.');
         return;

@@ -14,7 +14,7 @@ import { SOURCING_STEPS } from '../data/content';
 
 export const WhyTitanPage: React.FC = () => {
   return (
-    <div id="why-titan-page" className="min-h-screen pt-28 pb-24 bg-[#F7F3E8] text-[#10110F]">
+    <div id="why-titan-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F3E8] text-[#10110F]">
       {/* Hero Banner */}
       <section className="relative py-16 lg:py-24 bg-[#10110F] text-[#F7F3E8] overflow-hidden mb-16">
         <div className="absolute inset-0 z-0">

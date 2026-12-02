@@ -92,20 +92,22 @@ export const HeroSection: React.FC = () => {
   // Words overlay toggle (defaults to false = NO words, only picture transition)
   const showWords = Boolean(hero.showWords);
 
-  // Resolve responsive mobile aspect ratio
+  // Resolve responsive aspect ratio from natural banner dimensions
   const activeKey = activeSlide.id || String(currentSlide);
   const detectedRatio = aspectRatios[activeKey] || aspectRatios[String(currentSlide)] || (16 / 9);
 
   const mobileRatioSetting = hero.mobileAspectRatio || 'auto';
-  let resolvedMobileAspect = detectedRatio;
-  if (mobileRatioSetting === '16/9') resolvedMobileAspect = 16 / 9;
-  else if (mobileRatioSetting === '4/3') resolvedMobileAspect = 4 / 3;
-  else if (mobileRatioSetting === '1/1') resolvedMobileAspect = 1;
-  else if (mobileRatioSetting === '4/5') resolvedMobileAspect = 4 / 5;
-  // Guard ratio between 0.65 and 2.4
-  resolvedMobileAspect = Math.max(0.65, Math.min(2.4, resolvedMobileAspect));
+  let resolvedAspect = detectedRatio;
+  if (mobileRatioSetting === '16/9') resolvedAspect = 16 / 9;
+  else if (mobileRatioSetting === '4/3') resolvedAspect = 4 / 3;
+  else if (mobileRatioSetting === '1/1') resolvedAspect = 1;
+  else if (mobileRatioSetting === '4/5') resolvedAspect = 4 / 5;
+  // Guard ratio between 0.65 and 2.6 so extreme panoramas or tall banners remain cleanly bounded
+  resolvedAspect = Math.max(0.65, Math.min(2.6, resolvedAspect));
 
-  const mobileFit = hero.mobileFit || 'auto';
+  const bannerFit = hero.mobileFit || 'auto';
+  const isFullBleedCover = bannerFit === 'cover';
+  const isContainAura = bannerFit === 'contain';
 
   // Helper to resolve product specific target URL
   const getProductTargetUrl = (slide: HeroSlideImage, index: number): string => {
@@ -126,16 +128,20 @@ export const HeroSection: React.FC = () => {
   return (
     <section
       id="hero-picture-transition-section"
-      className="relative w-full bg-[#10110F] text-[#F7F3E8] overflow-hidden pt-20 sm:pt-28 lg:pt-24 select-none"
+      className="relative w-full bg-[#10110F] text-[#F7F3E8] overflow-hidden select-none"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Mobile-Adaptive Picture Transition Stage */}
+      {/* Adaptive High-Clarity Picture Transition Stage */}
       <div
-        className="relative w-full sm:h-[68vh] lg:h-[80vh] min-h-[200px] sm:min-h-[420px] max-h-[860px] overflow-hidden bg-[#0A0B0A] transition-[aspect-ratio,height] duration-500 ease-out"
+        className={`group relative w-full overflow-hidden bg-[#0A0B0A] transition-[aspect-ratio,height] duration-500 ease-out ${
+          isFullBleedCover
+            ? 'sm:h-[68vh] lg:h-[78vh] min-h-[200px] sm:min-h-[380px] max-h-[820px]'
+            : 'min-h-[190px] sm:min-h-[300px] max-h-[82vh]'
+        }`}
         style={{
-          aspectRatio: `var(--mobile-hero-aspect, ${resolvedMobileAspect})`,
+          aspectRatio: String(resolvedAspect),
         }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -146,12 +152,13 @@ export const HeroSection: React.FC = () => {
           const isNext = (index === (currentSlide + 1) % slides.length);
           const isPrev = (index === (currentSlide - 1 + slides.length) % slides.length);
           const targetUrl = getProductTargetUrl(slide, index);
+          const shouldLoadEager = index === 0 || isActive || isNext || isPrev;
 
           return (
             <div
               key={slide.id || index}
               aria-hidden={!isActive}
-              className={`absolute inset-0 w-full h-full transition-all ease-in-out duration-1000 group ${
+              className={`absolute inset-0 w-full h-full transition-all ease-in-out duration-700 ${
                 isSlideEffect
                   ? isActive
                     ? 'opacity-100 translate-x-0 z-10'
@@ -165,23 +172,27 @@ export const HeroSection: React.FC = () => {
                   : 'opacity-0 z-0 pointer-events-none'
               }`}
             >
-              {/* 1. Ambient Blurred Backdrop for Ultra-Luxury Fill (Mobile & Desktop) */}
-              <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-35 sm:opacity-20 z-0">
-                <img
-                  key={`bg-${normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}`}
-                  src={normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}
-                  alt=""
-                  aria-hidden="true"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => handleImageError(e)}
-                  className="w-full h-full object-cover blur-2xl scale-110"
-                />
-              </div>
+              {/* Subtle Ambient Backdrop ONLY when 'contain' aura mode is explicitly selected */}
+              {isContainAura && (
+                <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-20 z-0">
+                  <img
+                    key={`bg-${normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}`}
+                    src={normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => handleImageError(e)}
+                    className="w-full h-full object-cover blur-2xl scale-110"
+                  />
+                </div>
+              )}
 
-              {/* 2. Main Foreground Banner Image with <picture> support */}
+              {/* Main Crisp Foreground Banner Image with <picture> support */}
               <Link
                 to={targetUrl}
-                className="relative z-10 block w-full h-full cursor-pointer flex items-center justify-center"
+                className="relative z-10 w-full h-full cursor-pointer flex items-center justify-center"
                 tabIndex={isActive ? 0 : -1}
                 aria-label={slide.title || 'Explore Titan Shilajit Product'}
               >
@@ -195,49 +206,23 @@ export const HeroSection: React.FC = () => {
                     alt={slide.altText || slide.title || `Himalayan Pure Shilajit Transition Slide ${index + 1}`}
                     referrerPolicy="no-referrer"
                     onLoad={(e) => handleImageLoaded(slide.id || index, e)}
-                    className={`w-full h-full transform transition-transform duration-7000 ease-out scale-100 group-hover:scale-105 ${
-                      mobileFit === 'cover'
-                        ? 'object-cover object-center'
-                        : 'object-contain sm:object-cover object-center'
+                    className={`max-w-full max-h-full w-full h-full object-center ${
+                      isFullBleedCover ? 'object-cover' : 'object-contain'
                     }`}
-                    loading={index === 0 ? 'eager' : 'lazy'}
+                    loading={shouldLoadEager ? 'eager' : 'lazy'}
+                    fetchPriority={index === 0 ? 'high' : 'low'}
+                    decoding={index === 0 ? 'sync' : 'async'}
                     onError={(e) => handleImageError(e)}
                   />
                 </picture>
               </Link>
-
-              {/* Subtle Cinematic Vignette Framing (no text, pure aesthetic atmosphere) */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#10110F]/70 via-transparent to-[#10110F]/20 pointer-events-none z-15" />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#10110F]/30 via-transparent to-[#10110F]/30 pointer-events-none z-15" />
-
-              {/* Product Direct Buying Option Badge on each slide (Mobile Optimized) */}
-              <div className="absolute bottom-2.5 sm:bottom-16 left-2.5 sm:left-8 z-20 pointer-events-auto">
-                <Link
-                  to={targetUrl}
-                  tabIndex={isActive ? 0 : -1}
-                  className="inline-flex items-center gap-2 sm:gap-3 px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-xs bg-[#10110F]/90 hover:bg-[#183D27] text-[#F7F3E8] border border-[#B88A32]/60 shadow-xl backdrop-blur-md transition-all group/badge max-w-[210px] sm:max-w-xs"
-                >
-                  <div className="flex flex-col text-left min-w-0">
-                    <span className="text-[7.5px] sm:text-[9px] uppercase tracking-widest text-[#D4B66A] font-bold">
-                      PRODUCT SPECIAL
-                    </span>
-                    <span className="text-[10px] sm:text-xs font-serif font-bold text-[#F7F3E8] group-hover/badge:text-[#D4B66A] transition-colors truncate">
-                      {slide.title || 'Titan Pure Himalayan Shilajit'}
-                    </span>
-                  </div>
-                  <span className="ml-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-xs bg-[#B88A32] text-[#10110F] text-[8.5px] sm:text-[10px] font-black uppercase tracking-wider shrink-0 flex items-center gap-0.5 group-hover/badge:bg-[#E8CD82] transition-colors shadow-xs">
-                    <span>BUY</span>
-                    <span>&rarr;</span>
-                  </span>
-                </Link>
-              </div>
             </div>
           );
         })}
 
         {/* Optional Words Overlay (Only shown if explicitly toggled on in admin, otherwise hidden) */}
         {showWords && (
-          <div className="absolute inset-0 z-20 flex flex-col justify-end p-5 sm:p-12 lg:p-16 max-w-4xl mx-auto pointer-events-none">
+          <div className="absolute inset-0 z-20 flex flex-col justify-end p-5 sm:p-12 lg:p-16 max-w-4xl mx-auto pointer-events-none bg-gradient-to-t from-[#10110F]/75 via-[#10110F]/20 to-transparent">
             <span className="text-[#D4B66A] font-semibold text-xs tracking-[0.25em] uppercase mb-1 sm:mb-2">
               {hero.kicker}
             </span>
@@ -265,7 +250,7 @@ export const HeroSection: React.FC = () => {
               type="button"
               onClick={handlePrev}
               aria-label="Previous banner picture"
-              className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#10110F]/70 hover:bg-[#183D27] text-[#D4B66A] border border-[#B88A32]/50 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer shadow-lg"
+              className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#10110F]/75 hover:bg-[#183D27] text-[#D4B66A] border border-[#B88A32]/50 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer shadow-lg"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -273,33 +258,71 @@ export const HeroSection: React.FC = () => {
               type="button"
               onClick={handleNext}
               aria-label="Next banner picture"
-              className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#10110F]/70 hover:bg-[#183D27] text-[#D4B66A] border border-[#B88A32]/50 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer shadow-lg"
+              className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#10110F]/75 hover:bg-[#183D27] text-[#D4B66A] border border-[#B88A32]/50 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer shadow-lg"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
           </>
         )}
+      </div>
 
-        {/* Minimalist Dots Indicators (Corner docked on mobile, centered on desktop) */}
-        {slides.length > 1 && (
-          <div className="absolute bottom-2.5 sm:bottom-6 right-2.5 sm:right-auto sm:inset-x-0 z-30 flex items-center justify-end sm:justify-center pointer-events-none">
-            <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 bg-[#10110F]/80 backdrop-blur-md px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full border border-[#B88A32]/40 shadow-lg">
-              {slides.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => goToSlide(idx)}
-                  aria-label={`Go to picture ${idx + 1}`}
-                  className={`transition-all rounded-full cursor-pointer ${
-                    currentSlide === idx
-                      ? 'w-5 sm:w-7 h-1.5 sm:h-2 bg-gradient-to-r from-[#B88A32] to-[#E8CD82] shadow-xs'
-                      : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/40 hover:bg-white/80'
-                  }`}
-                />
-              ))}
+      {/* Dedicated Controls & Featured Product Bar Docked Below Banner (Never covers banner image text) */}
+      <div className="w-full bg-[#10110F] border-t border-[#B88A32]/25 px-3 sm:px-6 lg:px-10 py-2.5 sm:py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+          <Link
+            to={getProductTargetUrl(activeSlide, currentSlide)}
+            className="inline-flex items-center gap-2 sm:gap-3 px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xs bg-[#181A16] hover:bg-[#183D27] text-[#F7F3E8] border border-[#B88A32]/45 transition-all group/badge min-w-0 max-w-full sm:max-w-md"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[8.5px] sm:text-[9.5px] uppercase tracking-widest text-[#D4B66A] font-bold shrink-0">
+                FEATURED
+              </span>
+              <span className="text-[11px] sm:text-xs font-serif font-bold text-[#F7F3E8] group-hover/badge:text-[#D4B66A] transition-colors truncate">
+                {activeSlide.title || 'Titan Pure Himalayan Shilajit'}
+              </span>
             </div>
-          </div>
-        )}
+            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-xs bg-[#B88A32] text-[#10110F] text-[9px] sm:text-[10px] font-black uppercase tracking-wider shrink-0 flex items-center gap-0.5 group-hover/badge:bg-[#E8CD82] transition-colors">
+              <span>BUY</span>
+              <span>&rarr;</span>
+            </span>
+          </Link>
+
+          {slides.length > 1 && (
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={handlePrev}
+                aria-label="Previous banner picture"
+                className="md:hidden w-7 h-7 rounded-full bg-[#181A16] border border-[#B88A32]/40 text-[#D4B66A] flex items-center justify-center"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="flex items-center gap-1.5 sm:gap-2 bg-[#181A16] px-2.5 py-1.5 rounded-full border border-[#B88A32]/35">
+                {slides.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => goToSlide(idx)}
+                    aria-label={`Go to picture ${idx + 1}`}
+                    className={`transition-all rounded-full cursor-pointer ${
+                      currentSlide === idx
+                        ? 'w-5 sm:w-7 h-1.5 sm:h-2 bg-gradient-to-r from-[#B88A32] to-[#E8CD82]'
+                        : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/40 hover:bg-white/80'
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={handleNext}
+                aria-label="Next banner picture"
+                className="md:hidden w-7 h-7 rounded-full bg-[#181A16] border border-[#B88A32]/40 text-[#D4B66A] flex items-center justify-center"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

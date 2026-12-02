@@ -788,15 +788,8 @@ function addDeletedProductId(id: string) {
     return DEFAULT_PAGE_CONTENT;
   });
 
-  // Splash Screen state
-  const [showSplash, setShowSplash] = useState<boolean>(() => {
-    try {
-      const seen = sessionStorage.getItem(SPLASH_SEEN_KEY);
-      return !seen;
-    } catch (e) {
-      return true;
-    }
-  });
+  // Splash Screen state (disabled by default on mobile/storefront for instant LCP; still previewable from Admin Desk)
+  const [showSplash, setShowSplash] = useState<boolean>(false);
 
   // Orders State (loaded from Hostinger MariaDB when authenticated as admin)
   const [orders, setOrders] = useState<OrderRecord[]>([]);

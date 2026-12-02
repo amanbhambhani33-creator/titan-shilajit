@@ -97,31 +97,20 @@ export const LaunchProductBanner: React.FC = () => {
               </div>
             </div>
 
-            {/* Right Showcase Image (5 cols - Mobile Adaptive) */}
+            {/* Right Showcase Image (5 cols - Full Uncropped Fit) */}
             <div className="lg:col-span-5 relative flex items-center justify-center mt-6 lg:mt-0 w-full">
-              <div className="relative w-full max-w-[340px] sm:max-w-[420px] aspect-square sm:aspect-4/5 rounded-sm overflow-hidden border-2 border-[#B88A32]/50 shadow-2xl group bg-[#0A0B0A]">
-                {/* Ambient Soft Glow Backdrop */}
-                <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-30">
-                  <img
-                    key={`bg-${normalizeImageUrl(banner.imageUrl)}`}
-                    src={normalizeImageUrl(banner.imageUrl)}
-                    alt=""
-                    aria-hidden="true"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleImageError(e)}
-                    className="w-full h-full object-cover blur-xl scale-110"
-                  />
-                </div>
-
+              <div className="relative w-full max-w-[360px] sm:max-w-[440px] aspect-square sm:aspect-[4/5] rounded-sm overflow-hidden border-2 border-[#B88A32]/50 shadow-2xl group bg-[#0A0B0A] flex items-center justify-center p-2">
                 <img
                   key={normalizeImageUrl(banner.imageUrl)}
                   src={normalizeImageUrl(banner.imageUrl)}
                   alt={banner.title}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain sm:object-cover group-hover:scale-105 transition-transform duration-700 relative z-10"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-contain object-center relative z-10"
                   onError={(e) => handleImageError(e)}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#10110F]/80 via-transparent to-transparent opacity-60 z-20 pointer-events-none" />
+                <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#10110F]/70 via-transparent to-transparent z-20 pointer-events-none" />
 
                 {/* Floating Banner Label */}
                 <div className="absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-4 sm:left-4 sm:right-4 bg-[#10110F]/90 backdrop-blur-sm border border-[#B88A32]/40 p-2 sm:p-3 rounded-xs flex items-center justify-between z-30">

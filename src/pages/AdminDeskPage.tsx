@@ -67,7 +67,12 @@ import { AdminSeoMasterSection } from '../components/AdminSeoMasterSection';
 import { AdminContactSection } from '../components/AdminContactSection';
 import { AdminHomepageProductsSection } from '../components/AdminHomepageProductsSection';
 import { GoogleDriveImagePickerModal } from '../components/GoogleDriveImagePickerModal';
-import { normalizeImageUrl, handleImageError, uploadImageDataUrlToHostinger } from '../utils/imageUrl';
+import {
+  normalizeImageUrl,
+  handleImageError,
+  uploadImageDataUrlToHostinger,
+  prepareCrispImageDataUrl,
+} from '../utils/imageUrl';
 import { authFetch } from '../utils/authSession';
 
 export const AdminDeskPage: React.FC = () => {
@@ -141,6 +146,7 @@ export const AdminDeskPage: React.FC = () => {
   const [selectedPackPhotoTab, setSelectedPackPhotoTab] = useState<number>(0);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [drivePickerPackIdx, setDrivePickerPackIdx] = useState<number | null>(null);
+  const [drivePickerLaunchBanner, setDrivePickerLaunchBanner] = useState<boolean>(false);
 
   // New Product Template
   const [newProductForm, setNewProductForm] = useState<Partial<Product>>({
@@ -1125,22 +1131,62 @@ export const AdminDeskPage: React.FC = () => {
                         Recommended: 800 × 1000 px (4:5 Portrait) or 1000 × 1000 px (1:1 Square)
                       </span>
                     </div>
-                    <input
-                      type="text"
-                      value={content.launchBanner.imageUrl}
-                      onChange={(e) => updateLaunchBanner({ imageUrl: normalizeImageUrl(e.target.value) })}
-                      placeholder="https://..."
-                      className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm"
-                    />
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={content.launchBanner.imageUrl}
+                        onChange={(e) => updateLaunchBanner({ imageUrl: normalizeImageUrl(e.target.value) })}
+                        placeholder="https://... or /uploads/banners/..."
+                        className="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm font-mono"
+                      />
+                      <label className="px-3 py-2 rounded-xs bg-[#EEE8D7] hover:bg-stone-300 text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5 text-[#183D27]" />
+                        <span>Upload</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            const dataUrl = await prepareCrispImageDataUrl(file, {
+                              maxDim: 2400,
+                              quality: 0.92,
+                            });
+                            if (!dataUrl) return;
+                            const up = await uploadImageDataUrlToHostinger(
+                              dataUrl,
+                              `launch-banner-${file.name}`,
+                              'banners'
+                            );
+                            if (up.storedOnHostinger && up.url) {
+                              updateLaunchBanner({ imageUrl: up.url });
+                              showToast('Crisp Launch Banner uploaded to Hostinger! Click Save Launch Banner.');
+                            } else {
+                              showToast(up.error || 'Could not upload Launch Banner image.');
+                            }
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setDrivePickerLaunchBanner(true)}
+                        className="px-3 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <HardDrive className="w-3.5 h-3.5" />
+                        <span>Drive</span>
+                      </button>
+                    </div>
                     {content.launchBanner.imageUrl && (
-                      <div className="mt-2 aspect-video w-full max-w-[240px] rounded-xs overflow-hidden border border-[#10110F]/10">
+                      <div className="mt-2 aspect-video w-full max-w-[260px] rounded-xs overflow-hidden border border-[#10110F]/15 bg-[#0A0B0A] flex items-center justify-center p-1">
                         <img
                           key={normalizeImageUrl(content.launchBanner.imageUrl)}
                           src={normalizeImageUrl(content.launchBanner.imageUrl)}
                           alt="Banner Preview"
                           referrerPolicy="no-referrer"
                           onError={(e) => handleImageError(e)}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                         />
                       </div>
                     )}
@@ -3177,6 +3223,21 @@ export const AdminDeskPage: React.FC = () => {
           }}
         />
       )}
+
+      <GoogleDriveImagePickerModal
+        isOpen={drivePickerLaunchBanner}
+        onClose={() => setDrivePickerLaunchBanner(false)}
+        maxSelect={1}
+        uploadFolder="banners"
+        title="Choose or Upload Launch Banner (Google Drive)"
+        onSuccessToast={showToast}
+        onSelectUrls={(urls) => {
+          if (urls[0]) {
+            updateLaunchBanner({ imageUrl: urls[0] });
+          }
+          setDrivePickerLaunchBanner(false);
+        }}
+      />
     </div>
   );
 };

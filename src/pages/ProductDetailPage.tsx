@@ -88,7 +88,7 @@ export const ProductDetailPage: React.FC = () => {
 
   if (!product) {
     return (
-      <div className="min-h-screen pt-36 pb-20 bg-[#F7F3E8] text-center px-4">
+      <div className="min-h-screen pt-14 sm:pt-20 pb-20 bg-[#F7F3E8] text-center px-4">
         <h2 className="font-serif text-3xl font-bold text-[#10110F]">Product Not Found</h2>
         <p className="text-sm text-[#66704B] mt-2 mb-6">The requested Titan formulation does not exist.</p>
         <Link
@@ -189,7 +189,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   return (
-    <div id="product-detail-page" className="min-h-screen pt-28 pb-24 bg-[#F7F3E8] text-[#10110F]">
+    <div id="product-detail-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F3E8] text-[#10110F]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-xs text-[#66704B] font-sans mb-6 overflow-x-auto no-scrollbar whitespace-nowrap py-1">

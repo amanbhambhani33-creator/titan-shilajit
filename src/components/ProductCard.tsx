@@ -115,6 +115,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   secondaryHoverImage ? 'group-hover:opacity-0' : 'group-hover:scale-105'
                 } ${isOutOfStock ? 'opacity-50 grayscale' : 'opacity-100'}`}
                 loading="lazy"
+                decoding="async"
                 onError={(e) => handleImageError(e)}
               />
               {secondaryHoverImage && (

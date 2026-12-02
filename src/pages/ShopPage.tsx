@@ -42,7 +42,7 @@ export const ShopPage: React.FC = () => {
   }, [products, activeCategory, sortBy]);
 
   return (
-    <div id="shop-page" className="min-h-screen pt-28 pb-20 bg-[#F7F3E8] text-[#10110F]">
+    <div id="shop-page" className="min-h-screen pt-8 sm:pt-12 pb-20 bg-[#F7F3E8] text-[#10110F]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Editorial Shop Header */}
         <div className="text-center max-w-2xl mx-auto mb-12 flex flex-col items-center gap-3">

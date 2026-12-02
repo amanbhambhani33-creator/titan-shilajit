@@ -20,6 +20,8 @@ export const BrandStorySection: React.FC = () => {
                 src={normalizeImageUrl(story.imageUrl) || 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=85'}
                 alt="Pristine Himalayan Altitude & Shilajit Cliffs"
                 referrerPolicy="no-referrer"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover object-center"
                 onError={(e) => handleImageError(e)}
               />

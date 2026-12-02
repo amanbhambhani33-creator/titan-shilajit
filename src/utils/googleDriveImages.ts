@@ -210,18 +210,18 @@ export async function fetchDriveFileDataUrl(
     reader.readAsDataURL(blob);
   });
 
-  // Resize large images (e.g. >1200px) so Hostinger uploads stay fast & crisp
+  // Preserve crisp high-resolution images (up to 2400px for banners & product zoom)
   return new Promise<string>((resolve) => {
     const img = new Image();
     img.onload = () => {
-      const maxDim = 1200;
+      const maxDim = 2400;
       let width = img.naturalWidth || img.width;
       let height = img.naturalHeight || img.height;
       if (!width || !height) {
         resolve(rawDataUrl);
         return;
       }
-      if (width <= maxDim && height <= maxDim && rawDataUrl.length < 1_800_000) {
+      if (width <= maxDim && height <= maxDim && rawDataUrl.length < 4_500_000) {
         resolve(rawDataUrl);
         return;
       }
@@ -242,9 +242,11 @@ export async function fetchDriveFileDataUrl(
         resolve(rawDataUrl);
         return;
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, width, height);
       const outputMime = mimeHint.includes('png') ? 'image/png' : 'image/jpeg';
-      resolve(canvas.toDataURL(outputMime, 0.88));
+      resolve(canvas.toDataURL(outputMime, 0.92));
     };
     img.onerror = () => resolve(rawDataUrl);
     img.src = rawDataUrl;

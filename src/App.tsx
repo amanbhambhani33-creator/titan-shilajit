@@ -1,28 +1,62 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
-import { StoreContentProvider } from './context/StoreContentContext';
+import { StoreContentProvider, useStoreContent } from './context/StoreContentContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
-import { CartDrawer } from './components/CartDrawer';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
-import { SearchModal } from './components/SearchModal';
-import { SplashIntro } from './components/SplashIntro';
 import { trackPageView } from './utils/metaPixel';
-
-// Pages
 import { HomePage } from './pages/HomePage';
-import { ShopPage } from './pages/ShopPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { WhyTitanPage } from './pages/WhyTitanPage';
-import { ShilajitGuidePage } from './pages/ShilajitGuidePage';
-import { WellnessAssessmentPage } from './pages/WellnessAssessmentPage';
-import { AboutPage } from './pages/AboutPage';
-import { FaqPage } from './pages/FaqPage';
-import { PolicyPage } from './pages/PolicyPage';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { AdminDeskPage } from './pages/AdminDeskPage';
+
+// Lazy-loaded pages & overlays (excluded from initial storefront mobile bundle)
+const ShopPage = lazy(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })));
+const ProductDetailPage = lazy(() =>
+  import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+);
+const WhyTitanPage = lazy(() =>
+  import('./pages/WhyTitanPage').then((m) => ({ default: m.WhyTitanPage }))
+);
+const ShilajitGuidePage = lazy(() =>
+  import('./pages/ShilajitGuidePage').then((m) => ({ default: m.ShilajitGuidePage }))
+);
+const WellnessAssessmentPage = lazy(() =>
+  import('./pages/WellnessAssessmentPage').then((m) => ({ default: m.WellnessAssessmentPage }))
+);
+const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const FaqPage = lazy(() => import('./pages/FaqPage').then((m) => ({ default: m.FaqPage })));
+const PolicyPage = lazy(() => import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage })));
+const CheckoutPage = lazy(() =>
+  import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const AdminDeskPage = lazy(() =>
+  import('./pages/AdminDeskPage').then((m) => ({ default: m.AdminDeskPage }))
+);
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
+);
+const SearchModal = lazy(() =>
+  import('./components/SearchModal').then((m) => ({ default: m.SearchModal }))
+);
+const SplashIntro = lazy(() =>
+  import('./components/SplashIntro').then((m) => ({ default: m.SplashIntro }))
+);
+
+const LazySplashWrapper: React.FC = () => {
+  const { showSplash } = useStoreContent();
+  if (!showSplash) return null;
+  return (
+    <Suspense fallback={null}>
+      <SplashIntro />
+    </Suspense>
+  );
+};
+
+const PageRouteFallback: React.FC = () => (
+  <div className="min-h-[60vh] flex items-center justify-center bg-[#F7F3E8] text-[#183D27] py-16">
+    <div className="w-7 h-7 rounded-full border-2 border-[#B88A32] border-t-transparent animate-spin" />
+  </div>
+);
 
 export const App: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -40,8 +74,8 @@ export const App: React.FC = () => {
     <AuthProvider>
       <StoreContentProvider>
         <CartProvider>
-          {/* First time opening splash intro screen */}
-          <SplashIntro />
+          {/* On-demand splash intro screen (only mounts motion/react when triggered) */}
+          <LazySplashWrapper />
 
           <div className="min-h-screen bg-[#F7F3E8] text-[#10110F] flex flex-col font-sans selection:bg-[#183D27] selection:text-[#D4B66A]">
             {/* Sticky Header (Hidden on dedicated admin desk for maximum workspace & visual separation) */}
@@ -53,47 +87,55 @@ export const App: React.FC = () => {
 
             {/* Primary Page Content */}
             <main className="flex-grow">
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/shop" element={<ShopPage />} />
-                <Route path="/product/:slug" element={<ProductDetailPage />} />
-                <Route path="/why-titan" element={<WhyTitanPage />} />
-                <Route path="/shilajit-guide" element={<ShilajitGuidePage />} />
-                <Route path="/wellness-assessment" element={<WellnessAssessmentPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/faq" element={<FaqPage />} />
-                <Route path="/faqs" element={<FaqPage />} />
-                <Route path="/checkout" element={<CheckoutPage />} />
-                <Route path="/billing" element={<CheckoutPage />} />
-                <Route path="/order-confirmation" element={<CheckoutPage />} />
-                <Route path="/shipping-policy" element={<PolicyPage />} />
-                <Route path="/refund-policy" element={<PolicyPage />} />
-                <Route path="/privacy-policy" element={<PolicyPage />} />
-                <Route path="/terms-and-conditions" element={<PolicyPage />} />
-                <Route path="/disclaimer" element={<PolicyPage />} />
-                <Route path="/supreme-titanadmin/*" element={<AdminDeskPage />} />
-                <Route path="/supreme-titanadmin" element={<AdminDeskPage />} />
-                {/* Obscure and protect admin desk: redirect legacy /admin and /admin-desk to storefront */}
-                <Route path="/admin-desk" element={<Navigate to="/" replace />} />
-                <Route path="/admin" element={<Navigate to="/" replace />} />
-                <Route path="*" element={<HomePage />} />
-              </Routes>
+              <Suspense fallback={<PageRouteFallback />}>
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/shop" element={<ShopPage />} />
+                  <Route path="/product/:slug" element={<ProductDetailPage />} />
+                  <Route path="/why-titan" element={<WhyTitanPage />} />
+                  <Route path="/shilajit-guide" element={<ShilajitGuidePage />} />
+                  <Route path="/wellness-assessment" element={<WellnessAssessmentPage />} />
+                  <Route path="/about" element={<AboutPage />} />
+                  <Route path="/faq" element={<FaqPage />} />
+                  <Route path="/faqs" element={<FaqPage />} />
+                  <Route path="/checkout" element={<CheckoutPage />} />
+                  <Route path="/billing" element={<CheckoutPage />} />
+                  <Route path="/order-confirmation" element={<CheckoutPage />} />
+                  <Route path="/shipping-policy" element={<PolicyPage />} />
+                  <Route path="/refund-policy" element={<PolicyPage />} />
+                  <Route path="/privacy-policy" element={<PolicyPage />} />
+                  <Route path="/terms-and-conditions" element={<PolicyPage />} />
+                  <Route path="/disclaimer" element={<PolicyPage />} />
+                  <Route path="/supreme-titanadmin/*" element={<AdminDeskPage />} />
+                  <Route path="/supreme-titanadmin" element={<AdminDeskPage />} />
+                  {/* Obscure and protect admin desk: redirect legacy /admin and /admin-desk to storefront */}
+                  <Route path="/admin-desk" element={<Navigate to="/" replace />} />
+                  <Route path="/admin" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<HomePage />} />
+                </Routes>
+              </Suspense>
             </main>
 
             {/* Global Footer (Hidden on dedicated admin desk) */}
             {!isAdmin && <Footer />}
 
             {/* Slide-over Cart Drawer */}
-            <CartDrawer />
+            <Suspense fallback={null}>
+              <CartDrawer />
+            </Suspense>
 
             {/* Global Floating WhatsApp Concierge Pill & Back-to-top (Hidden on admin desk) */}
             {!isAdmin && <FloatingWhatsApp />}
 
             {/* Global Search Modal */}
-            <SearchModal
-              isOpen={isSearchOpen}
-              onClose={() => setIsSearchOpen(false)}
-            />
+            {isSearchOpen && (
+              <Suspense fallback={null}>
+                <SearchModal
+                  isOpen={isSearchOpen}
+                  onClose={() => setIsSearchOpen(false)}
+                />
+              </Suspense>
+            )}
           </div>
         </CartProvider>
       </StoreContentProvider>

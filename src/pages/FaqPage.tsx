@@ -31,7 +31,7 @@ export const FaqPage: React.FC = () => {
   }, [faqs, selectedCategory]);
 
   return (
-    <div id="faq-dedicated-page" className="min-h-screen pt-28 pb-20 bg-[#F7F3E8] text-[#10110F]">
+    <div id="faq-dedicated-page" className="min-h-screen pt-8 sm:pt-12 pb-20 bg-[#F7F3E8] text-[#10110F]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header Breadcrumbs / Badge */}
         <div className="text-center mb-8 flex flex-col items-center">

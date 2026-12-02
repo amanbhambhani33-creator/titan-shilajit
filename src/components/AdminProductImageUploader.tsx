@@ -5,6 +5,7 @@ import {
   handleImageError,
   downloadAndCacheImageUrl,
   uploadImageDataUrlToHostinger,
+  prepareCrispImageDataUrl,
 } from '../utils/imageUrl';
 import { GoogleDriveImagePickerModal } from './GoogleDriveImagePickerModal';
 
@@ -37,44 +38,6 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
   const safeImages = Array.isArray(images) ? images.filter(Boolean) : [];
   const currentCover = coverImage || safeImages[0] || '';
 
-  // Compress image file to lightweight canvas JPEG data URL
-  const compressFile = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const maxDim = 900;
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.75));
-          } else {
-            resolve(e.target?.result as string);
-          }
-        };
-        img.onerror = () => resolve(e.target?.result as string);
-        img.src = e.target?.result as string;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  };
-
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -87,15 +50,19 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
     }
 
     setIsProcessing(true);
-    setUploadNotice('Uploading and saving image(s) to Hostinger storage...');
+    setUploadNotice('Uploading high-resolution image(s) to Hostinger storage...');
 
     const filesToProcess = (Array.from(files) as File[]).slice(0, remainingSlots);
+    const targetMaxDim = uploadFolder.includes('banner') ? 2400 : 1800;
     try {
       const processedUrls: string[] = [];
       let hostingerCount = 0;
       let lastError = '';
       for (const file of filesToProcess) {
-        const dataUrl = await compressFile(file);
+        const dataUrl = await prepareCrispImageDataUrl(file, {
+          maxDim: targetMaxDim,
+          quality: 0.92,
+        });
         const uploaded = await uploadImageDataUrlToHostinger(dataUrl, file.name, uploadFolder);
         if (uploaded.storedOnHostinger && uploaded.url) {
           processedUrls.push(uploaded.url);

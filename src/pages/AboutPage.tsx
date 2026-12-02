@@ -8,7 +8,7 @@ export const AboutPage: React.FC = () => {
   const { content } = useStoreContent();
   const contact = content.contact || getStoredBrandContact();
   return (
-    <div id="about-page" className="min-h-screen pt-28 pb-24 bg-[#F7F3E8] text-[#10110F]">
+    <div id="about-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F3E8] text-[#10110F]">
       {/* Hero */}
       <section className="relative py-20 bg-[#10110F] text-[#F7F3E8] overflow-hidden mb-16">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10 flex flex-col items-center gap-4">

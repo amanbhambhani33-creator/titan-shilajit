@@ -145,7 +145,7 @@ export const PolicyPage: React.FC = () => {
   const { title, icon, content } = getPolicyContent();
 
   return (
-    <div id="policy-page" className="min-h-screen pt-28 pb-24 bg-[#F7F3E8] text-[#10110F]">
+    <div id="policy-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F3E8] text-[#10110F]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <Link
           to="/"

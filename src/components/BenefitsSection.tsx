@@ -100,6 +100,8 @@ export const BenefitsSection: React.FC = () => {
                   src={normalizeImageUrl(card.imageUrl)}
                   alt={card.title}
                   referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                   onError={(e) => handleImageError(e)}
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                 />

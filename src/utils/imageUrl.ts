@@ -104,7 +104,7 @@ export function handleImageError(
       const lh3Match = decodedUrl.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
       if (lh3Match && lh3Match[1] && target.dataset.triedDriveThumbFor !== decodedUrl) {
         target.dataset.triedDriveThumbFor = decodedUrl;
-        const thumbUrl = `https://drive.google.com/thumbnail?id=${lh3Match[1]}&sz=w1600`;
+        const thumbUrl = `https://drive.google.com/thumbnail?id=${lh3Match[1]}&sz=w2400`;
         target.src = `/api/proxy-image?url=${encodeURIComponent(thumbUrl)}`;
         return;
       }
@@ -141,6 +141,81 @@ export function handleImageError(
     target.dataset.triedFallbackFor = rawAttrSrc;
     target.src = customFallback;
   }
+}
+
+/**
+ * Prepares an uploaded image File at crisp high resolution:
+ * - Files under `skipBelowBytes` (default 2.5MB) keep exact original pixels & PNG transparency untouched.
+ * - Larger files scale smoothly up to `maxDim` (default 2000px, or 2400px for banners) at 0.92 quality.
+ */
+export function prepareCrispImageDataUrl(
+  file: File,
+  options: { maxDim?: number; quality?: number; skipBelowBytes?: number } = {}
+): Promise<string> {
+  const maxDim = options.maxDim ?? 2000;
+  const quality = options.quality ?? 0.92;
+  const skipBelowBytes = options.skipBelowBytes ?? 2_500_000;
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const rawDataUrl = String(e.target?.result || '');
+      if (!rawDataUrl) {
+        resolve('');
+        return;
+      }
+      // Preserve crisp original pixels (and alpha transparency) for files already under limit
+      if (file.size > 0 && file.size <= skipBelowBytes) {
+        resolve(rawDataUrl);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+        if (!width || !height) {
+          resolve(rawDataUrl);
+          return;
+        }
+        if (width <= maxDim && height <= maxDim && rawDataUrl.length < 4_500_000) {
+          resolve(rawDataUrl);
+          return;
+        }
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, width, height);
+        const outputMime =
+          file.type === 'image/png'
+            ? 'image/png'
+            : file.type === 'image/webp'
+            ? 'image/webp'
+            : 'image/jpeg';
+        resolve(canvas.toDataURL(outputMime, quality));
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 /**

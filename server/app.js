@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import compression from "compression";
 import helmet from "helmet";
 import fs from "fs";
 import path from "path";
@@ -25,6 +26,9 @@ export function createServerApp() {
 
   // Structured production request logger (omits auth headers, cookies, and request bodies)
   app.use(buildProductionLoggerMiddleware());
+
+  // Gzip compression for API JSON, JS, CSS, and HTML responses (>1KB) to speed up mobile networks
+  app.use(compression({ threshold: 1024 }));
 
   const isProd = process.env.NODE_ENV === "production";
 
@@ -197,10 +201,32 @@ export function mountStaticFrontend(app) {
   app.locals.__staticFrontendMounted = true;
 
   const distPath = path.join(process.cwd(), "dist");
+  const distAssetsPath = path.join(distPath, "assets");
   const distIndex = path.join(distPath, "index.html");
   if (fs.existsSync(distIndex)) {
-    app.use(express.static(distPath, { dotfiles: "deny" }));
+    if (fs.existsSync(distAssetsPath)) {
+      app.use(
+        "/assets",
+        express.static(distAssetsPath, {
+          maxAge: "365d",
+          immutable: true,
+          dotfiles: "deny",
+        })
+      );
+    }
+    app.use(
+      express.static(distPath, {
+        maxAge: "1h",
+        dotfiles: "deny",
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      })
+    );
     app.get("*", (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
       res.sendFile(distIndex);
     });
   } else {

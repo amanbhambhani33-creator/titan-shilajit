@@ -58,7 +58,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
     <>
       <header
         id="main-header"
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+        className={`sticky top-0 left-0 right-0 z-50 transition-all duration-300 ${
           isScrolled || !isHome
             ? 'bg-[#F7F3E8]/95 backdrop-blur-md shadow-xs border-b border-[#10110F]/5 text-[#10110F]'
             : 'bg-[#F7F3E8] border-b border-[#10110F]/5 text-[#10110F]'
