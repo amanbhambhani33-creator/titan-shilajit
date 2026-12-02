@@ -470,6 +470,18 @@ export async function handleCreateOrder(req, res) {
         error: "Valid customer name, 10-digit mobile number, shipping address, and 6-digit PIN code are required.",
       });
     }
+    if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid customer email format.",
+      });
+    }
+    if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 25) {
+      return res.status(400).json({
+        success: false,
+        error: "Order must contain between 1 and 25 valid items.",
+      });
+    }
 
     const paymentMethod = ["online", "cash_on_delivery", "whatsapp_prepaid"].includes(body.paymentMethod)
       ? body.paymentMethod
@@ -843,7 +855,17 @@ router.put("/:id", requireAdmin(), async (req, res) => {
       )
         ? body.paymentStatus
         : existing.payment_status;
-      const nextReturnStatus = body.returnStatus ? String(body.returnStatus) : existing.return_status;
+      const allowedReturnStatuses = [
+        "none",
+        "cancellation_pending",
+        "return_pending",
+        "approved",
+        "rejected",
+        "cancelled",
+      ];
+      const nextReturnStatus = allowedReturnStatuses.includes(body.returnStatus)
+        ? body.returnStatus
+        : existing.return_status;
 
       await conn.execute(
         `UPDATE orders

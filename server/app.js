@@ -1,9 +1,15 @@
 import "dotenv/config";
 import express from "express";
+import helmet from "helmet";
 import fs from "fs";
 import path from "path";
 import { pingDb } from "./db.js";
-import { buildCorsMiddleware } from "./middleware/auth.js";
+import {
+  buildCorsMiddleware,
+  blockSensitivePathsMiddleware,
+  buildProductionLoggerMiddleware,
+  rateLimit,
+} from "./middleware/auth.js";
 import productsRouter from "./routes/products.js";
 import ordersRouter from "./routes/orders.js";
 import usersRouter from "./routes/users.js";
@@ -11,14 +17,99 @@ import storeRouter from "./routes/store.js";
 
 export function createServerApp() {
   const app = express();
+  app.disable("x-powered-by");
   app.set("trust proxy", 1);
+
+  // Block dotfiles (.env, .git), server source, and package manifests immediately
+  app.use(blockSensitivePathsMiddleware);
+
+  // Structured production request logger (omits auth headers, cookies, and request bodies)
+  app.use(buildProductionLoggerMiddleware());
+
+  const isProd = process.env.NODE_ENV === "production";
+
+  // Security headers via Helmet (compatible with Razorpay, GA4, Meta Pixel, Google Workspace, & AI Studio iframe)
+  app.use(
+    helmet({
+      crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      xFrameOptions: false,
+      referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+      hsts: isProd ? { maxAge: 15552000, includeSubDomains: true } : false,
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          scriptSrc: [
+            "'self'",
+            "'unsafe-inline'",
+            "https://checkout.razorpay.com",
+            "https://www.googletagmanager.com",
+            "https://connect.facebook.net",
+            "https://apis.google.com",
+            "https://accounts.google.com",
+          ],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+          imgSrc: ["'self'", "data:", "blob:", "https:"],
+          connectSrc: [
+            "'self'",
+            ...(isProd ? [] : ["ws:", "wss:"]),
+            "https://api.razorpay.com",
+            "https://lumberjack.razorpay.com",
+            "https://www.googletagmanager.com",
+            "https://analytics.google.com",
+            "https://www.google-analytics.com",
+            "https://region1.google-analytics.com",
+            "https://www.facebook.com",
+            "https://sheets.googleapis.com",
+            "https://www.googleapis.com",
+            "https://oauth2.googleapis.com",
+            "https://identitytoolkit.googleapis.com",
+            "https://securetoken.googleapis.com",
+            "https://firestore.googleapis.com",
+            "https://*.firebaseapp.com",
+            "https://dns.google",
+          ],
+          frameSrc: [
+            "'self'",
+            "https://api.razorpay.com",
+            "https://checkout.razorpay.com",
+            "https://accounts.google.com",
+            "https://docs.google.com",
+            "https://drive.google.com",
+            "https://*.firebaseapp.com",
+          ],
+          frameAncestors: [
+            "'self'",
+            "https://aistudio.google.com",
+            "https://*.google.com",
+            "https://*.googleusercontent.com",
+            "https://*.run.app",
+          ],
+          formAction: ["'self'", "https://api.razorpay.com"],
+          upgradeInsecureRequests: isProd ? [] : null,
+        },
+      },
+    })
+  );
 
   // Restricted CORS allowlist + preflight handling
   app.use(buildCorsMiddleware());
-  app.use(express.json({ limit: "15mb" }));
-  app.use(express.urlencoded({ extended: true, limit: "15mb" }));
 
-  // Serve Hostinger local product image storage
+  // Global baseline API rate limit (200 requests/min/IP)
+  app.use("/api", rateLimit({ windowMs: 60_000, max: 200, keyPrefix: "global_api" }));
+
+  // Route-scoped body size limits: large limit ONLY for image upload / CMS sync, strict 256kb default elsewhere
+  app.use("/api/upload-image", express.json({ limit: "15mb" }));
+  app.use("/api/store-content/save", express.json({ limit: "2mb" }));
+  app.use("/api/store-content/products", express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "256kb" }));
+  app.use(express.urlencoded({ extended: false, limit: "256kb" }));
+
+  // Serve Hostinger local product image storage with strict nosniff and dotfile deny
   const uploadsDir = path.resolve(
     process.cwd(),
     process.env.UPLOADS_DIR || "public/uploads"
@@ -26,10 +117,18 @@ export function createServerApp() {
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
-  app.use("/uploads", express.static(uploadsDir, { maxAge: "7d" }));
+  const staticUploadOpts = {
+    maxAge: "7d",
+    dotfiles: "deny",
+    index: false,
+    setHeaders: (res) => {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    },
+  };
+  app.use("/uploads", express.static(uploadsDir, staticUploadOpts));
   const fallbackUploadsDir = path.resolve(process.cwd(), "uploads");
   if (fallbackUploadsDir !== uploadsDir && fs.existsSync(fallbackUploadsDir)) {
-    app.use("/uploads", express.static(fallbackUploadsDir, { maxAge: "7d" }));
+    app.use("/uploads", express.static(fallbackUploadsDir, staticUploadOpts));
   }
 
   // Health endpoint — strictly checks Hostinger MariaDB connectivity without exposing credentials
@@ -65,15 +164,28 @@ export function createServerApp() {
     return res.status(404).json({ success: false, error: "API endpoint not found." });
   });
 
-  // Global error handler (no stack traces or secrets leaked in production)
+  // Centralized error handler (handles JSON syntax errors, 413 payload limits, and internal errors without stack leaks)
   app.use((err, _req, res, _next) => {
-    console.error("[Server Error]:", err?.message || err);
-    return res.status(err?.status || 500).json({
+    if (err?.type === "entity.too.large" || err?.status === 413) {
+      return res.status(413).json({
+        success: false,
+        error: "Request payload exceeds maximum allowed size.",
+      });
+    }
+    if (err?.type === "entity.parse.failed" || (err instanceof SyntaxError && err?.status === 400)) {
+      return res.status(400).json({
+        success: false,
+        error: "Malformed JSON request body.",
+      });
+    }
+    const status = err?.status || err?.statusCode || 500;
+    console.error("[Server Error]:", status, err?.message || "Unexpected error");
+    return res.status(status).json({
       success: false,
       error:
-        process.env.NODE_ENV === "production"
+        process.env.NODE_ENV === "production" || status >= 500
           ? "Internal server error."
-          : err?.message || "Internal server error.",
+          : err?.message || "Request failed.",
     });
   });
 
@@ -87,7 +199,7 @@ export function mountStaticFrontend(app) {
   const distPath = path.join(process.cwd(), "dist");
   const distIndex = path.join(distPath, "index.html");
   if (fs.existsSync(distIndex)) {
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { dotfiles: "deny" }));
     app.get("*", (_req, res) => {
       res.sendFile(distIndex);
     });

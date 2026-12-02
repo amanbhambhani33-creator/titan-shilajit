@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /supreme-titanadmin
+Disallow: /admin
+Disallow: /admin-desk
+Disallow: /api/
+Disallow: /checkout
+Disallow: /billing
+Disallow: /order-confirmation
+
+Sitemap: https://srtwellbeing.com/sitemap.xml

@@ -238,5 +238,17 @@ export const FAQS = [
   {
     question: 'Can women take Titan Shilajit?',
     answer: 'Yes. Shilajit is traditionally used by both men and women for natural mineral replenishment, energy support, and healthy vitality. (Note: Not recommended during pregnancy or breastfeeding without prior doctor consultation).'
+  },
+  {
+    question: 'Can gym athletes take Shilajit alongside protein powder as a natural pre-workout booster?',
+    answer: 'Yes. Dissolve 250mg–500mg of Titan Pure Himalayan Shilajit Resin in lukewarm water or enjoy one Dark Chocolate Honey Stick 30 minutes before your gym workout for clean stamina without caffeine jitters. Its 70%+ Fulvic Acid and 84+ trace minerals also complement your daily whey protein intake to support ATP recovery and muscle endurance.'
+  },
+  {
+    question: 'How does Titan Shilajit compare to Kapiva or HealthKart Shilajit?',
+    answer: 'While Kapiva and HealthKart offer mainstream wellness blends, Titan Shilajit focuses exclusively on single-origin 16,000+ ft Himalayan Gold Grade resin purified through a 40-day Surya Tapi Triphala Shodhana process—certified by NABL labs for 70%+ Fulvic Acid, zero heavy metals, and zero chemical solvents.'
+  },
+  {
+    question: 'Does Titan Shilajit support men’s stamina, physical endurance, and intimate vitality?',
+    answer: 'Yes. Pure Shilajit is traditionally valued in Ayurveda as a natural stamina and vitality booster. By supporting mitochondrial ATP energy, mineral transport, and healthy circulation over a 60–90 day routine, it helps active men sustain strength, focus, and bedroom confidence naturally.'
   }
 ];

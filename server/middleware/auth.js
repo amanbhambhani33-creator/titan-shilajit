@@ -153,11 +153,90 @@ export function clearSessionCookie(res, req = null) {
   res.cookie(SESSION_COOKIE_NAME, "", opts);
 }
 
+export function blockSensitivePathsMiddleware(req, res, next) {
+  const isProd = process.env.NODE_ENV === "production";
+  const reqPath = String(req.path || "").toLowerCase();
+  if (
+    !isProd &&
+    reqPath === "/firebase-applet-config.json" &&
+    Object.prototype.hasOwnProperty.call(req.query || {}, "import")
+  ) {
+    return next();
+  }
+  const segments = reqPath.split("/").filter(Boolean);
+  const isViteDevCache =
+    !isProd && reqPath.startsWith("/node_modules/.vite/");
+  const hasDotfileSegment =
+    !isViteDevCache &&
+    segments.some((seg) => seg.startsWith(".") && seg !== ".well-known");
+  const blockedPrefixes = isProd
+    ? ["/server/", "/database/", "/node_modules/", "/src/"]
+    : ["/server/", "/database/"];
+  const blockedExact = new Set([
+    "/package.json",
+    "/package-lock.json",
+    "/bun.lock",
+    "/firebase-applet-config.json",
+    "/firebase-blueprint.json",
+    "/firestore.rules",
+    "/metadata.json",
+    "/tsconfig.json",
+    "/vite.config.ts",
+    "/server.js",
+    "/server.ts",
+    "/walkthrough.md",
+    "/security_fix_report.md",
+    "/hostinger_deployment.md",
+    "/vercel_github_deployment.md",
+  ]);
+
+  if (
+    hasDotfileSegment ||
+    blockedPrefixes.some((p) => reqPath.startsWith(p)) ||
+    blockedExact.has(reqPath)
+  ) {
+    return res.status(404).json({ success: false, error: "Not found." });
+  }
+  return next();
+}
+
+export function buildProductionLoggerMiddleware() {
+  return (req, res, next) => {
+    if (process.env.NODE_ENV === "test" || process.env.DISABLE_REQUEST_LOGS === "true") {
+      return next();
+    }
+    const start = Date.now();
+    res.on("finish", () => {
+      const durationMs = Date.now() - start;
+      const ip = String(
+        req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown"
+      )
+        .split(",")[0]
+        .trim();
+      const safePath = String(req.path || "/");
+      if (process.env.NODE_ENV === "production") {
+        console.log(
+          JSON.stringify({
+            ts: new Date().toISOString(),
+            method: req.method,
+            path: safePath,
+            status: res.statusCode,
+            durationMs,
+            ip,
+          })
+        );
+      }
+    });
+    return next();
+  };
+}
+
 export function buildCorsMiddleware() {
   const configured = (process.env.ALLOWED_ORIGINS || "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  configured.push("https://srtwellbeing.com", "https://www.srtwellbeing.com");
   if (process.env.APP_URL) {
     try {
       configured.push(new URL(process.env.APP_URL).origin);
@@ -214,6 +293,10 @@ export function buildCorsMiddleware() {
         return res.status(403).json({ success: false, error: "CORS origin denied" });
       }
       return res.sendStatus(204);
+    }
+
+    if (origin && !isAllowed && String(req.path || "").startsWith("/api")) {
+      return res.status(403).json({ success: false, error: "CORS origin denied" });
     }
 
     return next();

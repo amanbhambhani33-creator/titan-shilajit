@@ -1,0 +1,176 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { createServerApp } from "../app.js";
+import {
+  hashPassword,
+  verifyPassword,
+  timingSafeEqualStr,
+  resolveSafeUploadPath,
+  validateSafeImageUrl,
+  isPrivateOrLoopbackIp,
+  createEnvRootSessionToken,
+  verifyEnvRootSessionToken,
+} from "../middleware/auth.js";
+
+process.env.NODE_ENV = "test";
+process.env.DISABLE_REQUEST_LOGS = "true";
+
+async function startTestServer() {
+  const app = createServerApp();
+  return new Promise((resolve) => {
+    const server = app.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+test("Helmet security headers are set and X-Powered-By is stripped", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const res = await fetch(`${baseUrl}/api/health`);
+    assert.equal(res.headers.get("x-powered-by"), null);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.ok(res.headers.get("content-security-policy"));
+  } finally {
+    server.close();
+  }
+});
+
+test("Sensitive files (.env, .git, package.json, server source) are blocked with 404", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    for (const target of [
+      "/.env",
+      "/.env.example",
+      "/.git/config",
+      "/package.json",
+      "/package-lock.json",
+      "/server/db.js",
+      "/database/schema.sql",
+    ]) {
+      const res = await fetch(`${baseUrl}${target}`);
+      assert.equal(res.status, 404, `Expected 404 for ${target}, got ${res.status}`);
+    }
+  } finally {
+    server.close();
+  }
+});
+
+test("Strict CORS blocks unauthorized cross-origin preflight and API mutations", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const preflight = await fetch(`${baseUrl}/api/orders`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://untrusted-evil-site.example" },
+    });
+    assert.equal(preflight.status, 403);
+
+    const post = await fetch(`${baseUrl}/api/coupons/validate`, {
+      method: "POST",
+      headers: {
+        Origin: "https://untrusted-evil-site.example",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ code: "FIRST50" }),
+    });
+    assert.equal(post.status, 403);
+  } finally {
+    server.close();
+  }
+});
+
+test("Unauthenticated admin endpoints reject access with 401", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    for (const [method, url] of [
+      ["GET", "/api/orders"],
+      ["GET", "/api/users"],
+      ["GET", "/api/users/admins"],
+      ["GET", "/api/coupons"],
+      ["POST", "/api/upload-image"],
+    ]) {
+      const res = await fetch(`${baseUrl}${url}`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: method === "POST" ? JSON.stringify({}) : undefined,
+      });
+      assert.equal(res.status, 401, `Expected 401 for ${method} ${url}`);
+    }
+  } finally {
+    server.close();
+  }
+});
+
+test("Request payload limits (256kb default) and malformed JSON return 413 / 400", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const oversized = await fetch(`${baseUrl}/api/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "a@b.com", password: "x".repeat(320 * 1024) }),
+    });
+    assert.equal(oversized.status, 413);
+
+    const malformed = await fetch(`${baseUrl}/api/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{bad json",
+    });
+    assert.equal(malformed.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
+test("SSRF guards block loopback, link-local metadata, private IPv4, and IPv6 ULA/loopback", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    assert.equal(isPrivateOrLoopbackIp("127.0.0.1"), true);
+    assert.equal(isPrivateOrLoopbackIp("::ffff:127.0.0.1"), true);
+    assert.equal(isPrivateOrLoopbackIp("169.254.169.254"), true);
+    assert.equal(isPrivateOrLoopbackIp("10.0.0.5"), true);
+    assert.equal(isPrivateOrLoopbackIp("192.168.1.1"), true);
+    assert.equal(isPrivateOrLoopbackIp("8.8.8.8"), false);
+
+    assert.throws(() => validateSafeImageUrl("http://127.0.0.1:3306/"));
+    assert.throws(() => validateSafeImageUrl("http://169.254.169.254/latest/meta-data/"));
+    assert.throws(() => validateSafeImageUrl("file:///etc/passwd"));
+
+    const res = await fetch(
+      `${baseUrl}/api/proxy-image?url=${encodeURIComponent("http://127.0.0.1:3306/")}`
+    );
+    assert.equal(res.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
+test("Path confinement blocks directory traversal on upload paths", () => {
+  const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
+  assert.throws(() => resolveSafeUploadPath(uploadsRoot, "../../.env"));
+  assert.throws(() => resolveSafeUploadPath(uploadsRoot, "../server.js"));
+  const safePath = resolveSafeUploadPath(uploadsRoot, "products/resin.webp");
+  assert.ok(safePath.startsWith(uploadsRoot + path.sep));
+});
+
+test("Scrypt password hashing, timingSafeEqualStr, and signed session tokens work reliably", () => {
+  const hash = hashPassword("StrongPass#2026");
+  assert.equal(verifyPassword("StrongPass#2026", hash), true);
+  assert.equal(verifyPassword("WrongPass#2026", hash), false);
+  assert.equal(timingSafeEqualStr("abc123", "abc123"), true);
+  assert.equal(timingSafeEqualStr("abc123", "abc124"), false);
+
+  const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  process.env.ADMIN_BOOTSTRAP_PASSWORD = "test-bootstrap-value";
+  try {
+    const { token } = createEnvRootSessionToken();
+    assert.equal(verifyEnvRootSessionToken(token), true);
+    assert.equal(verifyEnvRootSessionToken(`${token}tampered`), false);
+  } finally {
+    if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
+  }
+});

@@ -691,6 +691,22 @@ router.post(
           error: "Customer name and valid 10-digit mobile number are required.",
         });
       }
+      if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid email format.",
+        });
+      }
+      if (
+        shippingAddress &&
+        shippingAddress.pincode &&
+        String(shippingAddress.pincode).replace(/\D/g, "").length !== 6
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: "Shipping PIN code must be 6 digits.",
+        });
+      }
 
       const [existing] = await db.execute(
         "SELECT id FROM users WHERE phone = ? LIMIT 1",

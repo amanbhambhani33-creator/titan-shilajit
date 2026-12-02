@@ -420,8 +420,12 @@ router.post("/coupons", requireAdmin("canEditContent"), async (req, res) => {
   }
   const b = req.body || {};
   const code = String(b.code || "").trim().toUpperCase().slice(0, 64);
-  if (!code || !b.discountValue) {
-    return res.status(400).json({ success: false, error: "Coupon code and discount value are required." });
+  const discountNum = Number(b.discountValue);
+  if (!code || !Number.isFinite(discountNum) || discountNum <= 0) {
+    return res.status(400).json({ success: false, error: "Valid coupon code and positive discount value are required." });
+  }
+  if (b.discountType === "percentage" && discountNum > 100) {
+    return res.status(400).json({ success: false, error: "Percentage coupon discount cannot exceed 100%." });
   }
   const minOrdVal = Number(b.minOrderAmount ?? b.minOrderValue ?? 0);
   const rawMaxDisc = b.maxDiscountAmount ?? b.maxDiscount;
@@ -1138,7 +1142,7 @@ function walkUploadFiles(rootDir, currentDir = rootDir) {
     const full = path.join(currentDir, entry.name);
     if (entry.isDirectory()) {
       results.push(...walkUploadFiles(rootDir, full));
-    } else if (entry.isFile() && /\.(jpg|jpeg|png|webp|gif|avif|svg)$/i.test(entry.name)) {
+    } else if (entry.isFile() && /\.(jpg|jpeg|png|webp|gif|avif)$/i.test(entry.name)) {
       const stat = fs.statSync(full);
       const rel = path.relative(rootDir, full).split(path.sep).join("/");
       results.push({
