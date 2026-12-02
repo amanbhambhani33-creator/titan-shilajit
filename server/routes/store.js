@@ -2,13 +2,13 @@ import express from "express";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import sharp from "sharp";
 import Razorpay from "razorpay";
 import { GoogleGenAI, Type } from "@google/genai";
 import {
   db,
   isDbConfigured,
   pingDb,
+  ensureDatabaseSchema,
   withTransaction,
   isDbConnectionError,
   isDbInCooldown,
@@ -40,6 +40,56 @@ import {
 } from "../services/delhivery.js";
 
 const router = express.Router();
+
+let cachedSharpMod = undefined;
+async function getSharp() {
+  if (cachedSharpMod !== undefined) return cachedSharpMod;
+  try {
+    const mod = await import("sharp");
+    cachedSharpMod = mod?.default || mod;
+  } catch {
+    cachedSharpMod = null;
+  }
+  return cachedSharpMod;
+}
+
+function detectImageFormatFromBytes(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 4) return null;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "png";
+  // GIF: GIF87a / GIF89a
+  if (buf.subarray(0, 3).toString("ascii") === "GIF") return "gif";
+  // WEBP: RIFF....WEBP
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "webp";
+  }
+  // AVIF / HEIF: ....ftypavif
+  if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brand = buf.subarray(8, 12).toString("ascii").toLowerCase();
+    if (brand === "avif" || brand === "avis") return "avif";
+  }
+  return null;
+}
+
+async function detectImageMetadata(buf) {
+  const sharpFn = await getSharp();
+  if (sharpFn) {
+    try {
+      const meta = await sharpFn(buf).metadata();
+      if (meta?.format) return { format: meta.format };
+    } catch {
+      // fall through to byte inspection
+    }
+  }
+  const format = detectImageFormatFromBytes(buf);
+  return format ? { format } : null;
+}
 
 function getUploadsDir() {
   const dir = path.resolve(process.cwd(), process.env.UPLOADS_DIR || "public/uploads");
@@ -94,6 +144,7 @@ router.get("/store-content", async (_req, res) => {
     });
   }
   try {
+    await ensureDatabaseSchema();
     const products = await fetchAllProductsFromDb();
     const [revRows] = await db.execute(
       `SELECT id, product_id AS productId, product_name AS productName,
@@ -966,9 +1017,9 @@ router.post("/upload-image", requireAdmin(), async (req, res) => {
       return res.status(400).json({ success: false, error: "Image must be between 1B and 10MB." });
     }
 
-    // Verify image bytes with sharp and re-encode safely
-    const metadata = await sharp(buffer).metadata();
-    if (!metadata.format) {
+    // Verify image bytes safely (sharp when available, byte-signature fallback on Hostinger)
+    const metadata = await detectImageMetadata(buffer);
+    if (!metadata?.format) {
       return res.status(400).json({ success: false, error: "Invalid image format." });
     }
 
@@ -1042,7 +1093,10 @@ router.post("/cache-image-url", requireAdmin(), async (req, res) => {
     if (buf.length === 0 || buf.length > 12 * 1024 * 1024) {
       return res.status(400).json({ success: false, error: "Invalid remote image size." });
     }
-    const meta = await sharp(buf).metadata();
+    const meta = await detectImageMetadata(buf);
+    if (!meta?.format) {
+      return res.status(400).json({ success: false, error: "Downloaded URL is not a valid image." });
+    }
     const ext = meta.format === "png" ? ".png" : meta.format === "webp" ? ".webp" : ".jpg";
     const baseHint =
       String(req.body?.filenameHint || "cached").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) ||
@@ -1175,12 +1229,10 @@ router.get("/proxy-image", rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "i
       if (headText.startsWith("<svg") || (headText.startsWith("<?xml") && headText.includes("<svg"))) {
         resolvedCt = "image/svg+xml";
       } else {
-        try {
-          const meta = await sharp(buf).metadata();
-          if (meta?.format && FORMAT_TO_MIME[meta.format]) {
-            resolvedCt = FORMAT_TO_MIME[meta.format];
-          }
-        } catch {
+        const meta = await detectImageMetadata(buf);
+        if (meta?.format && FORMAT_TO_MIME[meta.format]) {
+          resolvedCt = FORMAT_TO_MIME[meta.format];
+        } else {
           return res.status(415).end();
         }
       }

@@ -44,6 +44,7 @@ import {
   Bot,
   PhoneCall,
   LayoutGrid,
+  HardDrive,
 } from 'lucide-react';
 import { useStoreContent, HeroBannerConfig, LaunchBannerConfig, BrandStoryConfig } from '../context/StoreContentContext';
 import { useAuth } from '../context/AuthContext';
@@ -65,6 +66,7 @@ import { AdminFaqSection } from '../components/AdminFaqSection';
 import { AdminSeoMasterSection } from '../components/AdminSeoMasterSection';
 import { AdminContactSection } from '../components/AdminContactSection';
 import { AdminHomepageProductsSection } from '../components/AdminHomepageProductsSection';
+import { GoogleDriveImagePickerModal } from '../components/GoogleDriveImagePickerModal';
 import { normalizeImageUrl, handleImageError, uploadImageDataUrlToHostinger } from '../utils/imageUrl';
 import { authFetch } from '../utils/authSession';
 
@@ -138,6 +140,7 @@ export const AdminDeskPage: React.FC = () => {
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [selectedPackPhotoTab, setSelectedPackPhotoTab] = useState<number>(0);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [drivePickerPackIdx, setDrivePickerPackIdx] = useState<number | null>(null);
 
   // New Product Template
   const [newProductForm, setNewProductForm] = useState<Partial<Product>>({
@@ -2176,6 +2179,16 @@ export const AdminDeskPage: React.FC = () => {
                               }}
                             />
                           </label>
+
+                          <button
+                            type="button"
+                            onClick={() => setDrivePickerPackIdx(safeActiveIdx)}
+                            className="px-3 py-1.5 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] text-[#183D27] hover:text-[#D4B66A] border border-[#183D27]/30 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                            title="Choose from Google Drive or upload pack photo to Drive"
+                          >
+                            <HardDrive className="w-3 h-3" />
+                            <span>Google Drive</span>
+                          </button>
                         </div>
 
                         {/* Pack Pricing & Variant Details */}
@@ -2664,6 +2677,15 @@ export const AdminDeskPage: React.FC = () => {
                               }}
                             />
                           </label>
+                          <button
+                            type="button"
+                            onClick={() => setDrivePickerPackIdx(pIdx)}
+                            className="px-2.5 py-1.5 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] text-[#183D27] hover:text-[#D4B66A] border border-[#183D27]/30 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                            title="Choose from Google Drive or upload pack photo to Drive"
+                          >
+                            <HardDrive className="w-3 h-3" />
+                            <span>Drive</span>
+                          </button>
                           <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                             {editingProduct.images.map((img, iIdx) => {
                               const isSelected = (pack.image || editingProduct.images[0]) === img;
@@ -3129,6 +3151,31 @@ export const AdminDeskPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {editingProduct && (
+        <GoogleDriveImagePickerModal
+          isOpen={drivePickerPackIdx !== null}
+          onClose={() => setDrivePickerPackIdx(null)}
+          maxSelect={1}
+          uploadFolder={`products/${editingProduct.slug || editingProduct.id || 'product'}/packs`}
+          title={`Google Drive: Pack Picture for ${editingProduct.name}`}
+          onSuccessToast={showToast}
+          onSelectUrls={(urls) => {
+            if (urls.length === 0 || drivePickerPackIdx === null) return;
+            const current =
+              editingProduct.packs && editingProduct.packs.length > 0
+                ? [...editingProduct.packs]
+                : getProductPacks(editingProduct);
+            if (current[drivePickerPackIdx]) {
+              current[drivePickerPackIdx] = {
+                ...current[drivePickerPackIdx],
+                image: urls[0],
+              };
+              setEditingProduct({ ...editingProduct, packs: current });
+            }
+          }}
+        />
       )}
     </div>
   );

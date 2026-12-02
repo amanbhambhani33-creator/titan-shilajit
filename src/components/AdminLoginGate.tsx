@@ -28,6 +28,8 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onSuccessToast }
     bootstrapAdmin,
     submitAccessRequest,
     needsBootstrap,
+    dbConnected,
+    hasEnvBootstrap,
     authError,
     clearAuthError,
   } = useAuth();
@@ -201,6 +203,32 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onSuccessToast }
             >
               Request Access
             </button>
+          </div>
+        )}
+
+        {!dbConnected && (
+          <div className="mb-5 p-3.5 rounded-xs bg-amber-950/70 border border-amber-400/50 text-amber-100 text-xs flex items-start gap-2.5 relative z-10">
+            <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <div className="leading-relaxed space-y-1">
+              <strong className="block text-[#D4B66A]">Hostinger MariaDB Not Connected Yet</strong>
+              <span>
+                Admin sign-in requires a live MariaDB connection. Verify{' '}
+                <code className="font-mono text-[#D4B66A]">DB_HOST</code>,{' '}
+                <code className="font-mono text-[#D4B66A]">DB_NAME</code>,{' '}
+                <code className="font-mono text-[#D4B66A]">DB_USER</code>, and{' '}
+                <code className="font-mono text-[#D4B66A]">DB_PASSWORD</code> in Hostinger environment variables, then check <code className="font-mono text-[#D4B66A]">/api/health</code>.
+              </span>
+            </div>
+          </div>
+        )}
+
+        {dbConnected && !needsBootstrap && hasEnvBootstrap && (
+          <div className="mb-5 p-3 rounded-xs bg-[#10110F]/80 border border-[#B88A32]/40 text-[#EEE8D7]/90 text-xs flex items-start gap-2.5 relative z-10">
+            <KeyRound className="w-4 h-4 text-[#D4B66A] shrink-0 mt-0.5" />
+            <span className="leading-relaxed">
+              Sign in with root email <code className="font-mono text-[#D4B66A]">titanshilajit@gmail.com</code> and your Hostinger{' '}
+              <code className="font-mono text-[#D4B66A]">ADMIN_BOOTSTRAP_PASSWORD</code> (or any active admin account password).
+            </span>
           </div>
         )}
 

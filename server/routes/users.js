@@ -2,6 +2,7 @@ import express from "express";
 import crypto from "crypto";
 import {
   db,
+  ensureDatabaseSchema,
   isDbConfigured,
   isDbConnectionError,
   isDbInCooldown,
@@ -50,19 +51,26 @@ function formatAdminRow(row) {
 
 // GET /api/users/me -> Check active admin session or first-run bootstrap state
 router.get("/me", async (req, res) => {
+  if (isDbConfigured() && !isDbInCooldown()) {
+    await ensureDatabaseSchema();
+  }
   const auth = await resolveAdminAuth(req);
   let needsBootstrap = false;
-  if (isDbConfigured() && !isDbInCooldown() && !process.env.ADMIN_BOOTSTRAP_PASSWORD) {
+  let dbConnected = false;
+  const hasEnvBootstrap = Boolean(process.env.ADMIN_BOOTSTRAP_PASSWORD);
+  if (isDbConfigured() && !isDbInCooldown()) {
     try {
       const [rows] = await db.execute(
         "SELECT COUNT(*) AS cnt FROM admin_users WHERE status = 'active'"
       );
       markDbReachable();
+      dbConnected = true;
       const count = Array.isArray(rows) && rows[0] ? Number(rows[0].cnt) : 0;
-      needsBootstrap = count === 0;
+      needsBootstrap = !hasEnvBootstrap && count === 0;
     } catch (err) {
       if (isDbConnectionError(err)) markDbUnreachable();
       needsBootstrap = false;
+      dbConnected = false;
     }
   }
   return res.json({
@@ -70,6 +78,8 @@ router.get("/me", async (req, res) => {
     authenticated: auth.authenticated,
     user: auth.authenticated ? auth.user : null,
     needsBootstrap,
+    dbConnected,
+    hasEnvBootstrap,
   });
 });
 
@@ -123,7 +133,7 @@ router.post(
       );
 
       const session = await createAdminSession(id, req);
-      setSessionCookie(res, session.token);
+      setSessionCookie(res, session.token, req);
 
       return res.status(201).json({
         success: true,
@@ -225,7 +235,7 @@ router.post(
       }
 
       const session = await createAdminSession(userRow.id, req);
-      setSessionCookie(res, session.token);
+      setSessionCookie(res, session.token, req);
 
       const formatted = formatAdminRow(userRow);
       return res.json({
@@ -261,7 +271,7 @@ router.post("/logout", async (req, res) => {
   } catch {
     // ignore
   }
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
   return res.json({ success: true });
 });
 

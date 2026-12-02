@@ -35,6 +35,7 @@ export function createServerApp() {
   // Health endpoint — strictly checks Hostinger MariaDB connectivity without exposing credentials
   app.get("/api/health", async (_req, res) => {
     const dbStatus = await pingDb();
+    const distExists = fs.existsSync(path.join(process.cwd(), "dist", "index.html"));
     const payload = {
       ok: dbStatus.ok,
       service: "titan-shilajit-api",
@@ -44,6 +45,8 @@ export function createServerApp() {
         : dbStatus.configured
         ? "unreachable"
         : "not_configured",
+      schemaReady: Boolean(dbStatus.schemaReady),
+      frontendBuilt: distExists,
       timestamp: new Date().toISOString(),
     };
     return res.status(dbStatus.ok ? 200 : 503).json(payload);
@@ -75,18 +78,34 @@ export function createServerApp() {
   return app;
 }
 
-export async function mountStaticFrontendAndStart(app) {
+export function mountStaticFrontend(app) {
+  if (app.locals.__staticFrontendMounted) return;
+  app.locals.__staticFrontendMounted = true;
+
   const distPath = path.join(process.cwd(), "dist");
-  if (fs.existsSync(distPath)) {
+  const distIndex = path.join(distPath, "index.html");
+  if (fs.existsSync(distIndex)) {
     app.use(express.static(distPath));
     app.get("*", (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      res.sendFile(distIndex);
+    });
+  } else {
+    app.get("*", (_req, res) => {
+      res.status(503).send(
+        "Titan Shilajit frontend build not found (dist/index.html). Run 'npm run build' on Hostinger and restart the Node.js application."
+      );
     });
   }
+}
 
+export async function mountStaticFrontendAndStart(app) {
+  mountStaticFrontend(app);
   const rawPort = process.env.PORT;
   const port = rawPort && !Number.isNaN(Number(rawPort)) ? Number(rawPort) : 3000;
-  app.listen(port, "0.0.0.0", () => {
-    console.log(`Titan Shilajit Hostinger API running on port ${port}`);
+  return new Promise((resolve) => {
+    const server = app.listen(port, "0.0.0.0", () => {
+      console.log(`Titan Shilajit Hostinger API running on port ${port}`);
+      resolve(server);
+    });
   });
 }

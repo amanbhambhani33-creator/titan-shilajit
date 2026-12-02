@@ -14,7 +14,11 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-export const SCOPES = ['https://www.googleapis.com/auth/spreadsheets'];
+export const SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.readonly',
+];
 
 let firebaseApp: FirebaseApp | null = null;
 let firebaseAuth: Auth | null = null;
@@ -91,12 +95,14 @@ export async function googleSheetsSignIn(): Promise<{ accessToken: string; user:
   const credential = GoogleAuthProvider.credentialFromResult(result);
   const token = credential?.accessToken;
   if (!token) {
-    throw new Error('Google sign-in completed, but no Sheets access token was returned. Please try signing in again.');
+    throw new Error('Google sign-in completed, but no Google Workspace access token was returned. Please try signing in again.');
   }
   cachedAccessToken = token;
   cachedUserEmail = result.user.email || null;
   return { accessToken: token, user: result.user };
 }
+
+export const googleWorkspaceSignIn = googleSheetsSignIn;
 
 export async function googleSheetsSignOut(): Promise<void> {
   cachedAccessToken = null;
@@ -110,9 +116,15 @@ export async function googleSheetsSignOut(): Promise<void> {
  * so the UI can cleanly show the official "Sign in with Google" button on user click.
  */
 export class NeedsGoogleAuthError extends Error {
-  constructor(message = 'Sign in with Google to authorize access to Google Sheets.') {
+  reason: 'missing' | 'expired' | 'insufficient_scope';
+
+  constructor(
+    message = 'Sign in with Google to authorize access to Google Workspace.',
+    reason: 'missing' | 'expired' | 'insufficient_scope' = 'missing'
+  ) {
     super(message);
     this.name = 'NeedsGoogleAuthError';
+    this.reason = reason;
   }
 }
 
@@ -122,3 +134,5 @@ export function getGoogleSheetsAccessToken(): string {
   }
   return cachedAccessToken;
 }
+
+export const getGoogleWorkspaceAccessToken = getGoogleSheetsAccessToken;

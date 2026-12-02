@@ -58,6 +58,8 @@ interface AuthContextType {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   needsBootstrap: boolean;
+  dbConnected: boolean;
+  hasEnvBootstrap: boolean;
   authError: string | null;
   adminUsers: AdminUserRecord[];
   accessRequests: AccessRequestRecord[];
@@ -108,6 +110,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [currentProfile, setCurrentProfile] = useState<AdminUserRecord | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [needsBootstrap, setNeedsBootstrap] = useState<boolean>(false);
+  const [dbConnected, setDbConnected] = useState<boolean>(true);
+  const [hasEnvBootstrap, setHasEnvBootstrap] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
@@ -134,6 +138,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (res.ok && mounted) {
           const data = await res.json();
           setNeedsBootstrap(Boolean(data.needsBootstrap));
+          if (typeof data.dbConnected === 'boolean') {
+            setDbConnected(data.dbConnected);
+          }
+          setHasEnvBootstrap(Boolean(data.hasEnvBootstrap));
           if (data.authenticated && data.user) {
             setUser({
               uid: data.user.id,
@@ -397,6 +405,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isAdmin,
         isSuperAdmin,
         needsBootstrap,
+        dbConnected,
+        hasEnvBootstrap,
         authError,
         adminUsers,
         accessRequests,

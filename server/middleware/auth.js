@@ -6,7 +6,13 @@ import { db, isDbConfigured } from "../db.js";
 export const SESSION_COOKIE_NAME = "titan_admin_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 const SESSION_SIGNING_SECRET =
-  process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+  process.env.SESSION_SECRET ||
+  crypto
+    .createHash("sha256")
+    .update(
+      `titan-session:${process.env.API_KEY || ""}:${process.env.DB_PASSWORD || ""}:${process.env.DB_NAME || "titan"}`
+    )
+    .digest("hex");
 
 export const ROOT_ADMIN_EMAIL = "titanshilajit@gmail.com";
 
@@ -107,26 +113,41 @@ export function parseCookies(req) {
   return map;
 }
 
-export function setSessionCookie(res, token) {
-  res.cookie(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none",
-    partitioned: true,
-    maxAge: SESSION_TTL_MS,
-    path: "/",
-  });
+function isHttpsRequest(req) {
+  if (!req) return true;
+  if (req.secure) return true;
+  const proto = String(req.headers?.["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  if (proto === "https") return true;
+  if (proto === "http") return false;
+  const host = String(req.headers?.host || "").toLowerCase();
+  if (host.startsWith("localhost") || host.startsWith("127.0.0.1")) return false;
+  return process.env.NODE_ENV === "production";
 }
 
-export function clearSessionCookie(res) {
-  res.cookie(SESSION_COOKIE_NAME, "", {
+export function setSessionCookie(res, token, req = null) {
+  const isHttps = isHttpsRequest(req);
+  const opts = {
     httpOnly: true,
-    secure: true,
-    sameSite: "none",
-    partitioned: true,
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
+    maxAge: SESSION_TTL_MS,
+    path: "/",
+  };
+  if (isHttps) opts.partitioned = true;
+  res.cookie(SESSION_COOKIE_NAME, token, opts);
+}
+
+export function clearSessionCookie(res, req = null) {
+  const isHttps = isHttpsRequest(req);
+  const opts = {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
     maxAge: 0,
     path: "/",
-  });
+  };
+  if (isHttps) opts.partitioned = true;
+  res.cookie(SESSION_COOKIE_NAME, "", opts);
 }
 
 export function buildCorsMiddleware() {
@@ -142,17 +163,26 @@ export function buildCorsMiddleware() {
     }
   }
 
+  const normalizeHostname = (h) => String(h || "").toLowerCase().replace(/^www\./, "");
+
   return (req, res, next) => {
     const origin = req.headers.origin;
-    const host = req.headers["x-forwarded-host"] || req.headers.host;
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+      .split(",")[0]
+      .trim();
     let isAllowed = false;
 
     if (origin) {
       try {
         const originUrl = new URL(origin);
+        const hostOnly = host.split(":")[0];
         if (configured.includes(originUrl.origin)) {
           isAllowed = true;
-        } else if (host && originUrl.host === String(host).split(",")[0].trim()) {
+        } else if (
+          host &&
+          (originUrl.host === host ||
+            (hostOnly && normalizeHostname(originUrl.hostname) === normalizeHostname(hostOnly)))
+        ) {
           isAllowed = true;
         } else if (
           process.env.NODE_ENV !== "production" &&

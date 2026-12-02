@@ -1,17 +1,17 @@
 import "dotenv/config";
-import { createServerApp, mountStaticFrontendAndStart } from "./server/app.js";
+import { createServerApp, mountStaticFrontend, mountStaticFrontendAndStart } from "./server/app.js";
 
-export { createServerApp, mountStaticFrontendAndStart };
+export { createServerApp, mountStaticFrontend, mountStaticFrontendAndStart };
 
-// Start immediately when invoked directly as `node server.js`
-if (
-  typeof process !== "undefined" &&
-  process.argv[1] &&
-  (process.argv[1].endsWith("server.js") || process.argv[1].endsWith("/server"))
-) {
-  const app = createServerApp();
-  mountStaticFrontendAndStart(app);
+const app = createServerApp();
+
+if (!process.env.VERCEL) {
+  // Always serve the built React SPA and bind to Hostinger's PORT regardless of process runner
+  // (works under `node server.js`, PM2 ProcessContainerFork, and Hostinger hPanel `lsnode`).
+  if (!globalThis.__titanHostingerStarted) {
+    globalThis.__titanHostingerStarted = true;
+    mountStaticFrontendAndStart(app);
+  }
 }
 
-const defaultApp = createServerApp();
-export default defaultApp;
+export default app;

@@ -19,6 +19,7 @@ import {
   ChevronRight,
   X,
   Layers,
+  HardDrive,
 } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
 import { Product, HomepageProductImageConfig } from '../types';
@@ -28,6 +29,7 @@ import {
   uploadImageDataUrlToHostinger,
   downloadAndCacheImageUrl,
 } from '../utils/imageUrl';
+import { GoogleDriveImagePickerModal } from './GoogleDriveImagePickerModal';
 
 interface AdminHomepageProductsSectionProps {
   onSuccessToast?: (msg: string) => void;
@@ -51,6 +53,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
   const [newImageUrl, setNewImageUrl] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [driveTarget, setDriveTarget] = useState<'cover' | 'trial' | 'popular' | 'gallery' | null>(null);
 
   // File upload input refs
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -606,6 +609,14 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                       <Upload className="w-3 h-3" />
                       <span>Upload File</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriveTarget('cover')}
+                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
+                    >
+                      <HardDrive className="w-3 h-3" />
+                      <span>Google Drive</span>
+                    </button>
                   </div>
                 </div>
 
@@ -713,6 +724,14 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                       <Upload className="w-3 h-3" />
                       <span>Upload File</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriveTarget('trial')}
+                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
+                    >
+                      <HardDrive className="w-3 h-3" />
+                      <span>Google Drive</span>
+                    </button>
                   </div>
                 </div>
 
@@ -807,6 +826,14 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     >
                       <Upload className="w-3 h-3" />
                       <span>Upload File</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriveTarget('popular')}
+                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
+                    >
+                      <HardDrive className="w-3 h-3" />
+                      <span>Google Drive</span>
                     </button>
                   </div>
                 </div>
@@ -937,6 +964,15 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                       <Upload className="w-3.5 h-3.5" />
                       <span>Upload</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriveTarget('gallery')}
+                      className="px-3 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+                      title="Choose from Google Drive or upload photo to Drive"
+                    >
+                      <HardDrive className="w-3.5 h-3.5" />
+                      <span>Drive</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1049,6 +1085,34 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
             </div>
           </div>
         </div>
+      )}
+
+      {editingProduct && (
+        <GoogleDriveImagePickerModal
+          isOpen={driveTarget !== null}
+          onClose={() => setDriveTarget(null)}
+          maxSelect={driveTarget === 'gallery' ? 6 : 1}
+          uploadFolder={`products/${editingProduct.slug || editingProduct.id}`}
+          title={
+            driveTarget === 'cover'
+              ? `Google Drive: Cover Pic for ${editingProduct.name}`
+              : driveTarget === 'trial'
+              ? `Google Drive: Trial Pic for ${editingProduct.name}`
+              : driveTarget === 'popular'
+              ? `Google Drive: Popular Pic for ${editingProduct.name}`
+              : `Google Drive: Gallery Pictures for ${editingProduct.name}`
+          }
+          onSuccessToast={onSuccessToast}
+          onSelectUrls={(urls) => {
+            if (urls.length === 0) return;
+            if (driveTarget === 'cover') setCoverPic(urls[0]);
+            else if (driveTarget === 'trial') setTrialPic(urls[0]);
+            else if (driveTarget === 'popular') setPopularPic(urls[0]);
+            else if (driveTarget === 'gallery') {
+              setGalleryImages((prev) => [...prev, ...urls]);
+            }
+          }}
+        />
       )}
     </div>
   );

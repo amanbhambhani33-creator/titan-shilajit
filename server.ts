@@ -2,13 +2,17 @@ import "dotenv/config";
 import express from "express";
 import fs from "fs";
 import path from "path";
-import { createServerApp } from "./server/app.js";
+import { createServerApp, mountStaticFrontend } from "./server/app.js";
 
 const app = createServerApp();
 
 async function startDevOrProdServer() {
-  const isProd = process.env.NODE_ENV === "production";
-  if (!isProd && !process.env.VERCEL) {
+  const distIndex = path.join(process.cwd(), "dist", "index.html");
+  const isDevServer =
+    process.env.NODE_ENV !== "production" &&
+    (!fs.existsSync(distIndex) || process.env.NODE_ENV === "development");
+
+  if (isDevServer && !process.env.VERCEL) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -16,13 +20,7 @@ async function startDevOrProdServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), "dist");
-    if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
-      app.get("*", (_req, res) => {
-        res.sendFile(path.join(distPath, "index.html"));
-      });
-    }
+    mountStaticFrontend(app);
   }
 
   const rawPort = process.env.PORT;
