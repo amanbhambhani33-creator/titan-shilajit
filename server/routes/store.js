@@ -20,7 +20,7 @@ import {
   resolveAdminAuth,
   rateLimit,
   resolveSafeUploadPath,
-  validateSafeImageUrl,
+  fetchWithSsrfGuard,
 } from "../middleware/auth.js";
 import { MASTER_STORE_SETTINGS } from "../masterData.js";
 import { fetchAllProductsFromDb, upsertSingleProductTx } from "./products.js";
@@ -1068,23 +1068,20 @@ const REMOTE_IMAGE_HEADERS = {
   "Accept-Language": "en-US,en;q=0.9",
 };
 
-const FORMAT_TO_MIME = {
+const SAFE_RASTER_MIMES = {
   jpeg: "image/jpeg",
   jpg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
   gif: "image/gif",
   avif: "image/avif",
-  svg: "image/svg+xml",
 };
 
 router.post("/cache-image-url", requireAdmin(), async (req, res) => {
   try {
-    const safeUrl = validateSafeImageUrl(req.body?.url);
-    const response = await fetch(safeUrl, {
+    const response = await fetchWithSsrfGuard(req.body?.url, {
       signal: AbortSignal.timeout(12000),
       headers: REMOTE_IMAGE_HEADERS,
-      redirect: "follow",
     });
     if (!response.ok) {
       return res.status(400).json({ success: false, error: `Remote image HTTP ${response.status}` });
@@ -1094,10 +1091,19 @@ router.post("/cache-image-url", requireAdmin(), async (req, res) => {
       return res.status(400).json({ success: false, error: "Invalid remote image size." });
     }
     const meta = await detectImageMetadata(buf);
-    if (!meta?.format) {
-      return res.status(400).json({ success: false, error: "Downloaded URL is not a valid image." });
+    if (!meta?.format || !SAFE_RASTER_MIMES[meta.format]) {
+      return res.status(400).json({ success: false, error: "Downloaded URL is not a valid raster image." });
     }
-    const ext = meta.format === "png" ? ".png" : meta.format === "webp" ? ".webp" : ".jpg";
+    const ext =
+      meta.format === "png"
+        ? ".png"
+        : meta.format === "webp"
+        ? ".webp"
+        : meta.format === "gif"
+        ? ".gif"
+        : meta.format === "avif"
+        ? ".avif"
+        : ".jpg";
     const baseHint =
       String(req.body?.filenameHint || "cached").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) ||
       "cached";
@@ -1207,11 +1213,9 @@ router.put("/google-sheet/config", requireAdmin("canEditContent"), async (req, r
 
 router.get("/proxy-image", rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "imgp" }), async (req, res) => {
   try {
-    const safeUrl = validateSafeImageUrl(req.query.url);
-    const response = await fetch(safeUrl, {
+    const response = await fetchWithSsrfGuard(req.query.url, {
       signal: AbortSignal.timeout(10000),
       headers: REMOTE_IMAGE_HEADERS,
-      redirect: "follow",
     });
     if (!response.ok) {
       return res.status(404).end();
@@ -1221,28 +1225,15 @@ router.get("/proxy-image", rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "i
       return res.status(413).end();
     }
 
-    const headerCt = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    let resolvedCt = headerCt.startsWith("image/") ? headerCt : "";
-
-    if (!resolvedCt) {
-      const headText = buf.subarray(0, 256).toString("utf8").trimStart();
-      if (headText.startsWith("<svg") || (headText.startsWith("<?xml") && headText.includes("<svg"))) {
-        resolvedCt = "image/svg+xml";
-      } else {
-        const meta = await detectImageMetadata(buf);
-        if (meta?.format && FORMAT_TO_MIME[meta.format]) {
-          resolvedCt = FORMAT_TO_MIME[meta.format];
-        } else {
-          return res.status(415).end();
-        }
-      }
-    }
-
+    const meta = await detectImageMetadata(buf);
+    const resolvedCt = meta?.format ? SAFE_RASTER_MIMES[meta.format] : "";
     if (!resolvedCt) {
       return res.status(415).end();
     }
 
     res.setHeader("Content-Type", resolvedCt);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     res.setHeader("Cache-Control", "public, max-age=86400");
     return res.send(buf);
   } catch {

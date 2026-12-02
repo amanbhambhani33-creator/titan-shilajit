@@ -3,6 +3,8 @@ import crypto from "crypto";
 import {
   db,
   ensureDatabaseSchema,
+  getDbMissingEnvVars,
+  getLastDbErrorCode,
   isDbConfigured,
   isDbConnectionError,
   isDbInCooldown,
@@ -57,6 +59,8 @@ router.get("/me", async (req, res) => {
   const auth = await resolveAdminAuth(req);
   let needsBootstrap = false;
   let dbConnected = false;
+  let dbErrorCode = isDbConfigured() ? getLastDbErrorCode() : "ENV_NOT_CONFIGURED";
+  const dbMissingVars = getDbMissingEnvVars();
   const hasEnvBootstrap = Boolean(process.env.ADMIN_BOOTSTRAP_PASSWORD);
   if (isDbConfigured() && !isDbInCooldown()) {
     try {
@@ -65,10 +69,12 @@ router.get("/me", async (req, res) => {
       );
       markDbReachable();
       dbConnected = true;
+      dbErrorCode = null;
       const count = Array.isArray(rows) && rows[0] ? Number(rows[0].cnt) : 0;
       needsBootstrap = !hasEnvBootstrap && count === 0;
     } catch (err) {
-      if (isDbConnectionError(err)) markDbUnreachable();
+      if (err?.code) dbErrorCode = String(err.code);
+      if (isDbConnectionError(err)) markDbUnreachable(err);
       needsBootstrap = false;
       dbConnected = false;
     }
@@ -77,8 +83,11 @@ router.get("/me", async (req, res) => {
     success: true,
     authenticated: auth.authenticated,
     user: auth.authenticated ? auth.user : null,
+    rootAdminEmail: ROOT_ADMIN_EMAIL,
     needsBootstrap,
     dbConnected,
+    dbMissingVars,
+    dbErrorCode,
     hasEnvBootstrap,
   });
 });
@@ -98,6 +107,7 @@ router.post(
       });
     }
     try {
+      await ensureDatabaseSchema();
       const [rows] = await db.execute(
         "SELECT COUNT(*) AS cnt FROM admin_users WHERE status = 'active'"
       );
@@ -173,6 +183,7 @@ router.post(
     }
 
     try {
+      await ensureDatabaseSchema();
       const envBootstrap = process.env.ADMIN_BOOTSTRAP_PASSWORD;
 
       // Look up admin user in MariaDB
@@ -208,9 +219,13 @@ router.post(
           userRow = fresh[0];
         } else {
           await db.execute(
-            "UPDATE admin_users SET status = 'active', last_login = NOW() WHERE id = ?",
-            [userRow.id]
+            "UPDATE admin_users SET status = 'active', is_permanent = 1, role = 'super_admin', password_hash = ?, last_login = NOW() WHERE id = ?",
+            [hashPassword(password), userRow.id]
           );
+          const [fresh] = await db.execute("SELECT * FROM admin_users WHERE id = ? LIMIT 1", [
+            userRow.id,
+          ]);
+          if (fresh[0]) userRow = fresh[0];
         }
       } else {
         if (!userRow) {
@@ -246,7 +261,7 @@ router.post(
       });
     } catch (err) {
       if (isDbConnectionError(err)) {
-        markDbUnreachable();
+        markDbUnreachable(err);
         return res.status(503).json({
           success: false,
           code: "DB_UNAVAILABLE",

@@ -31,6 +31,19 @@ let lastDbUnreachableAt = 0;
 const DB_UNREACHABLE_COOLDOWN_MS = 15_000;
 let schemaEnsurePromise = null;
 let schemaConfirmedReady = false;
+let lastDbErrorCode = null;
+
+export function getLastDbErrorCode() {
+  return lastDbErrorCode;
+}
+
+export function getDbMissingEnvVars() {
+  const missing = [];
+  if (!process.env.DB_NAME) missing.push("DB_NAME");
+  if (!process.env.DB_USER) missing.push("DB_USER");
+  if (process.env.DB_PASSWORD === undefined) missing.push("DB_PASSWORD");
+  return missing;
+}
 
 export function isDbConnectionError(err) {
   if (!err) return false;
@@ -45,12 +58,14 @@ export function isDbConnectionError(err) {
   );
 }
 
-export function markDbUnreachable() {
+export function markDbUnreachable(err = null) {
   lastDbUnreachableAt = Date.now();
+  if (err?.code) lastDbErrorCode = String(err.code);
 }
 
 export function markDbReachable() {
   lastDbUnreachableAt = 0;
+  lastDbErrorCode = null;
 }
 
 export function isDbInCooldown() {
@@ -64,8 +79,7 @@ export function isDbInCooldown() {
 
 export function isDbConfigured() {
   return Boolean(
-    (process.env.DB_HOST || process.env.DB_SOCKET_PATH) &&
-      process.env.DB_USER &&
+    process.env.DB_USER &&
       process.env.DB_NAME &&
       process.env.DB_PASSWORD !== undefined
   );
@@ -164,8 +178,9 @@ export async function ensureDatabaseSchema() {
         conn.release();
       }
     } catch (err) {
+      if (err?.code) lastDbErrorCode = String(err.code);
       if (isDbConnectionError(err)) {
-        markDbUnreachable();
+        markDbUnreachable(err);
       } else {
         console.warn("[MariaDB] ensureDatabaseSchema notice:", err?.message || err);
       }
@@ -180,7 +195,13 @@ export async function ensureDatabaseSchema() {
 
 export async function pingDb() {
   if (!isDbConfigured()) {
-    return { ok: false, configured: false, reason: "Database environment variables are not configured." };
+    return {
+      ok: false,
+      configured: false,
+      missingVars: getDbMissingEnvVars(),
+      errorCode: "ENV_NOT_CONFIGURED",
+      reason: "Database environment variables are not configured.",
+    };
   }
   try {
     const conn = await db.getConnection();
@@ -193,12 +214,14 @@ export async function pingDb() {
     await ensureDatabaseSchema();
     return { ok: true, configured: true, schemaReady: schemaConfirmedReady };
   } catch (err) {
+    if (err?.code) lastDbErrorCode = String(err.code);
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
+      markDbUnreachable(err);
     }
     return {
       ok: false,
       configured: true,
+      errorCode: err?.code ? String(err.code) : "DB_ERROR",
       reason: err instanceof Error ? err.message : "Unable to reach MariaDB/MySQL server.",
     };
   }

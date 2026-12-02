@@ -41,6 +41,7 @@ export const AdminHostingerSection: React.FC<AdminHostingerSectionProps> = ({ on
   const [loadingStatus, setLoadingStatus] = useState<boolean>(true);
   const [isPulling, setIsPulling] = useState<boolean>(false);
   const [isMigrating, setIsMigrating] = useState<boolean>(false);
+  const [confirmingMigrate, setConfirmingMigrate] = useState<boolean>(false);
   const [isDownloadingBackup, setIsDownloadingBackup] = useState<boolean>(false);
   const [migrationResult, setMigrationResult] = useState<string | null>(null);
 
@@ -94,13 +95,7 @@ export const AdminHostingerSection: React.FC<AdminHostingerSectionProps> = ({ on
   };
 
   const handleMigrateFromFirestore = async () => {
-    if (
-      !window.confirm(
-        'Run the read-only Firestore -> MariaDB import? Existing Firebase data will NOT be modified or deleted.'
-      )
-    ) {
-      return;
-    }
+    setConfirmingMigrate(false);
     setIsMigrating(true);
     setMigrationResult(null);
     try {
@@ -211,16 +206,37 @@ export const AdminHostingerSection: React.FC<AdminHostingerSectionProps> = ({ on
               <span>{isPulling ? 'Refreshing...' : 'Refresh MariaDB State'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleMigrateFromFirestore}
-              disabled={isMigrating}
-              className="px-4 py-2.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
-              title="One-time read-only import from legacy Firestore into Hostinger MariaDB"
-            >
-              <ArrowDownToLine className={`w-3.5 h-3.5 ${isMigrating ? 'animate-bounce' : ''}`} />
-              <span>{isMigrating ? 'Importing...' : 'Import Firestore (Read-Only)'}</span>
-            </button>
+            {confirmingMigrate ? (
+              <div className="flex items-center gap-1.5 bg-[#10110F]/70 border border-[#B88A32]/60 px-2.5 py-1.5 rounded-xs">
+                <span className="text-[11px] text-[#EEE8D7] mr-1">Read-only import?</span>
+                <button
+                  type="button"
+                  onClick={handleMigrateFromFirestore}
+                  disabled={isMigrating}
+                  className="px-2.5 py-1 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingMigrate(false)}
+                  className="px-2 py-1 rounded-xs bg-white/10 hover:bg-white/20 text-[#EEE8D7] text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmingMigrate(true)}
+                disabled={isMigrating}
+                className="px-4 py-2.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
+                title="One-time read-only import from legacy Firestore into Hostinger MariaDB"
+              >
+                <ArrowDownToLine className={`w-3.5 h-3.5 ${isMigrating ? 'animate-bounce' : ''}`} />
+                <span>{isMigrating ? 'Importing...' : 'Import Firestore (Read-Only)'}</span>
+              </button>
+            )}
 
             <button
               type="button"

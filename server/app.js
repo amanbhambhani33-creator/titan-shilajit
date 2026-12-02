@@ -45,6 +45,8 @@ export function createServerApp() {
         : dbStatus.configured
         ? "unreachable"
         : "not_configured",
+      errorCode: dbStatus.ok ? null : dbStatus.errorCode || null,
+      missingVars: dbStatus.ok ? [] : dbStatus.missingVars || [],
       schemaReady: Boolean(dbStatus.schemaReady),
       frontendBuilt: distExists,
       timestamp: new Date().toISOString(),

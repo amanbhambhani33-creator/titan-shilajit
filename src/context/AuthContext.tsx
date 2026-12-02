@@ -60,6 +60,9 @@ interface AuthContextType {
   needsBootstrap: boolean;
   dbConnected: boolean;
   hasEnvBootstrap: boolean;
+  rootAdminEmail: string;
+  dbMissingVars: string[];
+  dbErrorCode: string | null;
   authError: string | null;
   adminUsers: AdminUserRecord[];
   accessRequests: AccessRequestRecord[];
@@ -112,6 +115,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [needsBootstrap, setNeedsBootstrap] = useState<boolean>(false);
   const [dbConnected, setDbConnected] = useState<boolean>(true);
   const [hasEnvBootstrap, setHasEnvBootstrap] = useState<boolean>(false);
+  const [rootAdminEmail, setRootAdminEmail] = useState<string>('amanbhambhani33@gmail.com');
+  const [dbMissingVars, setDbMissingVars] = useState<string[]>([]);
+  const [dbErrorCode, setDbErrorCode] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
@@ -142,6 +148,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             setDbConnected(data.dbConnected);
           }
           setHasEnvBootstrap(Boolean(data.hasEnvBootstrap));
+          if (typeof data.rootAdminEmail === 'string' && data.rootAdminEmail.trim()) {
+            setRootAdminEmail(data.rootAdminEmail.trim());
+          }
+          if (Array.isArray(data.dbMissingVars)) {
+            setDbMissingVars(data.dbMissingVars);
+          }
+          setDbErrorCode(data.dbErrorCode ? String(data.dbErrorCode) : null);
           if (data.authenticated && data.user) {
             setUser({
               uid: data.user.id,
@@ -407,6 +420,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         needsBootstrap,
         dbConnected,
         hasEnvBootstrap,
+        rootAdminEmail,
+        dbMissingVars,
+        dbErrorCode,
         authError,
         adminUsers,
         accessRequests,

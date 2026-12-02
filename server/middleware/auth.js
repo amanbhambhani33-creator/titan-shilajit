@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import path from "path";
 import net from "net";
+import dns from "dns/promises";
 import { db, isDbConfigured } from "../db.js";
 
 export const SESSION_COOKIE_NAME = "titan_admin_session";
@@ -14,7 +15,9 @@ const SESSION_SIGNING_SECRET =
     )
     .digest("hex");
 
-export const ROOT_ADMIN_EMAIL = "titanshilajit@gmail.com";
+export const ROOT_ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || "amanbhambhani33@gmail.com")
+  .trim()
+  .toLowerCase();
 
 export const DEFAULT_ROLE_PERMISSIONS = {
   super_admin: {
@@ -411,7 +414,45 @@ export function resolveSafeUploadPath(uploadsRoot, relativeOrSubPath) {
 }
 
 /**
- * SSRF validation for admin-provided image download URLs
+ * Checks whether an IP address (v4 or v6) is loopback, link-local, or private.
+ */
+export function isPrivateOrLoopbackIp(ip) {
+  if (!ip) return true;
+  const clean = String(ip).trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (clean === "::1" || clean === "::") return true;
+  // Handle IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+  const ipv4Candidate = clean.startsWith("::ffff:") ? clean.slice(7) : clean;
+  if (net.isIPv4(ipv4Candidate)) {
+    const parts = ipv4Candidate.split(".").map(Number);
+    if (
+      parts[0] === 0 ||
+      parts[0] === 10 ||
+      parts[0] === 127 ||
+      (parts[0] === 169 && parts[1] === 254) ||
+      (parts[0] === 192 && parts[1] === 168) ||
+      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+      (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127)
+    ) {
+      return true;
+    }
+    return false;
+  }
+  if (net.isIPv6(clean)) {
+    if (
+      clean.startsWith("fc") ||
+      clean.startsWith("fd") ||
+      clean.startsWith("fe80") ||
+      clean === "::1"
+    ) {
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * SSRF validation for admin-provided / proxied image URLs
  */
 export function validateSafeImageUrl(rawUrl) {
   let parsed;
@@ -430,24 +471,54 @@ export function validateSafeImageUrl(rawUrl) {
     hostname === "::1" ||
     hostname === "0.0.0.0" ||
     hostname.endsWith(".local") ||
-    hostname.endsWith(".internal")
+    hostname.endsWith(".internal") ||
+    hostname.endsWith(".localhost")
   ) {
     throw new Error("Internal or loopback hosts are blocked.");
   }
-  if (net.isIP(hostname)) {
-    const parts = hostname.split(".").map(Number);
-    if (
-      hostname.startsWith("10.") ||
-      hostname.startsWith("127.") ||
-      hostname.startsWith("169.254.") ||
-      hostname.startsWith("192.168.") ||
-      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
-      hostname.startsWith("fc") ||
-      hostname.startsWith("fd") ||
-      hostname.startsWith("fe80")
-    ) {
-      throw new Error("Private network IP addresses are blocked.");
-    }
+  if (net.isIP(hostname) && isPrivateOrLoopbackIp(hostname)) {
+    throw new Error("Private network IP addresses are blocked.");
   }
   return parsed.toString();
+}
+
+/**
+ * DNS-resolving SSRF guard + safe manual redirect follower (max 3 hops).
+ */
+export async function fetchWithSsrfGuard(rawUrl, options = {}) {
+  let currentUrl = validateSafeImageUrl(rawUrl);
+  const maxRedirects = 3;
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const parsed = new URL(currentUrl);
+    if (!net.isIP(parsed.hostname)) {
+      const records = await dns.lookup(parsed.hostname, { all: true });
+      if (!Array.isArray(records) || records.length === 0) {
+        throw new Error("Could not resolve image hostname.");
+      }
+      for (const rec of records) {
+        if (isPrivateOrLoopbackIp(rec.address)) {
+          throw new Error("Private or loopback destination IP is blocked.");
+        }
+      }
+    }
+
+    const response = await fetch(currentUrl, {
+      ...options,
+      redirect: "manual",
+    });
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const loc = response.headers.get("location");
+      if (!loc || hop === maxRedirects) {
+        throw new Error("Too many or invalid redirects while fetching image.");
+      }
+      currentUrl = validateSafeImageUrl(new URL(loc, currentUrl).toString());
+      continue;
+    }
+
+    return response;
+  }
+
+  throw new Error("Failed to fetch remote image safely.");
 }
