@@ -363,7 +363,7 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
             type="button"
             onClick={handleSelectOfficialLogo}
             className={`px-3 py-1.5 rounded-xs text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-              useCustomImage && (imageUrl === PERMANENT_OFFICIAL_LOGO_URL || imageUrl.includes('fbcdn.net') || imageUrl.includes('titan_official_logo'))
+              useCustomImage && (imageUrl === PERMANENT_OFFICIAL_LOGO_URL || imageUrl.includes('titan_official_logo'))
                 ? 'bg-[#183D27] text-[#D4B66A] font-bold shadow-xs'
                 : 'bg-white hover:bg-[#10110F] hover:text-[#F7F3E8] text-[#10110F] border border-[#10110F]/15'
             }`}

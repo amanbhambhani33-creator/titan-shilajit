@@ -21,7 +21,7 @@ import { useCart } from '../context/CartContext';
 import { useStoreContent } from '../context/StoreContentContext';
 import { getProductPacks, getPackShortBadge, getPackShortName, getPackShortQuantity } from '../utils/productPacks';
 import { AmazonFlipkartBadge } from './AmazonFlipkartBadge';
-import { normalizeImageUrl, handleImageError, DEFAULT_PRODUCT_FALLBACK } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
 
 interface QuickViewModalProps {
   product: Product | null;
@@ -173,7 +173,7 @@ const QuickViewModalContent: React.FC<QuickViewModalContentProps> = ({ product: 
                   className={`w-full h-full object-contain animate-in fade-in duration-300 ${
                     isOutOfStock ? 'opacity-55 grayscale' : ''
                   }`}
-                  onError={(e) => handleImageError(e)}
+                  onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))}
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#183D27] via-[#10110F] to-[#183D27]/80 text-[#D4B66A]">
@@ -242,7 +242,7 @@ const QuickViewModalContent: React.FC<QuickViewModalContentProps> = ({ product: 
                         alt="Thumbnail"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
-                        onError={(e) => handleImageError(e)}
+                        onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))}
                       />
                     </button>
                   );

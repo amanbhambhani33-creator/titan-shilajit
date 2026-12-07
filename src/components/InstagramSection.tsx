@@ -2,6 +2,7 @@ import React from 'react';
 import { Instagram, ArrowUpRight } from 'lucide-react';
 import { INSTAGRAM_POSTS, BRAND_CONTACT, getStoredBrandContact } from '../data/content';
 import { useStoreContent } from '../context/StoreContentContext';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 
 export const InstagramSection: React.FC = () => {
   const { content } = useStoreContent();
@@ -45,10 +46,13 @@ export const InstagramSection: React.FC = () => {
               className="group relative aspect-square overflow-hidden rounded-sm bg-[#10110F] border border-[#10110F]/5 shadow-xs"
             >
               <img
-                src={post.image}
+                src={normalizeImageUrl(post.image)}
                 alt="Titan Shilajit Instagram creative"
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
                 loading="lazy"
+                decoding="async"
+                onError={(e) => handleImageError(e, '/uploads/products/titan-shilajit-resin/banner.jpg')}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3 text-[#F7F3E8]">
                 <div className="flex items-center gap-1.5 text-[10px] text-[#D4B66A] font-bold">

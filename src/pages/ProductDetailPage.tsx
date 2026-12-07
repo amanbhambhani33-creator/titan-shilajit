@@ -31,7 +31,7 @@ import { Product, ProductPack } from '../types';
 import { getProductPacks, getPackShortBadge, getPackShortName, getPackShortQuantity } from '../utils/productPacks';
 import { AmazonFlipkartBadge } from '../components/AmazonFlipkartBadge';
 import { trackViewContent } from '../utils/metaPixel';
-import { normalizeImageUrl, handleImageError, DEFAULT_PRODUCT_FALLBACK } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
 
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -223,7 +223,7 @@ export const ProductDetailPage: React.FC = () => {
                       isZooming ? 'scale-[2.3]' : 'scale-100'
                     }`}
                     style={isZooming ? { transformOrigin: `${zoomPos.x}% ${zoomPos.y}%` } : undefined}
-                    onError={(e) => handleImageError(e)}
+                    onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))}
                   />
 
                   {/* Amazon Zoom Hint Badge */}
@@ -309,7 +309,7 @@ export const ProductDetailPage: React.FC = () => {
                           : 'border-black/15 opacity-75 hover:opacity-100 hover:border-black/40'
                       }`}
                     >
-                      <img key={img} src={img} alt={`${product.name} thumbnail ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-full object-contain" onError={(e) => handleImageError(e)} />
+                      <img key={img} src={img} alt={`${product.name} thumbnail ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-full object-contain" onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))} />
                     </button>
                   );
                 })}
@@ -995,6 +995,8 @@ export const ProductDetailPage: React.FC = () => {
               <img
                 src={displayImage}
                 alt={product.name}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))}
                 className="max-w-full max-h-[75vh] object-contain rounded-xs shadow-2xl transition-all"
               />
             </div>
@@ -1022,7 +1024,7 @@ export const ProductDetailPage: React.FC = () => {
                     selectedImageIndex === idx ? 'border-[#D4B66A] ring-2 ring-[#D4B66A]/50 scale-105' : 'border-white/20 opacity-60 hover:opacity-100'
                   }`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-contain" />
+                  <img src={img} alt="" referrerPolicy="no-referrer" onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))} className="w-full h-full object-contain" />
                 </button>
               ))}
             </div>

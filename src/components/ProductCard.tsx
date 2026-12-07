@@ -5,7 +5,7 @@ import { Eye, Star, ShoppingBag, Check, Plus, Minus, Ban, Zap, RotateCcw } from 
 import { Product, ProductPack } from '../types';
 import { useCart } from '../context/CartContext';
 import { getProductPacks, getPackShortBadge, getPackShortName, getPackShortQuantity } from '../utils/productPacks';
-import { normalizeImageUrl, handleImageError, DEFAULT_PRODUCT_FALLBACK } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
 
 interface ProductCardProps {
   product: Product;
@@ -116,7 +116,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 } ${isOutOfStock ? 'opacity-50 grayscale' : 'opacity-100'}`}
                 loading="lazy"
                 decoding="async"
-                onError={(e) => handleImageError(e)}
+                onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))}
               />
               {secondaryHoverImage && (
                 <img
@@ -126,7 +126,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain object-center absolute inset-0 opacity-0 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500 pointer-events-none"
                   loading="lazy"
-                  onError={(e) => handleImageError(e)}
+                  onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))}
                 />
               )}
             </Link>

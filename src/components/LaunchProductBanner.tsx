@@ -108,7 +108,7 @@ export const LaunchProductBanner: React.FC = () => {
                   loading="lazy"
                   decoding="async"
                   className="w-full h-full object-contain object-center relative z-10"
-                  onError={(e) => handleImageError(e)}
+                  onError={(e) => handleImageError(e, '/uploads/products/titan-shilajit-resin/banner.jpg')}
                 />
                 <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#10110F]/70 via-transparent to-transparent z-20 pointer-events-none" />
 

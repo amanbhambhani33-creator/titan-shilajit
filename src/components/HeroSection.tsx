@@ -212,7 +212,7 @@ export const HeroSection: React.FC = () => {
                     loading={shouldLoadEager ? 'eager' : 'lazy'}
                     fetchPriority={index === 0 ? 'high' : 'low'}
                     decoding={index === 0 ? 'sync' : 'async'}
-                    onError={(e) => handleImageError(e)}
+                    onError={(e) => handleImageError(e, '/uploads/products/titan-shilajit-resin/banner.jpg')}
                   />
                 </picture>
               </Link>

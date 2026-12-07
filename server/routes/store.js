@@ -54,7 +54,7 @@ async function getSharp() {
   return cachedSharpMod;
 }
 
-function detectImageFormatFromBytes(buf) {
+export function detectImageFormatFromBytes(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 4) return null;
   // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
@@ -70,20 +70,36 @@ function detectImageFormatFromBytes(buf) {
   ) {
     return "webp";
   }
-  // AVIF / HEIF: ....ftypavif
+  // AVIF / HEIF: ....ftypavif / ftypmif1+avif / ftypheic
   if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
     const brand = buf.subarray(8, 12).toString("ascii").toLowerCase();
-    if (brand === "avif" || brand === "avis") return "avif";
+    const ftypWindow = buf.subarray(8, Math.min(buf.length, 32)).toString("ascii").toLowerCase();
+    if (brand === "avif" || brand === "avis" || (brand === "mif1" && ftypWindow.includes("avif"))) {
+      return "avif";
+    }
+    if (["heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(brand)) {
+      return "heif";
+    }
   }
   return null;
 }
 
-async function detectImageMetadata(buf) {
+export async function detectImageMetadata(buf) {
   const sharpFn = await getSharp();
   if (sharpFn) {
     try {
       const meta = await sharpFn(buf).metadata();
-      if (meta?.format) return { format: meta.format };
+      if (meta?.format) {
+        let normalizedFormat = String(meta.format).toLowerCase();
+        if (normalizedFormat === "heif") {
+          const isAvif =
+            meta.mediaType === "image/avif" ||
+            meta.compression === "av1" ||
+            detectImageFormatFromBytes(buf) === "avif";
+          normalizedFormat = isAvif ? "avif" : "heif";
+        }
+        return { format: normalizedFormat };
+      }
     } catch {
       // fall through to byte inspection
     }
@@ -1057,6 +1073,8 @@ router.post("/upload-image", requireAdmin(), async (req, res) => {
         ? ".webp"
         : metadata.format === "gif"
         ? ".gif"
+        : metadata.format === "avif"
+        ? ".avif"
         : ".jpg";
     const finalFileName = `${safeBase}-${uniqueSuffix}${ext}`;
     const relPath = safeSubdir ? path.join(safeSubdir, finalFileName) : finalFileName;
@@ -1080,7 +1098,7 @@ router.post("/upload-image", requireAdmin(), async (req, res) => {
 const REMOTE_IMAGE_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+  Accept: "image/webp,image/png,image/jpeg,image/avif,image/*;q=0.8",
   "Accept-Language": "en-US,en;q=0.9",
 };
 
@@ -1091,6 +1109,7 @@ const SAFE_RASTER_MIMES = {
   webp: "image/webp",
   gif: "image/gif",
   avif: "image/avif",
+  heif: "image/heif",
 };
 
 router.post("/cache-image-url", requireAdmin(), async (req, res) => {
@@ -1249,6 +1268,7 @@ router.get("/proxy-image", rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "i
 
     res.setHeader("Content-Type", resolvedCt);
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     res.setHeader("Cache-Control", "public, max-age=86400");
     return res.send(buf);

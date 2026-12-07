@@ -62,7 +62,7 @@ export const QualityTrustSection: React.FC = () => {
                     referrerPolicy="no-referrer"
                     loading="lazy"
                     decoding="async"
-                    onError={(e) => handleImageError(e)}
+                    onError={(e) => handleImageError(e, '/uploads/products/titan-shilajit-resin/banner.jpg')}
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#181A16] via-[#181A16]/30 to-transparent" />

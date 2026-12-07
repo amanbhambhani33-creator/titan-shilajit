@@ -4,7 +4,7 @@ import { Search, X, ArrowRight, Delete, XCircle } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
 import { PRODUCTS as DEFAULT_PRODUCTS } from '../data/products';
 import { FAQS } from '../data/content';
-import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -171,7 +171,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose }) => 
                             src={cover}
                             alt={p.name}
                             referrerPolicy="no-referrer"
-                            onError={(e) => handleImageError(e)}
+                            onError={(e) => handleImageError(e, getProductFallbackImage(p.slug))}
                             className="w-12 h-12 rounded-xs object-cover bg-black"
                           />
                         ) : (

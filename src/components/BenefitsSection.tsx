@@ -102,7 +102,7 @@ export const BenefitsSection: React.FC = () => {
                   referrerPolicy="no-referrer"
                   loading="lazy"
                   decoding="async"
-                  onError={(e) => handleImageError(e)}
+                  onError={(e) => handleImageError(e, '/uploads/products/titan-shilajit-resin/banner.jpg')}
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#F4EDE4] via-transparent to-transparent opacity-80" />

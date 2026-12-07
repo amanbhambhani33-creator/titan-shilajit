@@ -13,6 +13,7 @@ import {
   verifyEnvRootSessionToken,
 } from "../middleware/auth.js";
 import { countCustomerActiveOrders } from "../routes/orders.js";
+import { detectImageFormatFromBytes } from "../routes/store.js";
 
 process.env.NODE_ENV = "test";
 process.env.DISABLE_REQUEST_LOGS = "true";
@@ -197,4 +198,29 @@ test("countCustomerActiveOrders builds collation-safe SQL without literal-to-par
   assert.ok(!captured[0].sql.includes("? != ''"), "Must never compare bound param to empty string in SQL");
   assert.ok(!captured[0].sql.includes("REGEXP_REPLACE"), "Must use standard REPLACE for wide MariaDB/MySQL compatibility");
   assert.deepEqual(captured[0].params, ["9876543210", "test@example.com"]);
+});
+
+test("Static /uploads serves seeded product JPEGs and returns 404 (never HTML) for missing uploads", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const okRes = await fetch(`${baseUrl}/uploads/products/titan-shilajit-resin/banner.jpg`);
+    assert.equal(okRes.status, 200);
+    assert.match(okRes.headers.get("content-type") || "", /^image\/jpeg/);
+    assert.equal(okRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(okRes.headers.get("cross-origin-resource-policy"), "cross-origin");
+
+    const missRes = await fetch(`${baseUrl}/uploads/does-not-exist-image.jpg`);
+    assert.equal(missRes.status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test("detectImageFormatFromBytes recognizes JPEG, PNG, WEBP, AVIF, and HEIF signatures", () => {
+  assert.equal(detectImageFormatFromBytes(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), "jpeg");
+  assert.equal(detectImageFormatFromBytes(Buffer.from([0x89, 0x50, 0x4e, 0x47])), "png");
+  assert.equal(detectImageFormatFromBytes(Buffer.from("RIFF1234WEBP")), "webp");
+  assert.equal(detectImageFormatFromBytes(Buffer.from("\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1")), "avif");
+  assert.equal(detectImageFormatFromBytes(Buffer.from("\x00\x00\x00\x1cftypmif1\x00\x00\x00\x00mif1avif")), "avif");
+  assert.equal(detectImageFormatFromBytes(Buffer.from("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00")), "heif");
 });

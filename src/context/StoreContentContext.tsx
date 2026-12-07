@@ -294,10 +294,9 @@ const DEFAULT_BRAND_STORY: BrandStoryConfig = {
   badgeSubtitle: 'Granite Ridge Wild Foraging',
 };
 
-export const PERMANENT_OFFICIAL_LOGO_URL =
-  'https://scontent.fdel1-8.fna.fbcdn.net/v/t39.30808-1/844381033_122094909513513507_1928099859749405155_n.jpg?stp=cp0_dst-jpg_tt6&cstp=mx1254x1254&ctp=s40x40&_nc_cat=103&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=SnuSP8T_6QQQ7kNvwGn0H5w&_nc_oc=Adpdwg7kyfCQeSJIvcWzUBFOfGh6gq9sBylhSvYyLgvhUzhZJAbZF1ZcEgZ1Jfqqh01H1mktaSCB7oAr_nzcpc4G&_nc_zt=24&_nc_ht=scontent.fdel1-8.fna&_nc_gid=iAIbMu9UjVmkO1q5lnh--g&_nc_ss=7b2a8&oh=00_AQTbOQTN9DfNuiuGrjqBPU-w9bzf_PKqc8LzixbDoMwbOw&oe=6AF0EB8B';
-
 export const LOCAL_OFFICIAL_LOGO_PATH = '/assets/titan_official_logo.jpg';
+
+export const PERMANENT_OFFICIAL_LOGO_URL = LOCAL_OFFICIAL_LOGO_PATH;
 
 export const DEFAULT_BRAND_LOGO: BrandLogoConfig = {
   imageUrl: PERMANENT_OFFICIAL_LOGO_URL,
@@ -579,6 +578,9 @@ export function sanitizeBrandLogo(logo?: Partial<BrandLogoConfig>): BrandLogoCon
   const merged: BrandLogoConfig = { ...DEFAULT_BRAND_LOGO, ...(logo || {}) };
   if (
     !merged.imageUrl ||
+    merged.imageUrl.includes('fbcdn.net') ||
+    merged.imageUrl.includes('scontent.') ||
+    merged.imageUrl.includes('titan_official_logo_large') ||
     merged.imageUrl.includes('image_29351190') ||
     merged.imageUrl.includes('image_db3960dc') ||
     merged.imageUrl.includes('titan_logo_clean') ||

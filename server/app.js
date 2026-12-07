@@ -113,7 +113,7 @@ export function createServerApp() {
   app.use(express.json({ limit: "256kb" }));
   app.use(express.urlencoded({ extended: false, limit: "256kb" }));
 
-  // Serve Hostinger local product image storage with strict nosniff and dotfile deny
+  // Serve Hostinger local product image storage with strict nosniff, CORP cross-origin, and dotfile deny
   const uploadsDir = path.resolve(
     process.cwd(),
     process.env.UPLOADS_DIR || "public/uploads"
@@ -127,13 +127,24 @@ export function createServerApp() {
     index: false,
     setHeaders: (res) => {
       res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     },
   };
-  app.use("/uploads", express.static(uploadsDir, staticUploadOpts));
-  const fallbackUploadsDir = path.resolve(process.cwd(), "uploads");
-  if (fallbackUploadsDir !== uploadsDir && fs.existsSync(fallbackUploadsDir)) {
-    app.use("/uploads", express.static(fallbackUploadsDir, staticUploadOpts));
+  const uploadRoots = Array.from(
+    new Set([
+      uploadsDir,
+      path.resolve(process.cwd(), "public/uploads"),
+      path.resolve(process.cwd(), "dist/uploads"),
+      path.resolve(process.cwd(), "uploads"),
+    ])
+  );
+  for (const dir of uploadRoots) {
+    if (fs.existsSync(dir)) {
+      app.use("/uploads", express.static(dir, staticUploadOpts));
+    }
   }
+  // Never let missing /uploads files fall through to SPA HTML fallback
+  app.use("/uploads", (_req, res) => res.status(404).end());
 
   // Health endpoint — strictly checks Hostinger MariaDB connectivity without exposing credentials
   app.get("/api/health", async (_req, res) => {
@@ -202,6 +213,7 @@ export function mountStaticFrontend(app) {
 
   const distPath = path.join(process.cwd(), "dist");
   const distAssetsPath = path.join(distPath, "assets");
+  const publicAssetsPath = path.resolve(process.cwd(), "public/assets");
   const distIndex = path.join(distPath, "index.html");
   if (fs.existsSync(distIndex)) {
     if (fs.existsSync(distAssetsPath)) {
@@ -211,6 +223,23 @@ export function mountStaticFrontend(app) {
           maxAge: "365d",
           immutable: true,
           dotfiles: "deny",
+          setHeaders: (res) => {
+            res.setHeader("X-Content-Type-Options", "nosniff");
+            res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+          },
+        })
+      );
+    }
+    if (fs.existsSync(publicAssetsPath)) {
+      app.use(
+        "/assets",
+        express.static(publicAssetsPath, {
+          maxAge: "7d",
+          dotfiles: "deny",
+          setHeaders: (res) => {
+            res.setHeader("X-Content-Type-Options", "nosniff");
+            res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+          },
         })
       );
     }
@@ -225,6 +254,8 @@ export function mountStaticFrontend(app) {
         },
       })
     );
+    // Return crisp 404 for missing media/asset files instead of SPA index.html
+    app.use(["/uploads", "/assets"], (_req, res) => res.status(404).end());
     app.get("*", (_req, res) => {
       res.setHeader("Cache-Control", "no-cache");
       res.sendFile(distIndex);

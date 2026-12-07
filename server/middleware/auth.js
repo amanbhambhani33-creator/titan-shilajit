@@ -622,11 +622,11 @@ export function validateSafeImageUrl(rawUrl) {
 }
 
 /**
- * DNS-resolving SSRF guard + safe manual redirect follower (max 3 hops).
+ * DNS-resolving SSRF guard + safe manual redirect follower (max 5 hops).
  */
 export async function fetchWithSsrfGuard(rawUrl, options = {}) {
   let currentUrl = validateSafeImageUrl(rawUrl);
-  const maxRedirects = 3;
+  const maxRedirects = 5;
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const parsed = new URL(currentUrl);

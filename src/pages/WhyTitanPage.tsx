@@ -11,6 +11,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { SOURCING_STEPS } from '../data/content';
+import { handleImageError } from '../utils/imageUrl';
 
 export const WhyTitanPage: React.FC = () => {
   return (
@@ -21,6 +22,8 @@ export const WhyTitanPage: React.FC = () => {
           <img
             src="https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1800&q=80"
             alt="Himalayan Mountain Peaks"
+            referrerPolicy="no-referrer"
+            onError={(e) => handleImageError(e, '/uploads/products/titan-shilajit-resin/banner.jpg')}
             className="w-full h-full object-cover opacity-25"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#10110F] via-transparent to-transparent" />

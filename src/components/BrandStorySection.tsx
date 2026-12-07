@@ -23,7 +23,7 @@ export const BrandStorySection: React.FC = () => {
                 loading="lazy"
                 decoding="async"
                 className="w-full h-full object-cover object-center"
-                onError={(e) => handleImageError(e)}
+                onError={(e) => handleImageError(e, '/uploads/products/titan-shilajit-resin/banner.jpg')}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#10110F]/80 via-transparent to-transparent pointer-events-none" />
 

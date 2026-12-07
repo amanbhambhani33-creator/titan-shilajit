@@ -10,6 +10,20 @@ import { authFetch } from './authSession';
 // Clean transparent 1x1 data-uri placeholder (no fixed dummy photo, respects user's exact URL)
 export const DEFAULT_PRODUCT_FALLBACK = '';
 
+const KNOWN_PRODUCT_FALLBACKS: Record<string, string> = {
+  'titan-shilajit-resin': '/uploads/products/titan-shilajit-resin/banner.jpg',
+  'titan-honey-sticks-classic': '/uploads/products/titan-honey-sticks-classic/banner.jpg',
+  'titan-honey-sticks-dark-chocolate': '/uploads/products/titan-honey-sticks-dark-chocolate/banner.jpg',
+  'titan-honey-sticks-strawberry': '/uploads/products/titan-honey-sticks-strawberry/banner.jpg',
+};
+
+export function getProductFallbackImage(slugOrId?: string): string {
+  if (slugOrId && KNOWN_PRODUCT_FALLBACKS[slugOrId]) {
+    return KNOWN_PRODUCT_FALLBACKS[slugOrId];
+  }
+  return '/uploads/products/titan-shilajit-resin/banner.jpg';
+}
+
 /**
  * Normalizes user-entered image URLs:
  * - Trims whitespace and quotes
@@ -88,6 +102,13 @@ export function getProxyImageUrl(url: string): string {
  * plus Google Drive thumbnail fallback when lh3.googleusercontent returns 403/404.
  * Never replaces user-entered URLs with a hardcoded fixed dummy picture.
  */
+function clearPictureSources(img: HTMLImageElement): void {
+  const parent = img.parentElement;
+  if (parent && parent.tagName === 'PICTURE') {
+    parent.querySelectorAll('source').forEach((s) => s.remove());
+  }
+}
+
 export function handleImageError(
   e: React.SyntheticEvent<HTMLImageElement, Event>,
   customFallback?: string
@@ -96,29 +117,45 @@ export function handleImageError(
   const rawAttrSrc = target.getAttribute('src') || '';
   if (!rawAttrSrc) return;
 
-  // Already on /api/proxy-image — check Google Drive thumbnail fallback if original was lh3
+  // Already on /api/proxy-image — try Google Drive thumbnail/download fallbacks if applicable
   if (rawAttrSrc.includes('/api/proxy-image?url=')) {
     try {
       const urlParam = rawAttrSrc.split('/api/proxy-image?url=')[1]?.split('&')[0] || '';
       const decodedUrl = decodeURIComponent(urlParam);
-      const lh3Match = decodedUrl.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
-      if (lh3Match && lh3Match[1] && target.dataset.triedDriveThumbFor !== decodedUrl) {
-        target.dataset.triedDriveThumbFor = decodedUrl;
-        const thumbUrl = `https://drive.google.com/thumbnail?id=${lh3Match[1]}&sz=w2400`;
-        target.src = `/api/proxy-image?url=${encodeURIComponent(thumbUrl)}`;
-        return;
+      const driveIdMatch = decodedUrl.match(
+        /(?:lh3\.googleusercontent\.com\/d\/|drive\.google\.com\/(?:thumbnail|file\/d)\/?(?:[^?]*[?&]id=)?|drive\.usercontent\.google\.com\/download\?[^#]*id=)([a-zA-Z0-9_-]+)/
+      );
+      const fileId = driveIdMatch?.[1];
+      if (fileId) {
+        if (!target.dataset.triedDriveThumb) {
+          target.dataset.triedDriveThumb = '1';
+          clearPictureSources(target);
+          const thumbUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=w2400`;
+          target.src = `/api/proxy-image?url=${encodeURIComponent(thumbUrl)}`;
+          return;
+        }
+        if (!target.dataset.triedDriveDownload) {
+          target.dataset.triedDriveDownload = '1';
+          clearPictureSources(target);
+          const dlUrl = `https://drive.usercontent.google.com/download?id=${fileId}&export=view`;
+          target.src = `/api/proxy-image?url=${encodeURIComponent(dlUrl)}`;
+          return;
+        }
       }
     } catch {
       // ignore parse errors
     }
 
+    const cleanFallback = customFallback ? normalizeImageUrl(customFallback) : '';
     if (
-      customFallback &&
-      !customFallback.includes('photo-1608571423902') &&
-      target.dataset.triedFallbackFor !== rawAttrSrc
+      cleanFallback &&
+      cleanFallback !== rawAttrSrc &&
+      !cleanFallback.includes('photo-1608571423902') &&
+      !target.dataset.triedFallback
     ) {
-      target.dataset.triedFallbackFor = rawAttrSrc;
-      target.src = customFallback;
+      target.dataset.triedFallback = '1';
+      clearPictureSources(target);
+      target.src = cleanFallback;
     }
     return;
   }
@@ -126,20 +163,24 @@ export function handleImageError(
   // First retry via server proxy for external HTTP(S) URLs (helps bypass CORS, Referer & CDN blocks)
   if (
     (rawAttrSrc.startsWith('http://') || rawAttrSrc.startsWith('https://')) &&
-    target.dataset.triedProxyFor !== rawAttrSrc
+    !target.dataset.triedProxy
   ) {
-    target.dataset.triedProxyFor = rawAttrSrc;
+    target.dataset.triedProxy = '1';
+    clearPictureSources(target);
     target.src = `/api/proxy-image?url=${encodeURIComponent(rawAttrSrc)}`;
     return;
   }
 
+  const cleanFallback = customFallback ? normalizeImageUrl(customFallback) : '';
   if (
-    customFallback &&
-    !customFallback.includes('photo-1608571423902') &&
-    target.dataset.triedFallbackFor !== rawAttrSrc
+    cleanFallback &&
+    cleanFallback !== rawAttrSrc &&
+    !cleanFallback.includes('photo-1608571423902') &&
+    !target.dataset.triedFallback
   ) {
-    target.dataset.triedFallbackFor = rawAttrSrc;
-    target.src = customFallback;
+    target.dataset.triedFallback = '1';
+    clearPictureSources(target);
+    target.src = cleanFallback;
   }
 }
 

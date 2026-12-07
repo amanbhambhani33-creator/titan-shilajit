@@ -18,7 +18,7 @@ import { useCart } from '../context/CartContext';
 import { useStoreContent } from '../context/StoreContentContext';
 import { BRAND_CONTACT } from '../data/content';
 import { AnnouncementBar } from './AnnouncementBar';
-import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
 
 export const CartDrawer: React.FC = () => {
   const navigate = useNavigate();
@@ -227,7 +227,7 @@ export const CartDrawer: React.FC = () => {
                       src={displayImage}
                       alt={item.product.name}
                       referrerPolicy="no-referrer"
-                      onError={(e) => handleImageError(e)}
+                      onError={(e) => handleImageError(e, getProductFallbackImage(item.product.slug))}
                       className="w-16 h-16 sm:w-18 sm:h-18 object-cover rounded-sm border border-[#10110F]/10 shrink-0 bg-[#10110F]"
                     />
                     <div className="flex-1 min-w-0">
