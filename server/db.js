@@ -14,7 +14,7 @@ export const db = mysql.createPool({
   waitForConnections: true,
   queueLimit: 0,
   connectTimeout: 4000,
-  charset: "utf8mb4",
+  charset: "utf8mb4_unicode_ci",
 });
 
 const DB_CONN_ERROR_CODES = new Set([

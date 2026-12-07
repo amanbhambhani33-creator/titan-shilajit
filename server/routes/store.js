@@ -26,6 +26,7 @@ import { MASTER_STORE_SETTINGS } from "../masterData.js";
 import { fetchAllProductsFromDb, upsertSingleProductTx } from "./products.js";
 import {
   computeOrderPricing,
+  countCustomerActiveOrders,
   fetchFormattedOrders,
   verifyRazorpaySignature,
 } from "./orders.js";
@@ -491,11 +492,16 @@ router.post(
     if (!code) {
       return res.status(400).json({ success: false, error: "Coupon code is required." });
     }
-    if (!isDbConfigured()) {
-      return res.status(503).json({ success: false, error: "Database unavailable." });
+    if (!isDbConfigured() || isDbInCooldown()) {
+      return res.status(503).json({
+        success: false,
+        code: "DB_UNAVAILABLE",
+        error: "Database unavailable.",
+      });
     }
     try {
       const [rows] = await db.execute("SELECT * FROM coupons WHERE UPPER(code) = ? LIMIT 1", [code]);
+      markDbReachable();
       if (!Array.isArray(rows) || rows.length === 0) {
         return res.status(404).json({ success: false, error: "Invalid coupon code." });
       }
@@ -516,14 +522,8 @@ router.post(
         });
       }
       if (coupon.first_order_only && (phone.length === 10 || email)) {
-        const [prev] = await db.execute(
-          `SELECT COUNT(*) AS cnt FROM orders WHERE status != 'cancelled' AND (
-            (? != '' AND RIGHT(REGEXP_REPLACE(customer_phone, '[^0-9]', ''), 10) = ?)
-            OR (? != '' AND LOWER(customer_email) = ?)
-          )`,
-          [phone, phone, email, email]
-        );
-        if (Number(prev?.[0]?.cnt || 0) > 0) {
+        const priorCount = await countCustomerActiveOrders(db, { phone, email });
+        if (priorCount > 0) {
           return res.status(400).json({
             success: false,
             error: `Coupon ${code} is valid on first orders only.`,
@@ -554,7 +554,19 @@ router.post(
         },
       });
     } catch (err) {
-      return res.status(500).json({ success: false, error: err.message });
+      if (isDbConnectionError(err)) {
+        markDbUnreachable(err);
+        return res.status(503).json({
+          success: false,
+          code: "DB_UNAVAILABLE",
+          error: "Database unavailable.",
+        });
+      }
+      console.error("[POST /api/coupons/validate] Error:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Unable to validate coupon right now. Please try again.",
+      });
     }
   }
 );

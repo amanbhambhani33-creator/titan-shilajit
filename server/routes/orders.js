@@ -19,6 +19,36 @@ function normalizePhone(phone) {
   return String(phone || "").replace(/\D/g, "").slice(-10);
 }
 
+/**
+ * Counts prior non-cancelled orders matching a 10-digit phone or email.
+ * Builds WHERE conditions dynamically in JS so prepared statements never mix collations on `<>` or `!=`.
+ */
+export async function countCustomerActiveOrders(connOrDb, { phone, email } = {}) {
+  const cleanPhone = normalizePhone(phone);
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const conditions = [];
+  const params = [];
+
+  if (cleanPhone.length === 10) {
+    conditions.push(
+      "RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(customer_phone, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), 10) = ?"
+    );
+    params.push(cleanPhone);
+  }
+  if (cleanEmail && cleanEmail.includes("@")) {
+    conditions.push("LOWER(TRIM(customer_email)) = ?");
+    params.push(cleanEmail);
+  }
+
+  if (conditions.length === 0) return 0;
+
+  const [rows] = await connOrDb.execute(
+    `SELECT COUNT(*) AS cnt FROM orders WHERE status <> 'cancelled' AND (${conditions.join(" OR ")})`,
+    params
+  );
+  return Array.isArray(rows) && rows[0] ? Number(rows[0].cnt) : 0;
+}
+
 function generateOrderNumber() {
   const num = Math.floor(100000 + Math.random() * 900000);
   return `TN-${num}`;
@@ -285,17 +315,10 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
       throw new Error(`Minimum order of ₹${Number(coupon.min_order_amount)} required for ${cleanCode}.`);
     }
     if (coupon.first_order_only) {
-      const cleanPhone = normalizePhone(customerPhone);
-      const cleanEmail = String(customerEmail || "").trim().toLowerCase();
-      const [prevOrders] = await conn.execute(
-        `SELECT COUNT(*) AS cnt FROM orders
-         WHERE status != 'cancelled' AND (
-           (? != '' AND RIGHT(REGEXP_REPLACE(customer_phone, '[^0-9]', ''), 10) = ?)
-           OR (? != '' AND LOWER(customer_email) = ?)
-         )`,
-        [cleanPhone, cleanPhone, cleanEmail, cleanEmail]
-      );
-      const prevCount = Array.isArray(prevOrders) && prevOrders[0] ? Number(prevOrders[0].cnt) : 0;
+      const prevCount = await countCustomerActiveOrders(conn, {
+        phone: customerPhone,
+        email: customerEmail,
+      });
       if (prevCount > 0) {
         throw new Error(`Coupon ${cleanCode} is valid on first orders only.`);
       }
@@ -344,16 +367,11 @@ router.get(
     try {
       const cleanPhone = normalizePhone(query);
       const cleanEmail = query.includes("@") ? query.toLowerCase() : "";
-      const [rows] = await db.execute(
-        `SELECT COUNT(*) AS cnt FROM orders
-         WHERE status != 'cancelled' AND (
-           (? != '' AND RIGHT(REGEXP_REPLACE(customer_phone, '[^0-9]', ''), 10) = ?)
-           OR (? != '' AND LOWER(customer_email) = ?)
-         )`,
-        [cleanPhone, cleanPhone, cleanEmail, cleanEmail]
-      );
+      const count = await countCustomerActiveOrders(db, {
+        phone: cleanPhone,
+        email: cleanEmail,
+      });
       markDbReachable();
-      const count = Array.isArray(rows) && rows[0] ? Number(rows[0].cnt) : 0;
       return res.json({ success: true, hasPreviousOrders: count > 0, count });
     } catch (err) {
       if (isDbConnectionError(err)) {

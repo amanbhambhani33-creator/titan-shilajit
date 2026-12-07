@@ -2,6 +2,7 @@ import express from "express";
 import crypto from "crypto";
 import { db, isDbConfigured, withTransaction, isDbConnectionError, markDbUnreachable } from "../db.js";
 import { requireAdmin, resolveAdminAuth, rateLimit } from "../middleware/auth.js";
+import { countCustomerActiveOrders } from "./orders.js";
 
 const router = express.Router();
 
@@ -569,14 +570,11 @@ router.post(
       const cleanPhone = String(phone || "").replace(/\D/g, "").slice(-10);
       const cleanEmail = String(email || "").trim().toLowerCase();
       if (cleanPhone.length === 10 || cleanEmail) {
-        const [orderRows] = await db.execute(
-          `SELECT id FROM orders WHERE status != 'cancelled' AND (
-            (? != '' AND RIGHT(REGEXP_REPLACE(customer_phone, '[^0-9]', ''), 10) = ?)
-            OR (? != '' AND LOWER(customer_email) = ?)
-          ) LIMIT 1`,
-          [cleanPhone, cleanPhone, cleanEmail, cleanEmail]
-        );
-        if (Array.isArray(orderRows) && orderRows.length > 0) {
+        const orderCount = await countCustomerActiveOrders(db, {
+          phone: cleanPhone,
+          email: cleanEmail,
+        });
+        if (orderCount > 0) {
           verifiedPurchase = 1;
         }
       }

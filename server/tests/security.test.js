@@ -12,6 +12,7 @@ import {
   createEnvRootSessionToken,
   verifyEnvRootSessionToken,
 } from "../middleware/auth.js";
+import { countCustomerActiveOrders } from "../routes/orders.js";
 
 process.env.NODE_ENV = "test";
 process.env.DISABLE_REQUEST_LOGS = "true";
@@ -173,4 +174,27 @@ test("Scrypt password hashing, timingSafeEqualStr, and signed session tokens wor
     if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
     else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
   }
+});
+
+test("countCustomerActiveOrders builds collation-safe SQL without literal-to-parameter comparisons", async () => {
+  const captured = [];
+  const mockDb = {
+    async execute(sql, params) {
+      captured.push({ sql, params });
+      return [[{ cnt: 1 }]];
+    },
+  };
+
+  assert.equal(await countCustomerActiveOrders(mockDb, { phone: "", email: "" }), 0);
+  assert.equal(captured.length, 0);
+
+  const count = await countCustomerActiveOrders(mockDb, {
+    phone: "+91 98765-43210",
+    email: "Test@Example.com",
+  });
+  assert.equal(count, 1);
+  assert.equal(captured.length, 1);
+  assert.ok(!captured[0].sql.includes("? != ''"), "Must never compare bound param to empty string in SQL");
+  assert.ok(!captured[0].sql.includes("REGEXP_REPLACE"), "Must use standard REPLACE for wide MariaDB/MySQL compatibility");
+  assert.deepEqual(captured[0].params, ["9876543210", "test@example.com"]);
 });
