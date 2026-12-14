@@ -8,4 +8,6 @@ Disallow: /checkout
 Disallow: /billing
 Disallow: /order-confirmation
 
+Content-Signal: search=yes, ai-train=no
+
 Sitemap: https://srtwellbeing.com/sitemap.xml

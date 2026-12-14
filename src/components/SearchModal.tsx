@@ -74,13 +74,20 @@ export const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose }) => 
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Bar with Clear & Backspace */}
-        <div className="relative flex items-center border-b-2 border-[#254735] pb-3">
+        <form
+          onSubmit={(e) => e.preventDefault()}
+          toolname="search_storefront_and_faqs"
+          tooldescription="Search Titan Shilajit products, honey sticks, usage guides, and frequently asked questions."
+          className="relative flex items-center border-b-2 border-[#254735] pb-3"
+        >
           <Search className="w-5 h-5 sm:w-6 sm:h-6 text-[#254735] mr-2.5 sm:mr-3 shrink-0" />
           <input
             ref={inputRef}
+            name="query"
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            toolparamdescription="Keyword query for Shilajit products or FAQs"
             placeholder="Search pure resin, honey sticks, guides, dosage..."
             className="w-full bg-transparent font-serif text-lg sm:text-2xl text-[#292D29] placeholder:text-[#747970]/60 focus:outline-none pr-2"
           />
@@ -114,6 +121,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose }) => 
             )}
 
             <button
+              type="button"
               onClick={onClose}
               aria-label="Close search modal"
               title="Close search modal"
@@ -122,7 +130,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose }) => 
               <X className="w-5 h-5" />
             </button>
           </div>
-        </div>
+        </form>
 
         {/* Popular searches suggestions */}
         {cleanQuery === '' && (

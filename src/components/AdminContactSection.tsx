@@ -38,8 +38,10 @@ export const AdminContactSection: React.FC<AdminContactSectionProps> = ({ onSucc
     email: currentContact.email || 'concierge@titanshilajit.com',
     address: currentContact.address || 'Shiv Ram Traders, Delhi, India - 110006',
     location: currentContact.location || 'Delhi, India',
-    instagram: currentContact.instagram || '@titan_shilajit',
-    instagramUrl: currentContact.instagramUrl || 'https://instagram.com/titan_shilajit',
+    instagram: currentContact.instagram || '@srtwellbeing.official',
+    instagramUrl:
+      currentContact.instagramUrl ||
+      'https://www.instagram.com/srtwellbeing.official?gwpx=NGV3OWgxOHVybnJy',
     facebookUrl: currentContact.facebookUrl || 'https://facebook.com/titanshilajit',
     hours: currentContact.hours || 'Monday – Saturday: 9:00 AM – 8:00 PM IST',
     ctaWhatsappLink: currentContact.ctaWhatsappLink || '',
@@ -302,12 +304,12 @@ export const AdminContactSection: React.FC<AdminContactSectionProps> = ({ onSucc
                   required
                   value={form.instagramUrl}
                   onChange={(e) => handleChange('instagramUrl', e.target.value)}
-                  placeholder="https://instagram.com/titan_shilajit"
+                  placeholder="https://www.instagram.com/srtwellbeing.official?gwpx=NGV3OWgxOHVybnJy"
                   className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm font-mono"
                 />
               </div>
               <span className="text-[11px] text-[#66704B] block">
-                Target URL for the Instagram Community section and footer Instagram icon.
+                Target URL for the Instagram CTA buttons and footer Instagram icon.
               </span>
             </div>
 
@@ -320,11 +322,11 @@ export const AdminContactSection: React.FC<AdminContactSectionProps> = ({ onSucc
                 type="text"
                 value={form.instagram}
                 onChange={(e) => handleChange('instagram', e.target.value)}
-                placeholder="e.g. @titan_shilajit"
+                placeholder="e.g. @srtwellbeing.official"
                 className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm font-mono"
               />
               <span className="text-[11px] text-[#66704B] block">
-                The text displayed on the CTA button (e.g. <strong>@titan_shilajit</strong>).
+                The text displayed on the CTA button (e.g. <strong>@srtwellbeing.official</strong>).
               </span>
             </div>
 

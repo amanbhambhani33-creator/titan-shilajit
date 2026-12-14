@@ -3,7 +3,12 @@ import { Type, Sparkles, Check, RotateCcw, Save, Sliders, Eye } from 'lucide-rea
 import { useStoreContent, ThemeFontConfig } from '../context/StoreContentContext';
 
 const SERIF_HEADING_OPTIONS = [
-  { id: 'Cormorant Garamond', label: 'Cormorant Garamond (Classic Ayurvedic Luxury - Default)', sample: 'Sacred Mountain Resin' },
+  { id: 'Jost', label: 'Jost (Clean Geometric Sans — Kapiva Style Default)', sample: 'Pure Himalayan Shilajit Resin' },
+  { id: 'DM Sans', label: 'DM Sans (Crisp Modern D2C Geometric)', sample: 'Pure Himalayan Shilajit Resin' },
+  { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans (Clean Contemporary)', sample: 'Pure Himalayan Shilajit Resin' },
+  { id: 'Outfit', label: 'Outfit (Balanced Wellness Geometric)', sample: 'Pure Himalayan Shilajit Resin' },
+  { id: 'Cormorant Garamond', label: 'Cormorant Garamond (Classic Ayurvedic Luxury Serif)', sample: 'Sacred Mountain Resin' },
+  { id: 'DM Serif Display', label: 'DM Serif Display (Warm Editorial Serif)', sample: 'Sacred Mountain Resin' },
   { id: 'Playfair Display', label: 'Playfair Display (Editorial & High-Fashion)', sample: 'Sacred Mountain Resin' },
   { id: 'Prata', label: 'Prata (Refined Roman Elegance)', sample: 'Sacred Mountain Resin' },
   { id: 'Fraunces', label: 'Fraunces (Warm Organic Serif)', sample: 'Sacred Mountain Resin' },
@@ -12,18 +17,26 @@ const SERIF_HEADING_OPTIONS = [
 ];
 
 const SANS_BODY_OPTIONS = [
-  { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans (Ultra-Clean Modern - Default)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
+  { id: 'Jost', label: 'Jost (Clean Geometric Sans — Kapiva Style Default)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
+  { id: 'DM Sans', label: 'DM Sans (Balanced Wellness Sans)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
+  { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans (Ultra-Clean Modern)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
   { id: 'Outfit', label: 'Outfit (Geometric Contemporary Sans)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
+  { id: 'Manrope', label: 'Manrope (Modern Editorial Sans)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
   { id: 'Inter', label: 'Inter (Precise Digital Readability)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
   { id: 'Montserrat', label: 'Montserrat (Balanced Architectural Sans)', sample: 'Triphala sun-purified resin with 70%+ active fulvic acid.' },
 ];
 
 const DISPLAY_OPTIONS = [
-  { id: 'Cinzel', label: 'Cinzel (Monumental Stone Roman - Default)', sample: 'TITAN SHILAJIT APOTHECARY' },
+  { id: 'Jost', label: 'Jost (Clean Geometric D2C — Default)', sample: 'TITAN SHILAJIT APOTHECARY' },
+  { id: 'Cinzel', label: 'Cinzel (Monumental Stone Roman)', sample: 'TITAN SHILAJIT APOTHECARY' },
   { id: 'Syne', label: 'Syne (Avant-Garde Architectural)', sample: 'TITAN SHILAJIT APOTHECARY' },
   { id: 'Fraunces', label: 'Fraunces Display (Organic Luxury)', sample: 'TITAN SHILAJIT APOTHECARY' },
   { id: 'Playfair Display', label: 'Playfair Display (High Editorial)', sample: 'TITAN SHILAJIT APOTHECARY' },
 ];
+
+const SANS_SET = new Set(['Jost', 'DM Sans', 'Plus Jakarta Sans', 'Outfit', 'Manrope', 'Inter', 'Montserrat', 'Syne']);
+const cssStack = (fontName: string) =>
+  SANS_SET.has(fontName) ? `"${fontName}", sans-serif` : `"${fontName}", Georgia, serif`;
 
 interface AdminFontSectionProps {
   onSuccessToast?: (msg: string) => void;
@@ -32,15 +45,23 @@ interface AdminFontSectionProps {
 export const AdminFontSection: React.FC<AdminFontSectionProps> = ({ onSuccessToast }) => {
   const { content, updateThemeFont } = useStoreContent();
   const currentFont = content.themeFont || {
-    serifFont: 'Cormorant Garamond',
-    sansFont: 'Plus Jakarta Sans',
-    displayFont: 'Cinzel',
+    serifFont: 'Jost',
+    sansFont: 'Jost',
+    displayFont: 'Jost',
   };
 
   const [serifFont, setSerifFont] = useState(currentFont.serifFont);
   const [sansFont, setSansFont] = useState(currentFont.sansFont);
   const [displayFont, setDisplayFont] = useState(currentFont.displayFont);
   const [isSaved, setIsSaved] = useState(false);
+
+  React.useEffect(() => {
+    if (content.themeFont) {
+      setSerifFont(content.themeFont.serifFont);
+      setSansFont(content.themeFont.sansFont);
+      setDisplayFont(content.themeFont.displayFont);
+    }
+  }, [content.themeFont]);
 
   const handleApplyFonts = () => {
     updateThemeFont({
@@ -57,16 +78,16 @@ export const AdminFontSection: React.FC<AdminFontSectionProps> = ({ onSuccessToa
 
   const handleResetDefaults = () => {
     const defaults = {
-      serifFont: 'Cormorant Garamond',
-      sansFont: 'Plus Jakarta Sans',
-      displayFont: 'Cinzel',
+      serifFont: 'Jost',
+      sansFont: 'Jost',
+      displayFont: 'Jost',
     };
     setSerifFont(defaults.serifFont);
     setSansFont(defaults.sansFont);
     setDisplayFont(defaults.displayFont);
     updateThemeFont(defaults);
     if (onSuccessToast) {
-      onSuccessToast('Reset brand fonts to default (Cormorant Garamond & Plus Jakarta Sans)');
+      onSuccessToast('Reset brand fonts to default (Jost Clean Geometric Sans)');
     }
   };
 
@@ -132,9 +153,9 @@ export const AdminFontSection: React.FC<AdminFontSectionProps> = ({ onSuccessToa
             </select>
             <div
               className="p-3 rounded-xs bg-[#F7F3E8]/60 border border-dashed border-[#10110F]/15 text-lg font-bold text-[#10110F] text-center"
-              style={{ fontFamily: `"${serifFont}", serif` }}
+              style={{ fontFamily: cssStack(serifFont) }}
             >
-              {serifFont}: Sacred Mountain Resin
+              {serifFont}: Pure Himalayan Shilajit Resin
             </div>
           </div>
 
@@ -186,7 +207,7 @@ export const AdminFontSection: React.FC<AdminFontSectionProps> = ({ onSuccessToa
             </select>
             <div
               className="p-3 rounded-xs bg-[#F7F3E8]/60 border border-dashed border-[#10110F]/15 text-xs font-bold tracking-[0.2em] text-[#183D27] uppercase text-center"
-              style={{ fontFamily: `"${displayFont}", serif` }}
+              style={{ fontFamily: cssStack(displayFont) }}
             >
               {displayFont}: TITAN SHILAJIT APOTHECARY
             </div>
@@ -208,15 +229,15 @@ export const AdminFontSection: React.FC<AdminFontSectionProps> = ({ onSuccessToa
           <div>
             <span
               className="text-xs uppercase tracking-[0.25em] text-[#D4B66A] font-semibold block mb-1"
-              style={{ fontFamily: `"${displayFont}", serif` }}
+              style={{ fontFamily: cssStack(displayFont) }}
             >
               16,000+ FT HIGH HIMALAYAN HARVEST
             </span>
             <h1
-              className="text-2xl sm:text-4xl font-bold tracking-tight text-[#F7F3E8]"
-              style={{ fontFamily: `"${serifFont}", serif` }}
+              className="text-2xl sm:text-4xl font-medium tracking-tight text-[#F7F3E8]"
+              style={{ fontFamily: cssStack(serifFont) }}
             >
-              Pure Himalayan Shilajit Resin • Swarna Gold Edition
+              Himalayan Shilajit Resin
             </h1>
           </div>
 

@@ -95,12 +95,20 @@ export const AboutPage: React.FC = () => {
             </div>
           </div>
 
-          <Link
-            to="/faq"
-            className="px-6 py-3.5 rounded-lg bg-[#B89A63] hover:bg-[#c8aa74] text-[#292D29] font-bold text-xs uppercase tracking-widest flex items-center gap-2 shadow-sm transition-colors shrink-0 cursor-pointer whitespace-nowrap"
-          >
-            <span>VISIT HELP &amp; SUPPORT</span>
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
+            <Link
+              to="/contact"
+              className="px-6 py-3.5 rounded-lg bg-[#B89A63] hover:bg-[#c8aa74] text-[#292D29] font-bold text-xs uppercase tracking-widest flex items-center gap-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>CONTACT US</span>
+            </Link>
+            <Link
+              to="/faq"
+              className="px-5 py-3.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F7F5EF] font-bold text-xs uppercase tracking-widest flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap border border-white/20"
+            >
+              <span>HELP &amp; FAQ</span>
+            </Link>
+          </div>
         </div>
       </div>
     </div>

@@ -2,9 +2,9 @@
 
 @layer base {
   :root {
-    --font-serif: 'Cormorant Garamond', Georgia, serif;
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-display: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+    --font-serif: 'Jost', 'Cormorant Garamond', Georgia, serif;
+    --font-sans: 'Jost', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Jost', 'Cinzel', sans-serif;
 
     --color-charcoal: #10110F;
     --color-forest: #183D27;
@@ -32,11 +32,8 @@
     font-family: var(--font-display);
   }
 
-  /* Scoped customer-facing storefront typography & warm ivory / deep forest green / sage palette */
+  /* Scoped customer-facing storefront warm ivory / deep forest green / sage palette (inherits dynamic --font-* from :root) */
   .storefront-theme {
-    --font-serif: 'DM Serif Display', Georgia, serif;
-    --font-sans: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-display: 'DM Serif Display', Georgia, serif;
     --sf-ivory: #F7F5EF;
     --sf-white: #FFFFFF;
     --sf-forest: #254735;

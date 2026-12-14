@@ -310,9 +310,9 @@ export const DEFAULT_BRAND_LOGO: BrandLogoConfig = {
 };
 
 export const DEFAULT_THEME_FONT: ThemeFontConfig = {
-  serifFont: 'Cormorant Garamond',
-  sansFont: 'Plus Jakarta Sans',
-  displayFont: 'Cinzel',
+  serifFont: 'Jost',
+  sansFont: 'Jost',
+  displayFont: 'Jost',
 };
 
 export const DEFAULT_FAQS: FaqItem[] = [
@@ -551,13 +551,13 @@ interface StoreContentContextType {
 const StoreContentContext = createContext<StoreContentContextType | undefined>(undefined);
 
 const PRODUCTS_STORAGE_KEY = 'titan_store_products_v9';
-const CONTENT_STORAGE_KEY = 'titan_store_content_v5';
+const CONTENT_STORAGE_KEY = 'titan_store_content_v6';
 const REVIEWS_STORAGE_KEY = 'titan_store_reviews_v5';
 const STORE_OFFERS_STORAGE_KEY = 'titan_store_offers_v1';
 const SPLASH_SEEN_KEY = 'titan_splash_seen_session';
 const LAST_SYNC_STORAGE_KEY = 'titan_last_mariadb_sync';
 
-// Immediately purge stale legacy storage keys on boot so live deployments reflect the latest images
+// Immediately purge stale legacy storage keys on boot so live deployments reflect the latest images & fonts
 try {
   const legacyKeys = [
     'titan_store_products_v1',
@@ -572,6 +572,7 @@ try {
     'titan_store_content_v2',
     'titan_store_content_v3',
     'titan_store_content_v4',
+    'titan_store_content_v5',
     'titan_firestore_write_quota_reached',
   ];
   legacyKeys.forEach((key) => localStorage.removeItem(key));
@@ -822,6 +823,26 @@ function addDeletedProductId(id: string) {
       try { localStorage.setItem(STORE_OFFERS_STORAGE_KEY, JSON.stringify(mergedOffers)); } catch {}
     }
     if (data.content && typeof data.content === 'object') {
+      const incomingContact = data.content.contact ? { ...data.content.contact } : undefined;
+      if (incomingContact) {
+        if (!incomingContact.instagramUrl || incomingContact.instagramUrl === 'https://instagram.com/titan_shilajit') {
+          incomingContact.instagramUrl = BRAND_CONTACT.instagramUrl;
+        }
+        if (!incomingContact.instagram || incomingContact.instagram === '@titan_shilajit') {
+          incomingContact.instagram = BRAND_CONTACT.instagram;
+        }
+      }
+      const incomingFooter = data.content.footer ? { ...data.content.footer } : undefined;
+      if (incomingFooter && (!incomingFooter.instagramUrl || incomingFooter.instagramUrl === 'https://instagram.com/titan_shilajit')) {
+        incomingFooter.instagramUrl = BRAND_CONTACT.instagramUrl;
+      }
+      const incomingFont = data.content.themeFont;
+      const isUntouchedLegacyDefaultFont =
+        incomingFont &&
+        incomingFont.serifFont === 'Cormorant Garamond' &&
+        incomingFont.sansFont === 'Plus Jakarta Sans' &&
+        incomingFont.displayFont === 'Cinzel';
+
       setContent((prev) => ({
         ...prev,
         ...data.content,
@@ -835,13 +856,16 @@ function addDeletedProductId(id: string) {
         },
         footer: {
           ...prev.footer,
-          ...(data.content.footer || {}),
+          ...(incomingFooter || {}),
           creditText: 'Designed by Supreme Ads',
           designedBy: 'Designed by Supreme Ads',
         },
-        contact: data.content.contact
-          ? { ...DEFAULT_CONTACT, ...(prev.contact || {}), ...data.content.contact }
+        contact: incomingContact
+          ? { ...DEFAULT_CONTACT, ...(prev.contact || {}), ...incomingContact }
           : (prev.contact || DEFAULT_CONTACT),
+        themeFont: isUntouchedLegacyDefaultFont
+          ? prev.themeFont || DEFAULT_THEME_FONT
+          : incomingFont || prev.themeFont || DEFAULT_THEME_FONT,
       }));
     }
     setIsFirebaseSynced(true);
@@ -1638,19 +1662,34 @@ function addDeletedProductId(id: string) {
     return productOk;
   };
 
-  // Dynamic Font CSS Variables
+  // Dynamic Font CSS Variables (supports both geometric sans like Jost and classic serifs)
   useEffect(() => {
     const fonts = content.themeFont || DEFAULT_THEME_FONT;
+    const sansFonts = new Set([
+      'Jost',
+      'DM Sans',
+      'Plus Jakarta Sans',
+      'Outfit',
+      'Manrope',
+      'Inter',
+      'Montserrat',
+      'Syne',
+    ]);
+    const formatFontVar = (name: string) =>
+      sansFonts.has(name)
+        ? `"${name}", ui-sans-serif, system-ui, -apple-system, sans-serif`
+        : `"${name}", Georgia, serif`;
+
     if (typeof document !== 'undefined') {
       const root = document.documentElement;
       if (fonts.serifFont) {
-        root.style.setProperty('--font-serif', `"${fonts.serifFont}", Georgia, serif`);
+        root.style.setProperty('--font-serif', formatFontVar(fonts.serifFont));
       }
       if (fonts.sansFont) {
-        root.style.setProperty('--font-sans', `"${fonts.sansFont}", ui-sans-serif, system-ui, sans-serif`);
+        root.style.setProperty('--font-sans', formatFontVar(fonts.sansFont));
       }
       if (fonts.displayFont) {
-        root.style.setProperty('--font-display', `"${fonts.displayFont}", serif`);
+        root.style.setProperty('--font-display', formatFontVar(fonts.displayFont));
       }
     }
   }, [content.themeFont]);

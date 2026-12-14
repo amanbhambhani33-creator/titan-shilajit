@@ -285,3 +285,64 @@ test("Lab reports API enforces auth on upload, returns 404 JSON when missing, an
     server.close();
   }
 });
+
+test("SEO & Agentic endpoints serve Content-Signal, lastmod, llms.txt, Markdown, Link header, MCP card, and real 404s", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const robots = await fetch(`${baseUrl}/robots.txt`);
+    assert.equal(robots.status, 200);
+    const robotsText = await robots.text();
+    assert.match(robotsText, /Content-Signal:\s*search=yes,\s*ai-train=no/);
+
+    const sitemap = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(sitemap.status, 200);
+    const sitemapText = await sitemap.text();
+    const urlCount = (sitemapText.match(/<url>/g) || []).length;
+    const lastmodCount = (sitemapText.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g) || []).length;
+    assert.ok(urlCount >= 10);
+    assert.equal(lastmodCount, urlCount);
+
+    const llms = await fetch(`${baseUrl}/llms.txt`);
+    assert.equal(llms.status, 200);
+    const llmsText = await llms.text();
+    assert.match(llmsText, /^# Titan Shilajit/m);
+    assert.match(llmsText, /^> /m);
+    assert.match(llmsText, /\[About Us\]\(https:\/\/srtwellbeing\.com\/about\)/);
+    assert.match(llmsText, /\[Contact Us\]\(https:\/\/srtwellbeing\.com\/contact\)/);
+
+    const mdHome = await fetch(`${baseUrl}/`, { headers: { Accept: "text/markdown" } });
+    assert.equal(mdHome.status, 200);
+    assert.match(mdHome.headers.get("content-type") || "", /^text\/markdown/);
+    assert.match(mdHome.headers.get("link") || "", /rel="alternate"/);
+    const mdBody = await mdHome.text();
+    assert.match(mdBody, /^# Titan Shilajit/m);
+
+    const card = await fetch(`${baseUrl}/.well-known/mcp/server-card.json`);
+    assert.equal(card.status, 200);
+    const cardJson = await card.json();
+    assert.ok(cardJson.name);
+    assert.ok(cardJson.version);
+    assert.ok(cardJson.endpoint);
+    assert.ok(cardJson.capabilities?.tools);
+
+    const mcpList = await fetch(`${baseUrl}/api/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    assert.equal(mcpList.status, 200);
+    const mcpListJson = await mcpList.json();
+    assert.ok(Array.isArray(mcpListJson.result?.tools));
+    assert.ok(mcpListJson.result.tools.length >= 3);
+
+    const notFound = await fetch(`${baseUrl}/non-existent-route-qa-404`);
+    assert.equal(notFound.status, 404);
+    assert.match(notFound.headers.get("link") || "", /\/llms\.txt/);
+
+    const missingProduct = await fetch(`${baseUrl}/product/non-existent-slug-qa`);
+    assert.equal(missingProduct.status, 404);
+  } finally {
+    server.close();
+  }
+});
+

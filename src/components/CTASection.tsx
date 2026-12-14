@@ -1,8 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Instagram } from 'lucide-react';
+import { BRAND_CONTACT, getStoredBrandContact } from '../data/content';
+import { useStoreContent } from '../context/StoreContentContext';
 
 export const CTASection: React.FC = () => {
+  const { content } = useStoreContent();
+  const contact = content.contact || getStoredBrandContact();
+  const instagramUrl = contact.instagramUrl || BRAND_CONTACT.instagramUrl;
+
   return (
     <section id="final-cta-section" className="py-16 sm:py-24 bg-[#F7F5EF] text-[#292D29] relative overflow-hidden">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10">
@@ -30,12 +36,30 @@ export const CTASection: React.FC = () => {
               <ArrowRight className="w-4 h-4" />
             </Link>
 
+            <a
+              id="final-cta-instagram-btn"
+              href={instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-7 py-3.5 rounded-md bg-transparent hover:bg-[#FFFFFF]/10 text-[#F7F5EF] font-sans font-bold text-xs uppercase tracking-[0.16em] flex items-center justify-center gap-2 border border-[#F7F5EF]/35 transition-colors whitespace-nowrap"
+            >
+              <Instagram className="w-4 h-4 text-[#B89A63]" />
+              <span>Follow on Instagram</span>
+            </a>
+
             <Link
               to="/wellness-assessment"
               className="px-7 py-3.5 rounded-md bg-transparent hover:bg-[#FFFFFF]/10 text-[#F7F5EF] font-sans font-bold text-xs uppercase tracking-[0.16em] flex items-center justify-center gap-2 border border-[#F7F5EF]/35 transition-colors whitespace-nowrap"
             >
               <span>Wellness Assessment</span>
             </Link>
+          </div>
+
+          <div className="mt-7 pt-5 border-t border-[#FFFFFF]/15 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-[#F7F5EF]/80">
+            <Link to="/about" className="hover:text-[#B89A63] underline">About Titan</Link>
+            <Link to="/contact" className="hover:text-[#B89A63] underline">Contact Us</Link>
+            <Link to="/terms-and-conditions" className="hover:text-[#B89A63] underline">Terms &amp; Conditions</Link>
+            <Link to="/privacy-policy" className="hover:text-[#B89A63] underline">Privacy Policy</Link>
           </div>
         </div>
       </div>

@@ -15,6 +15,18 @@ import productsRouter from "./routes/products.js";
 import ordersRouter from "./routes/orders.js";
 import usersRouter from "./routes/users.js";
 import storeRouter from "./routes/store.js";
+import {
+  LINK_HEADER_VALUE,
+  isKnownFrontendRoute,
+  prefersMarkdown,
+  isViteInternalPath,
+  getMcpServerCard,
+  handleMcpRequest,
+  buildMarkdownForPath,
+  build404Html,
+  readPublicTextFile,
+  normalizePathname,
+} from "./seo.js";
 
 export function createServerApp() {
   const app = express();
@@ -169,7 +181,8 @@ export function createServerApp() {
     return res.status(dbStatus.ok ? 200 : 503).json(payload);
   });
 
-  // Core REST endpoints
+  // Core REST & Agentic MCP endpoints
+  app.all("/api/mcp", handleMcpRequest);
   app.use("/api/products", productsRouter);
   app.use("/api/orders", ordersRouter);
   app.use("/api/users", usersRouter);
@@ -178,6 +191,97 @@ export function createServerApp() {
   // Explicit 404 for unknown /api routes
   app.use("/api/*", (_req, res) => {
     return res.status(404).json({ success: false, error: "API endpoint not found." });
+  });
+
+  // Machine-readable Discovery, SEO & Agentic Web endpoints
+  app.get("/.well-known/mcp/server-card.json", (req, res) => {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.setHeader("Link", LINK_HEADER_VALUE);
+    return res.status(200).json(getMcpServerCard(req));
+  });
+
+  app.get("/robots.txt", (_req, res) => {
+    const content =
+      readPublicTextFile("robots.txt") ||
+      "User-agent: *\nAllow: /\nContent-Signal: search=yes, ai-train=no\nSitemap: https://srtwellbeing.com/sitemap.xml\n";
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Link", LINK_HEADER_VALUE);
+    return res.status(200).send(content);
+  });
+
+  app.get("/sitemap.xml", (_req, res) => {
+    const content = readPublicTextFile("sitemap.xml");
+    if (!content) return res.status(404).end();
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Link", LINK_HEADER_VALUE);
+    return res.status(200).send(content);
+  });
+
+  app.get("/llms.txt", (_req, res) => {
+    const content = readPublicTextFile("llms.txt");
+    if (!content) return res.status(404).end();
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Link", LINK_HEADER_VALUE);
+    return res.status(200).send(content);
+  });
+
+  app.get("/index.md", (_req, res) => {
+    const md = buildMarkdownForPath("/");
+    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+    res.setHeader("Vary", "Accept");
+    res.setHeader("Link", LINK_HEADER_VALUE);
+    return res.status(200).send(md);
+  });
+
+  // Enforce RFC 8288 Link header, Accept: text/markdown negotiation, and real HTTP 404 on unknown routes
+  app.use(async (req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const pathname = normalizePathname(req.path);
+    if (pathname.startsWith("/api") || isViteInternalPath(pathname)) {
+      return next();
+    }
+
+    // Pass through genuine existing files in public/ or dist/ (e.g. favicon, icons)
+    const rel = pathname.replace(/^\/+/, "");
+    if (rel) {
+      const pubCandidate = path.resolve(process.cwd(), "public", rel);
+      const distCandidate = path.resolve(process.cwd(), "dist", rel);
+      if (
+        (fs.existsSync(pubCandidate) && fs.statSync(pubCandidate).isFile()) ||
+        (fs.existsSync(distCandidate) && fs.statSync(distCandidate).isFile())
+      ) {
+        return next();
+      }
+    }
+
+    res.setHeader("Link", LINK_HEADER_VALUE);
+    res.setHeader("Vary", "Accept");
+
+    const known = await isKnownFrontendRoute(pathname);
+    if (!known) {
+      res.setHeader("Cache-Control", "no-store");
+      if (prefersMarkdown(req)) {
+        res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+        return res.status(404).send(`# 404 — Page Not Found\n\nThe requested path \`${pathname}\` was not found on Titan Shilajit.\n`);
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.status(404).send(build404Html(pathname));
+    }
+
+    if (prefersMarkdown(req)) {
+      const md = buildMarkdownForPath(pathname);
+      if (!md) {
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+        return res.status(404).send(`# 404 — Page Not Found\n`);
+      }
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache");
+      return res.status(200).send(md);
+    }
+
+    return next();
   });
 
   // Centralized error handler (handles JSON syntax errors, 413 payload limits, and internal errors without stack leaks)
@@ -257,9 +361,18 @@ export function mountStaticFrontend(app) {
     );
     // Return crisp 404 for missing media/asset files instead of SPA index.html
     app.use(["/uploads", "/assets"], (_req, res) => res.status(404).end());
-    app.get("*", (_req, res) => {
+    app.get("*", async (req, res) => {
+      const pathname = normalizePathname(req.path);
+      const known = await isKnownFrontendRoute(pathname);
+      res.setHeader("Link", LINK_HEADER_VALUE);
+      res.setHeader("Vary", "Accept");
+      if (!known) {
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.status(404).send(build404Html(pathname));
+      }
       res.setHeader("Cache-Control", "no-cache");
-      res.sendFile(distIndex);
+      return res.sendFile(distIndex);
     });
   } else {
     app.get("*", (_req, res) => {

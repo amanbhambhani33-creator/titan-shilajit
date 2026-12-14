@@ -7,6 +7,7 @@ import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { trackPageView } from './utils/metaPixel';
+import { registerWebMcpTools } from './utils/webmcp';
 import { HomePage } from './pages/HomePage';
 
 // Lazy-loaded pages & overlays (excluded from initial storefront mobile bundle)
@@ -24,8 +25,10 @@ const WellnessAssessmentPage = lazy(() =>
   import('./pages/WellnessAssessmentPage').then((m) => ({ default: m.WellnessAssessmentPage }))
 );
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
 const FaqPage = lazy(() => import('./pages/FaqPage').then((m) => ({ default: m.FaqPage })));
 const PolicyPage = lazy(() => import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 const CheckoutPage = lazy(() =>
   import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
 );
@@ -58,6 +61,18 @@ const PageRouteFallback: React.FC = () => (
   </div>
 );
 
+const WebMcpBridge: React.FC = () => {
+  const { products } = useStoreContent();
+  const productsRef = React.useRef(products);
+  productsRef.current = products;
+
+  React.useEffect(() => {
+    registerWebMcpTools(() => productsRef.current);
+  }, []);
+
+  return null;
+};
+
 export const App: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const location = useLocation();
@@ -74,6 +89,9 @@ export const App: React.FC = () => {
     <AuthProvider>
       <StoreContentProvider>
         <CartProvider>
+          {/* Register WebMCP browser tools when supported */}
+          <WebMcpBridge />
+
           {/* On-demand splash intro screen (only mounts motion/react when triggered) */}
           <LazySplashWrapper />
 
@@ -102,6 +120,7 @@ export const App: React.FC = () => {
                   <Route path="/shilajit-guide" element={<ShilajitGuidePage />} />
                   <Route path="/wellness-assessment" element={<WellnessAssessmentPage />} />
                   <Route path="/about" element={<AboutPage />} />
+                  <Route path="/contact" element={<ContactPage />} />
                   <Route path="/faq" element={<FaqPage />} />
                   <Route path="/faqs" element={<FaqPage />} />
                   <Route path="/checkout" element={<CheckoutPage />} />
@@ -117,7 +136,7 @@ export const App: React.FC = () => {
                   {/* Obscure and protect admin desk: redirect legacy /admin and /admin-desk to storefront */}
                   <Route path="/admin-desk" element={<Navigate to="/" replace />} />
                   <Route path="/admin" element={<Navigate to="/" replace />} />
-                  <Route path="*" element={<HomePage />} />
+                  <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
             </main>

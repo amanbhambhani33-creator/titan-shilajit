@@ -110,6 +110,35 @@ export const PolicyPage: React.FC = () => {
           ),
         };
 
+      case '/terms-and-conditions':
+        return {
+          title: 'Terms & Conditions',
+          icon: <FileText className="w-8 h-8 text-[#254735]" />,
+          content: (
+            <div className="space-y-4 text-sm text-[#747970] leading-relaxed">
+              <p>
+                Welcome to <strong>Titan Shilajit (SRT Wellbeing)</strong>, operated by <strong>Shiv Ram Traders</strong> ({contact.address || BRAND_CONTACT.address}). By accessing <strong>srtwellbeing.com</strong> or placing an order, you agree to the terms outlined below.
+              </p>
+              <h3 className="font-serif font-normal text-lg text-[#292D29]">1. Product Authenticity &amp; Pricing</h3>
+              <p>
+                All prices are listed in Indian Rupees (INR) inclusive of applicable taxes unless stated otherwise. Prepaid discount offers and first-order coupon codes (such as <strong>FIRST50</strong>) apply strictly as displayed at checkout.
+              </p>
+              <h3 className="font-serif font-normal text-lg text-[#292D29]">2. Order Fulfillment, 6-Hour Cancellation &amp; 24-Hour Returns</h3>
+              <p>
+                Orders ship across India via Delhivery Express within 24–48 business hours. Customers may cancel within <strong>6 hours</strong> of order placement or report transit damage/broken seals within <strong>24 hours of delivery</strong> under our <Link to="/refund-policy" className="text-[#254735] font-semibold underline">Returns &amp; Cancellations Policy</Link>.
+              </p>
+              <h3 className="font-serif font-normal text-lg text-[#292D29]">3. Responsible Supplement Use</h3>
+              <p>
+                Titan Shilajit products are natural dietary wellness supplements intended for adult use as directed and are not intended to diagnose, treat, cure, or prevent any disease.
+              </p>
+              <h3 className="font-serif font-normal text-lg text-[#292D29]">4. Governing Law &amp; Support</h3>
+              <p>
+                These Terms &amp; Conditions are governed by the laws of India with jurisdiction in New Delhi. For support, email <strong>{contact.email || BRAND_CONTACT.email}</strong> or call <strong>{activePhoneDisplay}</strong>.
+              </p>
+            </div>
+          ),
+        };
+
       case '/disclaimer':
       default:
         return {

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://modelcontextprotocol.io/schemas/server-card/v1.json",
+  "name": "titan-shilajit-storefront",
+  "title": "Titan Shilajit (SRT Wellbeing) Catalog & Serviceability MCP Server",
+  "version": "1.0.0",
+  "protocolVersion": "2025-03-26",
+  "description": "Read-only Model Context Protocol server for Titan Pure Himalayan Shilajit Resin and Honey Sticks product catalog, pack pricing (INR), NABL purity information, and Pan-India Delhivery serviceability.",
+  "endpoint": "https://srtwellbeing.com/api/mcp",
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://srtwellbeing.com/api/mcp"
+  },
+  "serverInfo": {
+    "name": "titan-shilajit-storefront",
+    "version": "1.0.0"
+  },
+  "homepage": "https://srtwellbeing.com/",
+  "documentationUrl": "https://srtwellbeing.com/llms.txt",
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    },
+    "resources": {
+      "subscribe": false,
+      "listChanged": false
+    }
+  },
+  "authentication": {
+    "required": false
+  },
+  "tools": [
+    {
+      "name": "search_products",
+      "description": "Search Titan Shilajit catalog products by name, category (resin, honey-sticks), or wellness benefit."
+    },
+    {
+      "name": "get_product_details",
+      "description": "Get detailed pricing, pack variants (Trial, Popular, Value), Fulvic Acid specs, and NABL testing info for a product slug."
+    },
+    {
+      "name": "check_delivery_pincode",
+      "description": "Check Pan-India Delhivery Express delivery availability and estimated dispatch timeline for a 6-digit Indian PIN code."
+    }
+  ]
+}

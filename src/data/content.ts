@@ -6,8 +6,8 @@ export const BRAND_CONTACT = {
   phoneDisplay: '99584 74229',
   whatsappNumber: '919958474229',
   email: 'concierge@titanshilajit.com',
-  instagram: '@titan_shilajit',
-  instagramUrl: 'https://instagram.com/titan_shilajit',
+  instagram: '@srtwellbeing.official',
+  instagramUrl: 'https://www.instagram.com/srtwellbeing.official?gwpx=NGV3OWgxOHVybnJy',
   facebookUrl: 'https://facebook.com/titanshilajit',
   location: 'Delhi, India',
   address: 'Shiv Ram Traders, Delhi, India - 110006',
@@ -20,17 +20,26 @@ export const BRAND_CONTACT = {
  */
 export function getStoredBrandContact() {
   try {
-    const raw = localStorage.getItem('titan_store_content_v5');
+    const raw = localStorage.getItem('titan_store_content_v6');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed.contact) {
+        const storedIg = parsed.contact.instagramUrl;
+        const igUrl =
+          !storedIg || storedIg === 'https://instagram.com/titan_shilajit'
+            ? BRAND_CONTACT.instagramUrl
+            : storedIg;
         return {
           ...BRAND_CONTACT,
           ...parsed.contact,
           phoneRaw: parsed.contact.phoneRaw || parsed.contact.whatsappNumber || BRAND_CONTACT.phoneRaw,
           phoneDisplay: parsed.contact.phoneDisplay || parsed.contact.phone || BRAND_CONTACT.phoneDisplay,
           address: parsed.contact.address || parsed.contact.location || BRAND_CONTACT.address,
-          instagramUrl: parsed.contact.instagramUrl || BRAND_CONTACT.instagramUrl,
+          instagram:
+            !parsed.contact.instagram || parsed.contact.instagram === '@titan_shilajit'
+              ? BRAND_CONTACT.instagram
+              : parsed.contact.instagram,
+          instagramUrl: igUrl,
           facebookUrl: parsed.contact.facebookUrl || BRAND_CONTACT.facebookUrl,
         };
       }

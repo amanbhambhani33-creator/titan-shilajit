@@ -90,19 +90,18 @@ export const Footer: React.FC = () => {
                   'Titan Shilajit brings the ancient strength of pure Himalayan Shilajit into the rhythm of modern life. Naturally rich, traditionally purified, and lab-tested for uncompromising daily vitality.'}
               </p>
 
-              <div className="flex items-center gap-3 pt-1">
-                {contact.instagramUrl && (
-                  <a
-                    href={contact.instagramUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Follow Titan Shilajit on Instagram"
-                    title="Follow us on Instagram"
-                    className="w-9 h-9 rounded-full border border-[#FFFFFF]/25 flex items-center justify-center text-[#B89A63] hover:border-[#B89A63] hover:bg-[#FFFFFF]/10 transition-colors"
-                  >
-                    <Instagram className="w-4 h-4" />
-                  </a>
-                )}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <a
+                  href={contact.instagramUrl || BRAND_CONTACT.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow SRT Wellbeing & Titan Shilajit on Instagram"
+                  title="Follow us on Instagram"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-[#B89A63]/60 text-[#B89A63] hover:border-[#FFFFFF] hover:text-[#FFFFFF] hover:bg-[#FFFFFF]/10 transition-colors text-xs font-semibold"
+                >
+                  <Instagram className="w-4 h-4" />
+                  <span>{contact.instagram || BRAND_CONTACT.instagram}</span>
+                </a>
                 {contact.facebookUrl && (
                   <a
                     href={contact.facebookUrl}
@@ -206,6 +205,11 @@ export const Footer: React.FC = () => {
                 <li>
                   <Link to="/about" className="hover:text-[#B89A63] transition-colors">
                     About Our Brand
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/contact" className="hover:text-[#B89A63] transition-colors">
+                    Contact Us
                   </Link>
                 </li>
                 <li>

@@ -40,10 +40,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
     { name: 'Home', path: '/' },
     { name: 'Shop', path: '/shop' },
     { name: 'Why Titan', path: '/why-titan' },
-    { name: 'Shilajit Guide', path: '/shilajit-guide' },
-    { name: 'FAQ', path: '/faq' },
-    { name: 'Wellness Assessment', path: '/wellness-assessment', highlight: true },
+    { name: 'Guide', path: '/shilajit-guide' },
+    { name: 'Wellness Quiz', path: '/wellness-assessment', highlight: true },
     { name: 'About', path: '/about' },
+    { name: 'Contact', path: '/contact' },
+    { name: 'FAQ', path: '/faq' },
   ];
 
   return (
@@ -118,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-6 xl:gap-7 text-[11px] font-semibold tracking-[0.14em] uppercase">
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-[11px] font-semibold tracking-[0.12em] uppercase">
             {navLinks.map((link) => {
               const isActive = location.pathname === link.path;
               return (
