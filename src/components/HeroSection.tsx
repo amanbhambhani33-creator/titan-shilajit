@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
 import { useStoreContent, DEFAULT_HERO_PICTURES } from '../context/StoreContentContext';
 import { HeroSlideImage } from '../types';
 import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
@@ -18,14 +18,11 @@ export const HeroSection: React.FC = () => {
   const [isHovered, setIsHovered] = useState(false);
   const [aspectRatios, setAspectRatios] = useState<Record<string, number>>({});
 
-  // Touch gesture state for mobile swiping
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
 
-  // Slow, relaxed carousel speed (7.5s - 8s default, leisurely pace)
   const duration = Math.max(5000, hero.autoplayInterval || 7500);
 
-  // Measure natural image aspect ratio to automatically adjust mobile container
   const handleImageLoaded = (key: string | number, e: React.SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget;
     if (img.naturalWidth && img.naturalHeight) {
@@ -37,7 +34,6 @@ export const HeroSection: React.FC = () => {
     }
   };
 
-  // Next and Prev handlers
   const handleNext = useCallback(() => {
     setCurrentSlide((curr) => (curr + 1) % slides.length);
   }, [slides.length]);
@@ -50,7 +46,6 @@ export const HeroSection: React.FC = () => {
     setCurrentSlide(idx);
   };
 
-  // Autoplay timer: gently pauses when hovered
   useEffect(() => {
     if (isHovered || slides.length <= 1) return;
 
@@ -61,7 +56,6 @@ export const HeroSection: React.FC = () => {
     return () => clearInterval(timer);
   }, [isHovered, duration, slides.length, handleNext]);
 
-  // Touch swipe listeners
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.targetTouches[0].clientX;
   };
@@ -73,26 +67,19 @@ export const HeroSection: React.FC = () => {
   const handleTouchEnd = () => {
     if (!touchStartX.current || !touchEndX.current) return;
     const distance = touchStartX.current - touchEndX.current;
-    const isLeftSwipe = distance > 45;
-    const isRightSwipe = distance < -45;
-
-    if (isLeftSwipe) {
+    if (distance > 45) {
       handleNext();
-    } else if (isRightSwipe) {
+    } else if (distance < -45) {
       handlePrev();
     }
-
     touchStartX.current = null;
     touchEndX.current = null;
   };
 
   const activeSlide = slides[currentSlide] || slides[0];
   const isSlideEffect = hero.transitionEffect === 'slide';
-
-  // Words overlay toggle (defaults to false = NO words, only picture transition)
   const showWords = Boolean(hero.showWords);
 
-  // Resolve responsive aspect ratio from natural banner dimensions
   const activeKey = activeSlide.id || String(currentSlide);
   const detectedRatio = aspectRatios[activeKey] || aspectRatios[String(currentSlide)] || (16 / 9);
 
@@ -102,14 +89,12 @@ export const HeroSection: React.FC = () => {
   else if (mobileRatioSetting === '4/3') resolvedAspect = 4 / 3;
   else if (mobileRatioSetting === '1/1') resolvedAspect = 1;
   else if (mobileRatioSetting === '4/5') resolvedAspect = 4 / 5;
-  // Guard ratio between 0.65 and 2.6 so extreme panoramas or tall banners remain cleanly bounded
   resolvedAspect = Math.max(0.65, Math.min(2.6, resolvedAspect));
 
   const bannerFit = hero.mobileFit || 'auto';
   const isFullBleedCover = bannerFit === 'cover';
   const isContainAura = bannerFit === 'contain';
 
-  // Helper to resolve product specific target URL
   const getProductTargetUrl = (slide: HeroSlideImage, index: number): string => {
     if (slide.linkUrl && slide.linkUrl.startsWith('/product/')) {
       return slide.linkUrl;
@@ -128,17 +113,17 @@ export const HeroSection: React.FC = () => {
   return (
     <section
       id="hero-picture-transition-section"
-      className="relative w-full bg-[#10110F] text-[#F7F3E8] overflow-hidden select-none"
+      className="relative w-full bg-[#F7F5EF] text-[#292D29] overflow-hidden select-none border-b border-[#E8E6DE]"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
       {/* Adaptive High-Clarity Picture Transition Stage */}
       <div
-        className={`group relative w-full overflow-hidden bg-[#0A0B0A] transition-[aspect-ratio,height] duration-500 ease-out ${
+        className={`group relative w-full overflow-hidden bg-[#F7F5EF] transition-[aspect-ratio,height] duration-500 ease-out ${
           isFullBleedCover
-            ? 'sm:h-[68vh] lg:h-[78vh] min-h-[200px] sm:min-h-[380px] max-h-[820px]'
-            : 'min-h-[190px] sm:min-h-[300px] max-h-[82vh]'
+            ? 'sm:h-[68vh] lg:h-[76vh] min-h-[200px] sm:min-h-[380px] max-h-[820px]'
+            : 'min-h-[190px] sm:min-h-[300px] max-h-[80vh]'
         }`}
         style={{
           aspectRatio: String(resolvedAspect),
@@ -146,11 +131,10 @@ export const HeroSection: React.FC = () => {
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
-        {/* Pictures Stack with Smooth Crossfade or Slide */}
         {slides.map((slide, index) => {
           const isActive = index === currentSlide;
-          const isNext = (index === (currentSlide + 1) % slides.length);
-          const isPrev = (index === (currentSlide - 1 + slides.length) % slides.length);
+          const isNext = index === (currentSlide + 1) % slides.length;
+          const isPrev = index === (currentSlide - 1 + slides.length) % slides.length;
           const targetUrl = getProductTargetUrl(slide, index);
           const shouldLoadEager = index === 0 || isActive || isNext || isPrev;
 
@@ -172,9 +156,8 @@ export const HeroSection: React.FC = () => {
                   : 'opacity-0 z-0 pointer-events-none'
               }`}
             >
-              {/* Subtle Ambient Backdrop ONLY when 'contain' aura mode is explicitly selected */}
               {isContainAura && (
-                <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-20 z-0">
+                <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-15 z-0">
                   <img
                     key={`bg-${normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}`}
                     src={normalizeImageUrl(slide.mobileImageUrl || slide.imageUrl)}
@@ -189,7 +172,6 @@ export const HeroSection: React.FC = () => {
                 </div>
               )}
 
-              {/* Main Crisp Foreground Banner Image with <picture> support */}
               <Link
                 to={targetUrl}
                 className="relative z-10 w-full h-full cursor-pointer flex items-center justify-center"
@@ -220,22 +202,22 @@ export const HeroSection: React.FC = () => {
           );
         })}
 
-        {/* Optional Words Overlay (Only shown if explicitly toggled on in admin, otherwise hidden) */}
+        {/* Optional Words Overlay (Shown ONLY when explicitly toggled on in Admin) */}
         {showWords && (
-          <div className="absolute inset-0 z-20 flex flex-col justify-end p-5 sm:p-12 lg:p-16 max-w-4xl mx-auto pointer-events-none bg-gradient-to-t from-[#10110F]/75 via-[#10110F]/20 to-transparent">
-            <span className="text-[#D4B66A] font-semibold text-xs tracking-[0.25em] uppercase mb-1 sm:mb-2">
+          <div className="absolute inset-0 z-20 flex flex-col justify-end p-5 sm:p-12 lg:p-16 max-w-4xl mx-auto pointer-events-none bg-gradient-to-t from-[#292D29]/70 via-[#292D29]/15 to-transparent">
+            <span className="text-[#F7F5EF] font-semibold text-xs tracking-[0.22em] uppercase mb-1 sm:mb-2">
               {hero.kicker}
             </span>
-            <h1 className="font-serif text-2xl sm:text-5xl lg:text-6xl font-bold leading-tight text-[#F7F3E8] mb-2 sm:mb-3">
+            <h1 className="font-serif text-2xl sm:text-5xl lg:text-6xl leading-tight text-[#FFFFFF] mb-2 sm:mb-3">
               {hero.headlineLine1} {hero.headlineLine2}
             </h1>
-            <p className="text-xs sm:text-base text-[#EEE8D7]/80 max-w-xl mb-4 sm:mb-6 line-clamp-3 sm:line-clamp-none">
+            <p className="text-xs sm:text-base text-[#F7F5EF]/90 max-w-xl mb-4 sm:mb-6 line-clamp-3 sm:line-clamp-none">
               {hero.description}
             </p>
             <div className="pointer-events-auto">
               <Link
                 to="/shop"
-                className="inline-flex items-center px-4 sm:px-6 py-2.5 sm:py-3 bg-[#B88A32] text-[#10110F] font-bold text-[11px] sm:text-xs tracking-widest uppercase hover:bg-[#D4B66A] transition-colors rounded-xs shadow-lg"
+                className="inline-flex items-center px-5 sm:px-6 py-2.5 sm:py-3 bg-[#254735] text-[#FFFFFF] font-semibold text-xs tracking-[0.14em] uppercase hover:bg-[#292D29] transition-colors rounded-md shadow-sm"
               >
                 <span>{hero.shopButtonText || 'Shop Collection'}</span>
               </Link>
@@ -243,14 +225,14 @@ export const HeroSection: React.FC = () => {
           </div>
         )}
 
-        {/* Desktop/Tablet Arrow Navigation (Hover visible) */}
+        {/* Desktop/Tablet Arrow Navigation */}
         {slides.length > 1 && (
           <>
             <button
               type="button"
               onClick={handlePrev}
               aria-label="Previous banner picture"
-              className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#10110F]/75 hover:bg-[#183D27] text-[#D4B66A] border border-[#B88A32]/50 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer shadow-lg"
+              className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#FFFFFF]/90 hover:bg-[#254735] text-[#254735] hover:text-[#FFFFFF] border border-[#E8E6DE] items-center justify-center opacity-0 group-hover:opacity-100 transition-all backdrop-blur-sm cursor-pointer shadow-sm"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -258,7 +240,7 @@ export const HeroSection: React.FC = () => {
               type="button"
               onClick={handleNext}
               aria-label="Next banner picture"
-              className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#10110F]/75 hover:bg-[#183D27] text-[#D4B66A] border border-[#B88A32]/50 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer shadow-lg"
+              className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-[#FFFFFF]/90 hover:bg-[#254735] text-[#254735] hover:text-[#FFFFFF] border border-[#E8E6DE] items-center justify-center opacity-0 group-hover:opacity-100 transition-all backdrop-blur-sm cursor-pointer shadow-sm"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -266,24 +248,24 @@ export const HeroSection: React.FC = () => {
         )}
       </div>
 
-      {/* Dedicated Controls & Featured Product Bar Docked Below Banner (Never covers banner image text) */}
-      <div className="w-full bg-[#10110F] border-t border-[#B88A32]/25 px-3 sm:px-6 lg:px-10 py-2.5 sm:py-3">
+      {/* Bright Docked Featured Product Bar */}
+      <div className="w-full bg-[#FFFFFF] border-t border-[#E8E6DE] px-3 sm:px-6 lg:px-10 py-2.5 sm:py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
           <Link
             to={getProductTargetUrl(activeSlide, currentSlide)}
-            className="inline-flex items-center gap-2 sm:gap-3 px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xs bg-[#181A16] hover:bg-[#183D27] text-[#F7F3E8] border border-[#B88A32]/45 transition-all group/badge min-w-0 max-w-full sm:max-w-md"
+            className="inline-flex items-center gap-2.5 sm:gap-3 px-3 py-1.5 rounded-md bg-[#F7F5EF] hover:bg-[#A8B59A]/20 text-[#292D29] border border-[#E8E6DE] transition-colors group/badge min-w-0 max-w-full sm:max-w-md"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[8.5px] sm:text-[9.5px] uppercase tracking-widest text-[#D4B66A] font-bold shrink-0">
-                FEATURED
+              <span className="text-[9.5px] uppercase tracking-[0.16em] text-[#B89A63] font-bold shrink-0">
+                Featured
               </span>
-              <span className="text-[11px] sm:text-xs font-serif font-bold text-[#F7F3E8] group-hover/badge:text-[#D4B66A] transition-colors truncate">
+              <span className="text-xs sm:text-sm font-serif text-[#292D29] group-hover/badge:text-[#254735] transition-colors truncate">
                 {activeSlide.title || 'Titan Pure Himalayan Shilajit'}
               </span>
             </div>
-            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-xs bg-[#B88A32] text-[#10110F] text-[9px] sm:text-[10px] font-black uppercase tracking-wider shrink-0 flex items-center gap-0.5 group-hover/badge:bg-[#E8CD82] transition-colors">
-              <span>BUY</span>
-              <span>&rarr;</span>
+            <span className="px-2.5 py-1 rounded bg-[#254735] text-[#FFFFFF] text-[10px] font-bold uppercase tracking-wider shrink-0 flex items-center gap-1 group-hover/badge:bg-[#292D29] transition-colors whitespace-nowrap">
+              <span>Shop</span>
+              <ArrowRight className="w-3 h-3 text-[#B89A63]" />
             </span>
           </Link>
 
@@ -293,11 +275,11 @@ export const HeroSection: React.FC = () => {
                 type="button"
                 onClick={handlePrev}
                 aria-label="Previous banner picture"
-                className="md:hidden w-7 h-7 rounded-full bg-[#181A16] border border-[#B88A32]/40 text-[#D4B66A] flex items-center justify-center"
+                className="md:hidden w-7 h-7 rounded-full bg-[#F7F5EF] border border-[#E8E6DE] text-[#254735] flex items-center justify-center cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="flex items-center gap-1.5 sm:gap-2 bg-[#181A16] px-2.5 py-1.5 rounded-full border border-[#B88A32]/35">
+              <div className="flex items-center gap-1.5 sm:gap-2 bg-[#F7F5EF] px-2.5 py-1.5 rounded-full border border-[#E8E6DE]">
                 {slides.map((_, idx) => (
                   <button
                     key={idx}
@@ -306,8 +288,8 @@ export const HeroSection: React.FC = () => {
                     aria-label={`Go to picture ${idx + 1}`}
                     className={`transition-all rounded-full cursor-pointer ${
                       currentSlide === idx
-                        ? 'w-5 sm:w-7 h-1.5 sm:h-2 bg-gradient-to-r from-[#B88A32] to-[#E8CD82]'
-                        : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/40 hover:bg-white/80'
+                        ? 'w-5 sm:w-7 h-1.5 sm:h-2 bg-[#254735]'
+                        : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-[#A8B59A] hover:bg-[#254735]/60'
                     }`}
                   />
                 ))}
@@ -316,7 +298,7 @@ export const HeroSection: React.FC = () => {
                 type="button"
                 onClick={handleNext}
                 aria-label="Next banner picture"
-                className="md:hidden w-7 h-7 rounded-full bg-[#181A16] border border-[#B88A32]/40 text-[#D4B66A] flex items-center justify-center"
+                className="md:hidden w-7 h-7 rounded-full bg-[#F7F5EF] border border-[#E8E6DE] text-[#254735] flex items-center justify-center cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>

@@ -16,7 +16,6 @@ export const TrustStrip: React.FC<TrustStripProps> = ({ className = '' }) => {
     { title: 'SLOW SUN-CURED 40 DAYS', subtitle: 'Preserved Bio-Active Trace Elements' },
   ];
 
-  // Ensure Triphala Purification & 70%+ Fulvic Acid are strictly reflected
   const items = baseItems.map((item) => {
     let title = item.title;
     if (title.includes('SURYA TAPI')) title = 'TRIPHALA PURIFICATION';
@@ -29,14 +28,13 @@ export const TrustStrip: React.FC<TrustStripProps> = ({ className = '' }) => {
       {items.map((item, idx) => (
         <React.Fragment key={`${prefix}-${idx}`}>
           <div className="inline-flex items-center shrink-0">
-            <span className="text-[10px] sm:text-xs text-[#EEE8D7] font-bold tracking-widest uppercase whitespace-nowrap">
+            <span className="text-[11px] text-[#F7F5EF] font-semibold tracking-[0.18em] uppercase whitespace-nowrap">
               {item.title}
             </span>
           </div>
 
-          {/* Symmetrically Centered Middle Dot Separator */}
           <div className="inline-flex items-center justify-center px-6 sm:px-10 shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#B88A32] shrink-0 opacity-80" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#B89A63] shrink-0" />
           </div>
         </React.Fragment>
       ))}
@@ -46,7 +44,7 @@ export const TrustStrip: React.FC<TrustStripProps> = ({ className = '' }) => {
   return (
     <section
       id="trust-strip-announcement-bar"
-      className={`h-12 sm:h-14 w-full bg-[#183D27] flex items-center border-y border-[#B88A32]/25 relative z-20 overflow-hidden select-none ${className}`}
+      className={`h-12 sm:h-14 w-full bg-[#254735] flex items-center border-y border-[#B89A63]/30 relative z-20 overflow-hidden select-none ${className}`}
       title="Titan Himalayan Purity & Quality Guarantees"
     >
       <div className="animate-marquee-left flex items-center whitespace-nowrap w-full">

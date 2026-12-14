@@ -1204,6 +1204,200 @@ router.get("/uploads/list", requireAdmin(), (_req, res) => {
 });
 
 // ============================================================================
+// GENUINE LABORATORY VERIFICATION PDF REPORTS (/uploads/lab-reports)
+// ============================================================================
+
+export function isValidPdfBuffer(buf) {
+  return Buffer.isBuffer(buf) && buf.length >= 5 && buf.subarray(0, 5).toString("ascii") === "%PDF-";
+}
+
+function getLabReportsSearchDirs() {
+  return Array.from(
+    new Set([
+      path.resolve(getUploadsDir(), "lab-reports"),
+      path.resolve(process.cwd(), "public/uploads/lab-reports"),
+      path.resolve(process.cwd(), "dist/uploads/lab-reports"),
+      path.resolve(process.cwd(), "uploads/lab-reports"),
+    ])
+  );
+}
+
+function sanitizeReportSlug(rawSlug) {
+  return String(rawSlug || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\.pdf$/i, "")
+    .replace(/[^a-z0-9_-]/g, "")
+    .slice(0, 100);
+}
+
+function readFirstBytes(filePath, count = 8) {
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const buf = Buffer.alloc(count);
+    const bytesRead = fs.readSync(fd, buf, 0, count, 0);
+    return buf.subarray(0, bytesRead);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function findGenuineLabReportFile(slugOrId) {
+  const safeKey = sanitizeReportSlug(slugOrId);
+  if (!safeKey) return null;
+
+  for (const dir of getLabReportsSearchDirs()) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      const candidatePath = resolveSafeUploadPath(dir, `${safeKey}.pdf`);
+      if (!fs.existsSync(candidatePath)) continue;
+      const stat = fs.statSync(candidatePath);
+      if (!stat.isFile() || stat.size < 10) continue;
+      const head = readFirstBytes(candidatePath, 8);
+      if (!isValidPdfBuffer(head)) continue;
+      return {
+        slug: safeKey,
+        filePath: candidatePath,
+        fileName: `${safeKey}.pdf`,
+        fileSizeBytes: stat.size,
+        updatedAt: stat.mtime.toISOString(),
+        downloadUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download`,
+        previewUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download?preview=1`,
+      };
+    } catch {
+      // skip unsafe or unreadable path
+    }
+  }
+  return null;
+}
+
+router.get("/lab-reports", async (_req, res) => {
+  try {
+    const metaMap = (await getSetting("lab_reports_meta", {})) || {};
+    const reportsBySlug = {};
+
+    for (const dir of getLabReportsSearchDirs()) {
+      if (!fs.existsSync(dir)) continue;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".pdf")) continue;
+        const safeKey = sanitizeReportSlug(entry.name);
+        if (!safeKey || reportsBySlug[safeKey]) continue;
+        const found = findGenuineLabReportFile(safeKey);
+        if (!found) continue;
+        const meta = metaMap[safeKey] && typeof metaMap[safeKey] === "object" ? metaMap[safeKey] : {};
+        reportsBySlug[safeKey] = {
+          slug: safeKey,
+          available: true,
+          fileName: found.fileName,
+          fileSizeBytes: found.fileSizeBytes,
+          updatedAt: found.updatedAt,
+          downloadUrl: found.downloadUrl,
+          previewUrl: found.previewUrl,
+          batchNumber: meta.batchNumber ? String(meta.batchNumber) : undefined,
+          reportDate: meta.reportDate ? String(meta.reportDate) : undefined,
+          labName: meta.labName ? String(meta.labName) : undefined,
+          title: meta.title ? String(meta.title) : undefined,
+          productName: meta.productName ? String(meta.productName) : undefined,
+        };
+      }
+    }
+
+    return res.json({
+      success: true,
+      reports: reportsBySlug,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get("/lab-reports/:slug/download", (req, res) => {
+  const safeKey = sanitizeReportSlug(req.params.slug);
+  if (!safeKey) {
+    return res.status(400).json({ success: false, error: "Invalid product identifier." });
+  }
+  const found = findGenuineLabReportFile(safeKey);
+  if (!found) {
+    return res.status(404).json({
+      success: false,
+      available: false,
+      error: "Laboratory report PDF has not been uploaded for this product yet.",
+    });
+  }
+
+  const isPreview = req.query.preview === "1" || req.query.preview === "true";
+  const downloadFilename = `Titan-Shilajit-${safeKey}-Lab-Report.pdf`;
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader(
+    "Content-Disposition",
+    `${isPreview ? "inline" : "attachment"}; filename="${downloadFilename}"`
+  );
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  return res.sendFile(found.filePath);
+});
+
+router.post("/lab-reports/upload", requireAdmin(), async (req, res) => {
+  try {
+    const { slug, base64Data, dataUrl, batchNumber, reportDate, labName, title, productName } = req.body || {};
+    const safeKey = sanitizeReportSlug(slug);
+    const rawInput = base64Data || dataUrl;
+    if (!safeKey || !rawInput || typeof rawInput !== "string") {
+      return res.status(400).json({ success: false, error: "Valid product slug and PDF file data are required." });
+    }
+    const rawBase64 = rawInput.includes(",") ? rawInput.split(",")[1] : rawInput;
+    const buffer = Buffer.from(rawBase64, "base64");
+    if (buffer.length < 10 || buffer.length > 12 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: "PDF file must be between 10B and 12MB." });
+    }
+    if (!isValidPdfBuffer(buffer)) {
+      return res.status(400).json({ success: false, error: "Invalid PDF file signature. Only genuine PDF documents are accepted." });
+    }
+
+    const labDir = path.resolve(getUploadsDir(), "lab-reports");
+    fs.mkdirSync(labDir, { recursive: true });
+    const destPath = resolveSafeUploadPath(labDir, `${safeKey}.pdf`);
+    fs.writeFileSync(destPath, buffer);
+
+    const metaEntry = {
+      batchNumber: batchNumber ? String(batchNumber).trim().slice(0, 80) : undefined,
+      reportDate: reportDate ? String(reportDate).trim().slice(0, 60) : undefined,
+      labName: labName ? String(labName).trim().slice(0, 160) : undefined,
+      title: title ? String(title).trim().slice(0, 180) : undefined,
+      productName: productName ? String(productName).trim().slice(0, 180) : undefined,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (isDbConfigured() && !isDbInCooldown()) {
+      try {
+        const existing = (await getSetting("lab_reports_meta", {})) || {};
+        await setSetting(
+          "lab_reports_meta",
+          { ...existing, [safeKey]: metaEntry },
+          req.adminAuth?.user?.email || "admin"
+        );
+      } catch {
+        // non-fatal if metadata cache isn't persisted yet
+      }
+    }
+
+    return res.json({
+      success: true,
+      slug: safeKey,
+      available: true,
+      fileName: `${safeKey}.pdf`,
+      fileSizeBytes: buffer.length,
+      downloadUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download`,
+      previewUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download?preview=1`,
+      ...metaEntry,
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message || "Lab report upload failed." });
+  }
+});
+
+// ============================================================================
 // GOOGLE SHEETS ORDER TRACKING CONFIG (Non-secret sheet link & tab metadata)
 // ============================================================================
 

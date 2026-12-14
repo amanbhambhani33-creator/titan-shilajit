@@ -16,24 +16,24 @@ export const ProductShowcaseSection: React.FC = () => {
     : products.filter((p) => p.category === selectedCategory);
 
   return (
-    <section id="collection-showcase-section" className="py-20 lg:py-28 bg-[#F7F3E8] text-[#10110F] relative border-b border-[#10110F]/5">
-      <div className="max-w-7xl mx-auto px-6 lg:px-10">
+    <section id="collection-showcase-section" className="py-16 lg:py-24 bg-[#F7F5EF] text-[#292D29] relative border-b border-[#E8E6DE]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 sm:mb-12">
           <div className="flex flex-col">
-            <span className="text-[#183D27] font-semibold text-xs tracking-[0.3em] uppercase block mb-3">
+            <span className="text-[#254735] font-bold text-xs tracking-[0.22em] uppercase block mb-2">
               Pure Himalayan Formulations
             </span>
-            <h2 className="font-serif text-3xl sm:text-5xl font-bold text-[#10110F] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-5xl text-[#292D29] tracking-tight">
               THE TITAN COLLECTION
             </h2>
-            <p className="text-xs sm:text-sm text-[#66704B] font-sans max-w-lg mt-2 font-light">
+            <p className="text-sm text-[#747970] font-sans max-w-lg mt-2 leading-relaxed">
               Explore our core Shilajit-based wellness range. Pure Grade-A resin and portable raw honey sticks.
             </p>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2 bg-[#EEE8D7]/80 p-1 rounded-sm border border-[#10110F]/5">
+          {/* Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#FFFFFF] p-1.5 rounded-lg border border-[#E8E6DE]">
             {(
               [
                 { id: 'all', label: 'All Products' },
@@ -45,10 +45,10 @@ export const ProductShowcaseSection: React.FC = () => {
               <button
                 key={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-4 py-2 rounded-xs text-[11px] font-bold tracking-widest uppercase transition-all ${
+                className={`px-3.5 py-2 rounded-md text-[11px] font-bold tracking-[0.12em] uppercase transition-colors cursor-pointer whitespace-nowrap ${
                   selectedCategory === cat.id
-                    ? 'bg-[#183D27] text-[#F7F3E8] shadow-xs'
-                    : 'text-[#10110F]/70 hover:text-[#10110F] hover:bg-black/5'
+                    ? 'bg-[#254735] text-[#FFFFFF]'
+                    : 'text-[#747970] hover:text-[#254735] hover:bg-[#F7F5EF]'
                 }`}
               >
                 {cat.label}
@@ -70,13 +70,13 @@ export const ProductShowcaseSection: React.FC = () => {
         </div>
 
         {/* Bottom CTA */}
-        <div className="mt-14 text-center">
+        <div className="mt-12 text-center">
           <Link
             to="/shop"
-            className="inline-flex items-center gap-3 px-8 py-4 rounded-sm bg-[#10110F] hover:bg-[#183D27] text-[#F7F3E8] text-xs font-bold tracking-[0.2em] uppercase shadow-md transition-colors"
+            className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-md bg-[#254735] hover:bg-[#292D29] text-[#FFFFFF] text-xs font-bold tracking-[0.16em] uppercase transition-colors"
           >
-            <span>VIEW COMPLETE CATALOG</span>
-            <ArrowRight className="w-4 h-4 text-[#D4B66A]" />
+            <span>View Complete Catalog</span>
+            <ArrowRight className="w-4 h-4 text-[#B89A63]" />
           </Link>
         </div>
       </div>

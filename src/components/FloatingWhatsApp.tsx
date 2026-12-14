@@ -42,7 +42,7 @@ export const FloatingWhatsApp: React.FC = () => {
         <button
           onClick={scrollToTop}
           aria-label="Scroll back to top"
-          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#10110F]/90 text-[#D4B66A] border border-[#B88A32]/30 backdrop-blur-md shadow-md flex items-center justify-center hover:bg-[#183D27] transition-all hover:scale-105 cursor-pointer"
+          className="w-10 h-10 rounded-full bg-white text-[#254735] border border-[#E8E6DE] shadow-md flex items-center justify-center hover:bg-[#254735] hover:text-white transition-all cursor-pointer"
         >
           <ArrowUp className="w-4 h-4" />
         </button>
@@ -56,12 +56,12 @@ export const FloatingWhatsApp: React.FC = () => {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Chat directly on WhatsApp with Titan Shilajit helpdesk"
-          className="w-12 h-12 sm:w-14 sm:h-14 bg-[#183D27] rounded-full flex items-center justify-center text-white shadow-2xl border-2 border-[#B88A32] hover:scale-105 hover:bg-[#10110F] transition-all group relative cursor-pointer"
+          className="w-12 h-12 sm:w-14 sm:h-14 bg-[#254735] rounded-full flex items-center justify-center text-white shadow-xl border-2 border-[#B89A63] hover:scale-105 hover:bg-[#1d392a] transition-all group relative cursor-pointer"
         >
-          <MessageCircle className="w-5 h-5 sm:w-6 sm:h-6 text-[#F7F3E8] group-hover:text-[#25D366] transition-colors" />
+          <MessageCircle className="w-5 h-5 sm:w-6 sm:h-6 text-[#F7F5EF] group-hover:text-[#25D366] transition-colors" />
 
           {/* Tooltip */}
-          <span className="hidden sm:block absolute right-16 px-3 py-1.5 rounded-sm bg-[#10110F] text-[#F7F3E8] text-[10px] font-bold tracking-widest uppercase border border-[#B88A32]/30 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+          <span className="hidden sm:block absolute right-16 px-3 py-1.5 rounded-md bg-[#254735] text-[#F7F5EF] text-[10px] font-bold tracking-widest uppercase border border-[#B89A63]/40 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
             Help & Support
           </span>
         </a>

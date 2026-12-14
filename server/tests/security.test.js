@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { createServerApp } from "../app.js";
 import {
@@ -13,7 +14,7 @@ import {
   verifyEnvRootSessionToken,
 } from "../middleware/auth.js";
 import { countCustomerActiveOrders } from "../routes/orders.js";
-import { detectImageFormatFromBytes } from "../routes/store.js";
+import { detectImageFormatFromBytes, isValidPdfBuffer } from "../routes/store.js";
 
 process.env.NODE_ENV = "test";
 process.env.DISABLE_REQUEST_LOGS = "true";
@@ -223,4 +224,64 @@ test("detectImageFormatFromBytes recognizes JPEG, PNG, WEBP, AVIF, and HEIF sign
   assert.equal(detectImageFormatFromBytes(Buffer.from("\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1")), "avif");
   assert.equal(detectImageFormatFromBytes(Buffer.from("\x00\x00\x00\x1cftypmif1\x00\x00\x00\x00mif1avif")), "avif");
   assert.equal(detectImageFormatFromBytes(Buffer.from("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00")), "heif");
+});
+
+test("isValidPdfBuffer strictly validates %PDF- magic signature", () => {
+  assert.equal(isValidPdfBuffer(Buffer.from("%PDF-1.4\n%test")), true);
+  assert.equal(isValidPdfBuffer(Buffer.from("<html>not a pdf</html>")), false);
+  assert.equal(isValidPdfBuffer(Buffer.from("")), false);
+  assert.equal(isValidPdfBuffer(null), false);
+});
+
+test("Lab reports API enforces auth on upload, returns 404 JSON when missing, and serves genuine PDFs securely", async () => {
+  const { server, baseUrl } = await startTestServer();
+  const labDir = path.resolve(process.cwd(), "public", "uploads", "lab-reports");
+  const testPdfPath = path.join(labDir, "__test_qa__.pdf");
+  const dirExistedBefore = fs.existsSync(labDir);
+
+  try {
+    const listRes = await fetch(`${baseUrl}/api/lab-reports`);
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.equal(listJson.success, true);
+    assert.equal(typeof listJson.reports, "object");
+
+    const missRes = await fetch(`${baseUrl}/api/lab-reports/titan-shilajit-resin/download`);
+    assert.equal(missRes.status, 404);
+    const missJson = await missRes.json();
+    assert.equal(missJson.available, false);
+
+    const traversalRes = await fetch(`${baseUrl}/api/lab-reports/${encodeURIComponent("../../.env")}/download`);
+    assert.ok([400, 404].includes(traversalRes.status));
+
+    const unauthUpload = await fetch(`${baseUrl}/api/lab-reports/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: "__test_qa__", base64Data: Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64") }),
+    });
+    assert.equal(unauthUpload.status, 401);
+
+    fs.mkdirSync(labDir, { recursive: true });
+    fs.writeFileSync(testPdfPath, Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"));
+
+    const populatedList = await fetch(`${baseUrl}/api/lab-reports`).then((r) => r.json());
+    assert.equal(populatedList.reports.__test_qa__?.available, true);
+
+    const dlRes = await fetch(`${baseUrl}/api/lab-reports/__test_qa__/download`);
+    assert.equal(dlRes.status, 200);
+    assert.equal(dlRes.headers.get("content-type"), "application/pdf");
+    assert.equal(dlRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(dlRes.headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.match(dlRes.headers.get("content-disposition") || "", /^attachment; filename="Titan-Shilajit-__test_qa__-Lab-Report\.pdf"/);
+
+    const previewRes = await fetch(`${baseUrl}/api/lab-reports/__test_qa__/download?preview=1`);
+    assert.equal(previewRes.status, 200);
+    assert.match(previewRes.headers.get("content-disposition") || "", /^inline;/);
+  } finally {
+    if (fs.existsSync(testPdfPath)) fs.unlinkSync(testPdfPath);
+    if (!dirExistedBefore && fs.existsSync(labDir)) {
+      try { fs.rmdirSync(labDir); } catch {}
+    }
+    server.close();
+  }
 });

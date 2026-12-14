@@ -106,8 +106,9 @@ export function createServerApp() {
   // Global baseline API rate limit (200 requests/min/IP)
   app.use("/api", rateLimit({ windowMs: 60_000, max: 200, keyPrefix: "global_api" }));
 
-  // Route-scoped body size limits: large limit ONLY for image upload / CMS sync, strict 256kb default elsewhere
+  // Route-scoped body size limits: large limit ONLY for image/lab-report upload & CMS sync, strict 256kb default elsewhere
   app.use("/api/upload-image", express.json({ limit: "15mb" }));
+  app.use("/api/lab-reports/upload", express.json({ limit: "15mb" }));
   app.use("/api/store-content/save", express.json({ limit: "2mb" }));
   app.use("/api/store-content/products", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "256kb" }));
@@ -122,7 +123,7 @@ export function createServerApp() {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
   const staticUploadOpts = {
-    maxAge: "7d",
+    maxAge: "1h",
     dotfiles: "deny",
     index: false,
     setHeaders: (res) => {

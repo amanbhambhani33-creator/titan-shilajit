@@ -550,20 +550,24 @@ interface StoreContentContextType {
 
 const StoreContentContext = createContext<StoreContentContextType | undefined>(undefined);
 
-const PRODUCTS_STORAGE_KEY = 'titan_store_products_v5';
+const PRODUCTS_STORAGE_KEY = 'titan_store_products_v9';
 const CONTENT_STORAGE_KEY = 'titan_store_content_v5';
 const REVIEWS_STORAGE_KEY = 'titan_store_reviews_v5';
 const STORE_OFFERS_STORAGE_KEY = 'titan_store_offers_v1';
 const SPLASH_SEEN_KEY = 'titan_splash_seen_session';
 const LAST_SYNC_STORAGE_KEY = 'titan_last_mariadb_sync';
 
-// Immediately purge stale legacy storage keys on boot so live Vercel deployments reflect the latest images
+// Immediately purge stale legacy storage keys on boot so live deployments reflect the latest images
 try {
   const legacyKeys = [
     'titan_store_products_v1',
     'titan_store_products_v2',
     'titan_store_products_v3',
     'titan_store_products_v4',
+    'titan_store_products_v5',
+    'titan_store_products_v6',
+    'titan_store_products_v7',
+    'titan_store_products_v8',
     'titan_store_content_v1',
     'titan_store_content_v2',
     'titan_store_content_v3',

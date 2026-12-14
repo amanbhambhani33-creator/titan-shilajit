@@ -129,35 +129,35 @@ export const WellnessAssessmentPage: React.FC = () => {
   };
 
   return (
-    <div id="wellness-assessment-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F3E8] text-[#10110F]">
+    <div id="wellness-assessment-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F5EF] text-[#292D29]">
       {/* Header Banner */}
       <div className="max-w-3xl mx-auto px-4 text-center mb-10">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#183D27]/10 text-[#183D27] text-xs font-bold tracking-[0.2em] uppercase mb-2">
-          <Award className="w-3.5 h-3.5 text-[#B88A32]" />
+        <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] uppercase text-[#254735] mb-2">
+          <Award className="w-4 h-4 text-[#B89A63]" />
           <span>PERSONALIZED HIMALAYAN ROUTINE</span>
         </div>
 
-        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#10110F]">
+        <h1 className="font-serif text-3xl sm:text-5xl font-normal text-[#292D29]">
           TITAN WELLNESS ASSESSMENT
         </h1>
 
-        <p className="text-xs sm:text-sm text-[#66704B] font-sans mt-2 max-w-xl mx-auto">
+        <p className="text-xs sm:text-sm text-[#747970] font-sans mt-2 max-w-xl mx-auto">
           Discover your ideal Titan formulation, timing, and morning ritual based on client-approved guidance and modern vitality principles.
         </p>
 
         {/* Safety Disclaimer Banner */}
-        <div className="mt-4 p-3 rounded-xs bg-[#183D27]/5 border border-[#183D27]/15 text-[11px] text-[#183D27] flex items-center justify-center gap-2">
+        <div className="mt-4 p-3 rounded-lg bg-[#A8B59A]/20 border border-[#A8B59A]/40 text-[11px] text-[#254735] flex items-center justify-center gap-2">
           <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span>Educational & product guidance tool only. Does not diagnose or prescribe treatment.</span>
+          <span>Educational &amp; product guidance tool only. Does not diagnose or prescribe treatment.</span>
         </div>
       </div>
 
       <div className="max-w-2xl mx-auto px-4 sm:px-6">
         {!result ? (
-          <div className="bg-white rounded-sm border border-[#10110F]/10 p-6 sm:p-10 shadow-sm">
+          <div className="bg-white rounded-xl border border-[#E8E6DE] p-6 sm:p-10 shadow-xs">
             {/* Step Progress Bar */}
-            <div className="flex items-center justify-between mb-8 pb-4 border-b border-[#10110F]/10">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#183D27]">
+            <div className="flex items-center justify-between mb-8 pb-4 border-b border-[#E8E6DE]">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#254735]">
                 Step {step} of 3
               </span>
               <div className="flex gap-2">
@@ -165,7 +165,7 @@ export const WellnessAssessmentPage: React.FC = () => {
                   <div
                     key={s}
                     className={`w-8 h-1.5 rounded-full transition-colors ${
-                      step >= s ? 'bg-[#183D27]' : 'bg-[#EEE8D7]'
+                      step >= s ? 'bg-[#254735]' : 'bg-[#E8E6DE]'
                     }`}
                   />
                 ))}
@@ -177,17 +177,17 @@ export const WellnessAssessmentPage: React.FC = () => {
               {step === 1 && (
                 <div className="space-y-6 animate-in fade-in">
                   <div>
-                    <h3 className="font-serif text-xl font-bold text-[#10110F]">
-                      Your Goals & Profile
+                    <h3 className="font-serif text-2xl font-normal text-[#292D29]">
+                      Your Goals &amp; Profile
                     </h3>
-                    <p className="text-xs text-[#66704B] mt-0.5">
+                    <p className="text-xs text-[#747970] mt-0.5">
                       Select what you wish to prioritize with your Titan Shilajit protocol.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#292D29] mb-1.5">
                         Your Name (Optional)
                       </label>
                       <input
@@ -195,18 +195,18 @@ export const WellnessAssessmentPage: React.FC = () => {
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                         placeholder="e.g. Rahul, Aman"
-                        className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm focus:outline-none focus:border-[#183D27]"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8E6DE] bg-[#F7F5EF] text-xs sm:text-sm focus:outline-none focus:border-[#254735]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#292D29] mb-1.5">
                         Age Group
                       </label>
                       <select
                         value={formData.age}
                         onChange={(e) => setFormData({ ...formData, age: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm focus:outline-none focus:border-[#183D27] bg-white"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8E6DE] bg-[#F7F5EF] text-xs sm:text-sm focus:outline-none focus:border-[#254735]"
                       >
                         <option value="">Select age range</option>
                         <option value="18-25">18–25 years</option>
@@ -219,7 +219,7 @@ export const WellnessAssessmentPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-2">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#292D29] mb-2">
                       Primary Wellness Objectives (Select 1 to 3)
                     </label>
                     <div className="grid grid-cols-1 gap-2.5">
@@ -230,14 +230,14 @@ export const WellnessAssessmentPage: React.FC = () => {
                             type="button"
                             key={goal}
                             onClick={() => handleGoalToggle(goal)}
-                            className={`p-3 rounded-xs border text-left text-xs sm:text-sm flex items-center justify-between transition-all ${
+                            className={`p-3.5 rounded-lg border text-left text-xs sm:text-sm flex items-center justify-between transition-colors cursor-pointer ${
                               isSelected
-                                ? 'bg-[#183D27] text-[#F7F3E8] border-[#183D27] font-semibold'
-                                : 'bg-[#F7F3E8]/60 text-[#10110F] border-[#10110F]/10 hover:border-[#183D27]'
+                                ? 'bg-[#254735] text-white border-[#254735] font-semibold'
+                                : 'bg-[#F7F5EF] text-[#292D29] border-[#E8E6DE] hover:border-[#254735]'
                             }`}
                           >
                             <span>{goal}</span>
-                            {isSelected && <CheckCircle2 className="w-4 h-4 text-[#D4B66A]" />}
+                            {isSelected && <CheckCircle2 className="w-4 h-4 text-[#B89A63] shrink-0" />}
                           </button>
                         );
                       })}
@@ -248,7 +248,7 @@ export const WellnessAssessmentPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setStep(2)}
-                      className="px-6 py-3 rounded-xs bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#183D27] transition-colors"
+                      className="px-6 py-3 rounded-lg bg-[#254735] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#1d392a] transition-colors cursor-pointer"
                     >
                       <span>Continue to Lifestyle</span>
                       <ArrowRight className="w-4 h-4" />
@@ -261,16 +261,16 @@ export const WellnessAssessmentPage: React.FC = () => {
               {step === 2 && (
                 <div className="space-y-6 animate-in fade-in">
                   <div>
-                    <h3 className="font-serif text-xl font-bold text-[#10110F]">
-                      Your Daily Rhythm & Activity
+                    <h3 className="font-serif text-2xl font-normal text-[#292D29]">
+                      Your Daily Rhythm &amp; Activity
                     </h3>
-                    <p className="text-xs text-[#66704B] mt-0.5">
+                    <p className="text-xs text-[#747970] mt-0.5">
                       Helps us recommend between Pure Resin or portable Honey Sticks.
                     </p>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#292D29] mb-1.5">
                       Daily Activity Level
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -279,10 +279,10 @@ export const WellnessAssessmentPage: React.FC = () => {
                           type="button"
                           key={lvl}
                           onClick={() => setFormData({ ...formData, lifestyle: lvl })}
-                          className={`p-3 rounded-xs border text-center text-xs font-medium transition-all ${
+                          className={`p-3 rounded-lg border text-center text-xs font-medium transition-colors cursor-pointer ${
                             formData.lifestyle === lvl
-                              ? 'bg-[#183D27] text-[#F7F3E8] border-[#183D27] font-bold'
-                              : 'bg-[#F7F3E8]/60 text-[#10110F] border-[#10110F]/10 hover:border-[#183D27]'
+                              ? 'bg-[#254735] text-white border-[#254735] font-bold'
+                              : 'bg-[#F7F5EF] text-[#292D29] border-[#E8E6DE] hover:border-[#254735]'
                           }`}
                         >
                           {lvl}
@@ -293,13 +293,13 @@ export const WellnessAssessmentPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#292D29] mb-1.5">
                         Average Nightly Sleep
                       </label>
                       <select
                         value={formData.sleepDuration}
                         onChange={(e) => setFormData({ ...formData, sleepDuration: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm bg-white"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8E6DE] text-xs sm:text-sm bg-[#F7F5EF] focus:outline-none focus:border-[#254735]"
                       >
                         <option value="Under 6 hours">Under 6 hours</option>
                         <option value="6-7 hours">6–7 hours</option>
@@ -309,13 +309,13 @@ export const WellnessAssessmentPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#292D29] mb-1.5">
                         Exercise Frequency
                       </label>
                       <select
                         value={formData.exerciseFrequency}
                         onChange={(e) => setFormData({ ...formData, exerciseFrequency: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm bg-white"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8E6DE] text-xs sm:text-sm bg-[#F7F5EF] focus:outline-none focus:border-[#254735]"
                       >
                         <option value="Rarely / Casual walks">Rarely / Casual walks</option>
                         <option value="1-2 times a week">1–2 times a week</option>
@@ -329,7 +329,7 @@ export const WellnessAssessmentPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="px-5 py-3 rounded-xs border border-[#10110F]/20 text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 hover:bg-black/5"
+                      className="px-5 py-3 rounded-lg border border-[#E8E6DE] text-[#292D29] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 hover:bg-[#F7F5EF] cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4" />
                       <span>Back</span>
@@ -338,7 +338,7 @@ export const WellnessAssessmentPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setStep(3)}
-                      className="px-6 py-3 rounded-xs bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#183D27] transition-colors"
+                      className="px-6 py-3 rounded-lg bg-[#254735] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#1d392a] transition-colors cursor-pointer"
                     >
                       <span>Safety Screening</span>
                       <ArrowRight className="w-4 h-4" />
@@ -351,15 +351,15 @@ export const WellnessAssessmentPage: React.FC = () => {
               {step === 3 && (
                 <div className="space-y-6 animate-in fade-in">
                   <div>
-                    <h3 className="font-serif text-xl font-bold text-[#10110F]">
-                      Safety & Health Screening
+                    <h3 className="font-serif text-2xl font-normal text-[#292D29]">
+                      Safety &amp; Health Screening
                     </h3>
-                    <p className="text-xs text-[#66704B] mt-0.5">
+                    <p className="text-xs text-[#747970] mt-0.5">
                       Titan Shilajit strictly enforces client safety and contraindication checks.
                     </p>
                   </div>
 
-                  <div className="space-y-3 bg-[#F7F3E8]/80 p-4 rounded-xs border border-[#10110F]/10">
+                  <div className="space-y-3 bg-[#F7F5EF] p-4 rounded-xl border border-[#E8E6DE]">
                     <label className="flex items-start gap-3 cursor-pointer">
                       <input
                         type="checkbox"
@@ -367,9 +367,9 @@ export const WellnessAssessmentPage: React.FC = () => {
                         onChange={(e) =>
                           setFormData({ ...formData, isPregnantOrBreastfeeding: e.target.checked })
                         }
-                        className="mt-1 rounded-xs text-[#183D27] focus:ring-[#183D27]"
+                        className="mt-1 rounded-sm text-[#254735] focus:ring-[#254735]"
                       />
-                      <span className="text-xs text-[#10110F]">
+                      <span className="text-xs text-[#292D29]">
                         Are you currently pregnant, nursing, or planning a pregnancy?
                       </span>
                     </label>
@@ -381,9 +381,9 @@ export const WellnessAssessmentPage: React.FC = () => {
                         onChange={(e) =>
                           setFormData({ ...formData, takesPrescriptionMedication: e.target.checked })
                         }
-                        className="mt-1 rounded-xs text-[#183D27] focus:ring-[#183D27]"
+                        className="mt-1 rounded-sm text-[#254735] focus:ring-[#254735]"
                       />
-                      <span className="text-xs text-[#10110F]">
+                      <span className="text-xs text-[#292D29]">
                         Are you currently taking prescription medications (e.g. for blood pressure, diabetes, blood thinners)?
                       </span>
                     </label>
@@ -395,9 +395,9 @@ export const WellnessAssessmentPage: React.FC = () => {
                         onChange={(e) =>
                           setFormData({ ...formData, hasDiagnosedMedicalCondition: e.target.checked })
                         }
-                        className="mt-1 rounded-xs text-[#183D27] focus:ring-[#183D27]"
+                        className="mt-1 rounded-sm text-[#254735] focus:ring-[#254735]"
                       />
-                      <span className="text-xs text-[#10110F]">
+                      <span className="text-xs text-[#292D29]">
                         Have you been diagnosed with active kidney disorders, gout, or elevated uric acid?
                       </span>
                     </label>
@@ -409,9 +409,9 @@ export const WellnessAssessmentPage: React.FC = () => {
                         onChange={(e) =>
                           setFormData({ ...formData, hasIngredientAllergies: e.target.checked })
                         }
-                        className="mt-1 rounded-xs text-[#183D27] focus:ring-[#183D27]"
+                        className="mt-1 rounded-sm text-[#254735] focus:ring-[#254735]"
                       />
-                      <span className="text-xs text-[#10110F]">
+                      <span className="text-xs text-[#292D29]">
                         Do you have known allergies to raw bee pollen, raw honey, or cacao?
                       </span>
                     </label>
@@ -421,7 +421,7 @@ export const WellnessAssessmentPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setStep(2)}
-                      className="px-5 py-3 rounded-xs border border-[#10110F]/20 text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 hover:bg-black/5"
+                      className="px-5 py-3 rounded-lg border border-[#E8E6DE] text-[#292D29] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 hover:bg-[#F7F5EF] cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4" />
                       <span>Back</span>
@@ -430,14 +430,14 @@ export const WellnessAssessmentPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={isLoading}
-                      className="px-8 py-3 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-xs font-bold uppercase tracking-widest flex items-center gap-2 shadow-md transition-all disabled:opacity-50"
+                      className="px-8 py-3 rounded-lg bg-[#254735] hover:bg-[#1d392a] text-white text-xs font-bold uppercase tracking-widest flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       {isLoading ? (
                         <span>Formulating Routine...</span>
                       ) : (
                         <>
                           <span>GENERATE MY TITAN PROTOCOL</span>
-                          <ArrowRight className="w-4 h-4" />
+                          <ArrowRight className="w-4 h-4 text-[#B89A63]" />
                         </>
                       )}
                     </button>
@@ -448,24 +448,24 @@ export const WellnessAssessmentPage: React.FC = () => {
           </div>
         ) : (
           /* RESULT CARD */
-          <div className="bg-white rounded-sm border border-[#B88A32]/40 p-6 sm:p-10 shadow-lg animate-in zoom-in-95 duration-300">
+          <div className="bg-white rounded-xl border border-[#E8E6DE] p-6 sm:p-10 shadow-md animate-in zoom-in-95 duration-300">
             {result.isSafetyRestricted ? (
               <div className="space-y-6 text-center">
                 <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
                   <AlertTriangle className="w-8 h-8" />
                 </div>
-                <h3 className="font-serif text-2xl font-bold text-[#10110F]">
+                <h3 className="font-serif text-2xl font-normal text-[#292D29]">
                   Medical Consultation Recommended
                 </h3>
-                <p className="text-xs sm:text-sm text-[#66704B] leading-relaxed max-w-lg mx-auto">
+                <p className="text-xs sm:text-sm text-[#747970] leading-relaxed max-w-lg mx-auto">
                   {result.whyThisFits}
                 </p>
-                <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 text-xs text-[#10110F] text-left">
+                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] text-xs text-[#292D29] text-left">
                   <strong>Guidance:</strong> Please share Titan Shilajit product specifications with your physician or qualified healthcare provider before starting any botanical regimen.
                 </div>
                 <button
                   onClick={handleReset}
-                  className="px-6 py-2.5 rounded-xs bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider"
+                  className="px-6 py-2.5 rounded-lg bg-[#254735] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
                   Retake Assessment
                 </button>
@@ -473,63 +473,63 @@ export const WellnessAssessmentPage: React.FC = () => {
             ) : (
               <div className="space-y-8">
                 {/* Result Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#10110F]/10">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E8E6DE]">
                   <div>
-                    <span className="text-[10px] font-bold tracking-[0.25em] text-[#183D27] uppercase">
+                    <span className="text-[10px] font-bold tracking-[0.25em] text-[#254735] uppercase">
                       RECOMMENDED PROTOCOL
                     </span>
-                    <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#10110F] mt-1">
+                    <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#292D29] mt-1">
                       {result.suggestedProduct}
                     </h3>
                   </div>
 
-                  <div className="bg-[#183D27] text-[#D4B66A] px-3.5 py-1.5 rounded-xs text-xs font-bold tracking-wider uppercase shrink-0 text-center">
+                  <div className="bg-[#254735] text-[#F7F5EF] px-3.5 py-2 rounded-lg text-xs font-bold tracking-wider uppercase shrink-0 text-center">
                     Primary Goal: {result.primaryGoal}
                   </div>
                 </div>
 
                 {/* Analysis */}
-                <div className="p-5 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-2">
-                  <h4 className="font-serif font-bold text-sm text-[#10110F]">
-                    Lifestyle & Vitality Profile
+                <div className="p-5 rounded-xl bg-[#F7F5EF] border border-[#E8E6DE] space-y-2">
+                  <h4 className="font-serif font-normal text-base text-[#292D29]">
+                    Lifestyle &amp; Vitality Profile
                   </h4>
-                  <p className="text-xs text-[#66704B] leading-relaxed">
+                  <p className="text-xs text-[#747970] leading-relaxed">
                     {result.whyThisFits}
                   </p>
                 </div>
 
                 {/* Approved Serving & Timing */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="p-4 rounded-xs bg-white border border-[#10110F]/10">
-                    <span className="text-[10px] text-[#66704B] uppercase font-bold tracking-wider">Approved Serving</span>
-                    <p className="text-xs font-bold text-[#10110F] mt-1">{result.approvedServing}</p>
+                  <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                    <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Approved Serving</span>
+                    <p className="text-xs font-bold text-[#292D29] mt-1">{result.approvedServing}</p>
                   </div>
 
-                  <div className="p-4 rounded-xs bg-white border border-[#10110F]/10">
-                    <span className="text-[10px] text-[#66704B] uppercase font-bold tracking-wider">Best Timing</span>
-                    <p className="text-xs font-bold text-[#10110F] mt-1">{result.approvedTiming}</p>
+                  <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                    <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Best Timing</span>
+                    <p className="text-xs font-bold text-[#292D29] mt-1">{result.approvedTiming}</p>
                   </div>
 
-                  <div className="p-4 rounded-xs bg-white border border-[#10110F]/10">
-                    <span className="text-[10px] text-[#66704B] uppercase font-bold tracking-wider">Suggested Cycle</span>
-                    <p className="text-xs font-bold text-[#10110F] mt-1">{result.consistencyDuration}</p>
+                  <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                    <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Suggested Cycle</span>
+                    <p className="text-xs font-bold text-[#292D29] mt-1">{result.consistencyDuration}</p>
                   </div>
                 </div>
 
                 {/* Morning Sequence Steps */}
                 <div>
-                  <h4 className="font-serif text-lg font-bold text-[#10110F] mb-3">
+                  <h4 className="font-serif text-lg font-normal text-[#292D29] mb-3">
                     Your Step-by-Step Morning Routine
                   </h4>
                   <div className="space-y-3">
                     {result.suggestedRoutine.map((step, idx) => (
-                      <div key={idx} className="p-3.5 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 flex items-start gap-3">
-                        <span className="w-5 h-5 rounded-full bg-[#183D27] text-[#D4B66A] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      <div key={idx} className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-md bg-[#254735] text-[#F7F5EF] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                           {idx + 1}
                         </span>
                         <div>
-                          <strong className="text-xs text-[#10110F] block">{step.time}: {step.action}</strong>
-                          <span className="text-xs text-[#66704B]">{step.details}</span>
+                          <strong className="text-xs text-[#292D29] block">{step.time}: {step.action}</strong>
+                          <span className="text-xs text-[#747970]">{step.details}</span>
                         </div>
                       </div>
                     ))}
@@ -537,23 +537,23 @@ export const WellnessAssessmentPage: React.FC = () => {
                 </div>
 
                 {/* What to Expect */}
-                <div className="p-4 rounded-xs bg-[#EEE8D7]/60 border border-[#10110F]/10 text-xs text-[#66704B]">
+                <div className="p-4 rounded-lg bg-[#A8B59A]/20 border border-[#A8B59A]/40 text-xs text-[#292D29]">
                   <strong>What you may notice:</strong> {result.whatYouMayNotice}
                 </div>
 
                 {/* Action Buttons */}
-                <div className="pt-4 border-t border-[#10110F]/10 flex flex-col sm:flex-row gap-3">
+                <div className="pt-4 border-t border-[#E8E6DE] flex flex-col sm:flex-row gap-3">
                   <Link
                     to="/shop"
-                    className="flex-1 py-4 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-md transition-all"
+                    className="flex-1 py-4 rounded-lg bg-[#254735] hover:bg-[#1d392a] text-white font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-sm transition-colors"
                   >
-                    <ShoppingBag className="w-4 h-4 text-[#D4B66A]" />
+                    <ShoppingBag className="w-4 h-4 text-[#B89A63]" />
                     <span>GET MY ROUTINE IN SHOP</span>
                   </Link>
 
                   <button
                     onClick={handleReset}
-                    className="px-5 py-3.5 rounded-xs border border-[#10110F]/20 text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-black/5 cursor-pointer"
+                    className="px-5 py-3.5 rounded-lg border border-[#E8E6DE] text-[#292D29] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-[#F7F5EF] cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Retake</span>

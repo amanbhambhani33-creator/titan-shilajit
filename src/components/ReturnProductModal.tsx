@@ -224,60 +224,60 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#292D29]/65 backdrop-blur-sm animate-in fade-in duration-200">
       <div
-        className="bg-white text-[#10110F] w-full max-w-lg rounded-sm shadow-2xl border border-[#10110F]/15 overflow-hidden flex flex-col max-h-[92vh]"
+        className="bg-white text-[#292D29] w-full max-w-lg rounded-xl shadow-2xl border border-[#E8E6DE] overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-[#183D27] text-[#F7F3E8] p-4 sm:p-5 flex items-center justify-between border-b border-[#B88A32]/30">
+        <div className="bg-[#254735] text-[#F7F5EF] p-4 sm:p-5 flex items-center justify-between border-b border-white/10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#10110F] text-[#D4B66A] border border-[#B88A32]/40 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-white/10 text-[#B89A63] border border-white/15 flex items-center justify-center shrink-0">
               <RotateCcw className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold tracking-widest text-[#D4B66A] block">
+              <span className="text-[10px] uppercase font-bold tracking-widest text-[#B89A63] block">
                 CUSTOMER PROTECTION DESK
               </span>
-              <h3 className="font-serif text-lg sm:text-xl font-bold text-[#F7F3E8] leading-tight">
-                Order Cancellation & Return Form
+              <h3 className="font-serif text-lg sm:text-xl font-normal text-[#F7F5EF] leading-tight">
+                Order Cancellation &amp; Return Form
               </h3>
             </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Close Form"
-            className="p-2 rounded-xs text-[#F7F3E8]/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-[#F7F5EF]/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Policy Tab Switcher */}
-        <div className="grid grid-cols-2 bg-[#EEE8D7] border-b border-[#10110F]/10 p-1.5 gap-1.5 text-xs font-bold">
+        <div className="grid grid-cols-2 bg-[#F7F5EF] border-b border-[#E8E6DE] p-1.5 gap-1.5 text-xs font-bold">
           <button
             type="button"
             onClick={() => handleTypeChange('cancellation_6h')}
-            className={`py-2 px-3 rounded-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               requestType === 'cancellation_6h'
-                ? 'bg-[#183D27] text-[#F7F3E8] shadow-xs'
-                : 'text-[#66704B] hover:text-[#10110F]'
+                ? 'bg-[#254735] text-[#F7F5EF] shadow-2xs'
+                : 'text-[#747970] hover:text-[#292D29]'
             }`}
           >
-            <Clock className="w-3.5 h-3.5 text-[#D4B66A]" />
+            <Clock className="w-3.5 h-3.5 text-[#B89A63]" />
             <span>6-Hour Cancellation</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleTypeChange('return_24h_delivery')}
-            className={`py-2 px-3 rounded-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               requestType === 'return_24h_delivery'
-                ? 'bg-[#183D27] text-[#F7F3E8] shadow-xs'
-                : 'text-[#66704B] hover:text-[#10110F]'
+                ? 'bg-[#254735] text-[#F7F5EF] shadow-2xs'
+                : 'text-[#747970] hover:text-[#292D29]'
             }`}
           >
-            <Package className="w-3.5 h-3.5 text-[#D4B66A]" />
+            <Package className="w-3.5 h-3.5 text-[#B89A63]" />
             <span>24-Hour Return (Delivered)</span>
           </button>
         </div>
@@ -286,19 +286,19 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
         <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
           {submitted ? (
             <div className="text-center py-6 space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto">
+              <div className="w-16 h-16 rounded-full bg-[#254735]/10 text-[#254735] flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-9 h-9" />
               </div>
-              <h4 className="font-serif text-2xl font-bold text-[#10110F]">
-                Request Recorded & Opening WhatsApp!
+              <h4 className="font-serif text-2xl font-normal text-[#292D29]">
+                Request Recorded &amp; Opening WhatsApp!
               </h4>
-              <p className="text-xs text-[#66704B] max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-[#747970] max-w-md mx-auto leading-relaxed">
                 Your {requestType === 'cancellation_6h' ? 'order cancellation' : 'product return'} has been logged in our Hostinger store database. We are redirecting you to our official <strong>WhatsApp Concierge (+91 99584 74229)</strong> for instant review and approval.
               </p>
               <div className="pt-3">
                 <button
                   onClick={onClose}
-                  className="px-6 py-2.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-xs font-bold uppercase tracking-wider hover:bg-[#10110F] transition-colors cursor-pointer"
+                  className="px-6 py-2.5 rounded-lg bg-[#254735] text-[#F7F5EF] text-xs font-semibold uppercase tracking-wider hover:bg-[#1d392a] transition-colors cursor-pointer"
                 >
                   Close Window
                 </button>
@@ -308,23 +308,23 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Dynamic Policy Notice Box */}
               {requestType === 'cancellation_6h' ? (
-                <div className="p-3.5 rounded-xs bg-[#183D27]/5 border border-[#183D27]/20 text-xs text-[#183D27] space-y-1">
-                  <div className="flex items-center gap-2 font-bold">
-                    <Clock className="w-4 h-4 text-[#183D27] shrink-0" />
+                <div className="p-3.5 rounded-xl bg-[#F7F5EF] border border-[#E8E6DE] text-xs text-[#254735] space-y-1">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <Clock className="w-4 h-4 text-[#254735] shrink-0" />
                     <span>6-Hour Instant Cancellation Policy</span>
                   </div>
-                  <p className="text-[11px] text-[#66704B] leading-relaxed">
+                  <p className="text-[11px] text-[#747970] leading-relaxed">
                     You can cancel your order within <strong>6 hours of placement</strong>. The exact placement time is mentioned on your Order Slip. Full refund is initiated immediately to your payment source or UPI.
                   </p>
                   {orderCreatedAt && (
-                    <div className="pt-1 mt-1 border-t border-[#183D27]/15 flex items-center justify-between text-[11px]">
+                    <div className="pt-1.5 mt-1.5 border-t border-[#E8E6DE] flex items-center justify-between text-[11px]">
                       <span>Placed: <strong>{timeInfo.orderPlacedFormatted}</strong></span>
                       {timeInfo.isWithin6HourCancellation ? (
-                        <span className="font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-xs">
+                        <span className="font-semibold text-[#254735] bg-[#254735]/10 px-2 py-0.5 rounded-md">
                           {timeInfo.formattedTimeRemaining} remaining to cancel
                         </span>
                       ) : (
-                        <span className="font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-xs">
+                        <span className="font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md">
                           6h window elapsed (in dispatch)
                         </span>
                       )}
@@ -332,8 +332,8 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="p-3.5 rounded-xs bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
-                  <div className="flex items-center gap-2 font-bold text-amber-900">
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 space-y-1">
+                  <div className="flex items-center gap-2 font-semibold text-amber-900">
                     <ShieldCheck className="w-4 h-4 text-amber-800 shrink-0" />
                     <span>24-Hour Post-Delivery Return Policy</span>
                   </div>
@@ -341,14 +341,14 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                     Once delivered by Delhivery, you have <strong>24 hours</strong> to inspect your package and report transit damage, broken seals, or discrepancy. Complimentary doorstep reverse-pickup will be scheduled.
                   </p>
                   {orderDeliveredAt && (
-                    <div className="pt-1 mt-1 border-t border-amber-200/60 flex items-center justify-between text-[11px]">
+                    <div className="pt-1.5 mt-1.5 border-t border-amber-200/60 flex items-center justify-between text-[11px]">
                       <span>Delivered: <strong>{timeInfo.deliveredFormatted}</strong></span>
                       {timeInfo.isWithin24HourReturn ? (
-                        <span className="font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-xs">
+                        <span className="font-semibold text-[#254735] bg-[#254735]/10 px-2 py-0.5 rounded-md">
                           {timeInfo.formattedReturnTimeRemaining} left in 24h window
                         </span>
                       ) : (
-                        <span className="font-bold text-red-800 bg-red-100 px-1.5 py-0.5 rounded-xs">
+                        <span className="font-semibold text-red-800 bg-red-100 px-2 py-0.5 rounded-md">
                           24h return window expired
                         </span>
                       )}
@@ -358,7 +358,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
               )}
 
               {errorMessage && (
-                <div className="p-3 rounded-xs bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{errorMessage}</span>
                 </div>
@@ -366,11 +366,11 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
 
               {/* Order ID / Invoice Number */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#292D29] mb-1">
                   Order ID / Invoice Number <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
-                  <FileText className="w-4 h-4 absolute left-3 top-2.5 text-[#66704B]" />
+                  <FileText className="w-4 h-4 absolute left-3 top-2.5 text-[#747970]" />
                   <input
                     type="text"
                     required
@@ -380,7 +380,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                       setInvoiceNumber(e.target.value);
                       setOrderNumber(e.target.value);
                     }}
-                    className="w-full pl-9 pr-3 py-2 rounded-xs border border-[#10110F]/20 text-xs focus:ring-1 focus:ring-[#183D27] focus:border-[#183D27]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#E8E6DE] bg-white text-xs text-[#292D29] focus:ring-1 focus:ring-[#254735] focus:border-[#254735] outline-none"
                   />
                 </div>
               </div>
@@ -388,28 +388,28 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
               {/* Name & Phone */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#292D29] mb-1">
                     Customer Name <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 absolute left-3 top-2.5 text-[#66704B]" />
+                    <User className="w-4 h-4 absolute left-3 top-2.5 text-[#747970]" />
                     <input
                       type="text"
                       required
                       placeholder="Name on order"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 rounded-xs border border-[#10110F]/20 text-xs focus:ring-1 focus:ring-[#183D27]"
+                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#E8E6DE] bg-white text-xs text-[#292D29] focus:ring-1 focus:ring-[#254735] focus:border-[#254735] outline-none"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#292D29] mb-1">
                     Mobile Number <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 absolute left-3 top-2.5 text-[#66704B]" />
+                    <Phone className="w-4 h-4 absolute left-3 top-2.5 text-[#747970]" />
                     <input
                       type="tel"
                       required
@@ -417,7 +417,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                       placeholder="10-digit mobile"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 rounded-xs border border-[#10110F]/20 text-xs focus:ring-1 focus:ring-[#183D27]"
+                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#E8E6DE] bg-white text-xs text-[#292D29] focus:ring-1 focus:ring-[#254735] focus:border-[#254735] outline-none"
                     />
                   </div>
                 </div>
@@ -425,31 +425,31 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
 
               {/* Product Name */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#292D29] mb-1">
                   Product Item <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
-                  <Package className="w-4 h-4 absolute left-3 top-2.5 text-[#66704B]" />
+                  <Package className="w-4 h-4 absolute left-3 top-2.5 text-[#747970]" />
                   <input
                     type="text"
                     required
                     placeholder="Product name / pack size"
                     value={productName}
                     onChange={(e) => setProductName(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xs border border-[#10110F]/20 text-xs focus:ring-1 focus:ring-[#183D27]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#E8E6DE] bg-white text-xs text-[#292D29] focus:ring-1 focus:ring-[#254735] focus:border-[#254735] outline-none"
                   />
                 </div>
               </div>
 
               {/* Reason for Request */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#292D29] mb-1">
                   {requestType === 'cancellation_6h' ? 'Reason for Cancellation' : 'Reason for Return'} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white focus:ring-1 focus:ring-[#183D27]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E8E6DE] text-xs text-[#292D29] bg-white focus:ring-1 focus:ring-[#254735] focus:border-[#254735] outline-none"
                 >
                   {requestType === 'cancellation_6h' ? (
                     <>
@@ -475,21 +475,21 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
 
               {/* UPI ID for Refund (Optional for speedy refunds) */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
-                  UPI ID for Refund <span className="text-gray-400 font-normal lowercase">(optional for instant refund)</span>
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#292D29] mb-1">
+                  UPI ID for Refund <span className="text-[#747970] font-normal lowercase">(optional for instant refund)</span>
                 </label>
                 <input
                   type="text"
                   placeholder="e.g. yourname@okhdfcbank or 9999999999@paytm"
                   value={refundUpi}
                   onChange={(e) => setRefundUpi(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs focus:ring-1 focus:ring-[#183D27]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E8E6DE] bg-white text-xs text-[#292D29] focus:ring-1 focus:ring-[#254735] focus:border-[#254735] outline-none"
                 />
               </div>
 
               {/* Additional Details */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#292D29] mb-1">
                   Additional Notes / Issue Description
                 </label>
                 <textarea
@@ -497,7 +497,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                   placeholder="Provide any additional details for our Delhi fulfillment desk..."
                   value={details}
                   onChange={(e) => setDetails(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs focus:ring-1 focus:ring-[#183D27]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E8E6DE] bg-white text-xs text-[#292D29] focus:ring-1 focus:ring-[#254735] focus:border-[#254735] outline-none"
                 />
               </div>
 
@@ -506,9 +506,9 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 rounded-xs bg-[#25D366] hover:bg-[#20bd5a] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  className="w-full py-3 rounded-lg bg-[#254735] hover:bg-[#1d392a] text-[#F7F5EF] text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <MessageCircle className="w-4 h-4 text-[#B89A63]" />
                   <span>
                     {isSubmitting
                       ? 'Submitting...'
@@ -517,7 +517,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                       : 'Submit 24h Return & Open WhatsApp'}
                   </span>
                 </button>
-                <p className="text-[10.5px] text-center text-[#66704B] mt-2">
+                <p className="text-[10.5px] text-center text-[#747970] mt-2">
                   Our Delhi dispatch desk verifies time stamps and responds within 10–30 minutes.
                 </p>
               </div>

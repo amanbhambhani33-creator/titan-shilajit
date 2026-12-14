@@ -42,26 +42,26 @@ export const ShopPage: React.FC = () => {
   }, [products, activeCategory, sortBy]);
 
   return (
-    <div id="shop-page" className="min-h-screen pt-8 sm:pt-12 pb-20 bg-[#F7F3E8] text-[#10110F]">
+    <div id="shop-page" className="min-h-screen pt-8 sm:pt-12 pb-20 bg-[#F7F5EF] text-[#292D29]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Editorial Shop Header */}
-        <div className="text-center max-w-2xl mx-auto mb-12 flex flex-col items-center gap-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#183D27]/10 text-[#183D27] text-xs font-bold tracking-[0.2em] uppercase">
-            <Award className="w-3.5 h-3.5 text-[#B88A32]" />
+        <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12 flex flex-col items-center gap-3">
+          <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] uppercase text-[#254735]">
+            <Award className="w-4 h-4 text-[#B89A63]" />
             <span>AUTHENTIC HIMALAYAN APOTHECARY</span>
           </div>
 
-          <h1 className="font-serif text-4xl sm:text-5xl font-bold text-[#10110F]">
+          <h1 className="font-serif text-4xl sm:text-5xl font-normal text-[#292D29]">
             THE TITAN SHOP
           </h1>
 
-          <p className="text-sm sm:text-base text-[#66704B] font-sans leading-relaxed">
+          <p className="text-sm sm:text-base text-[#747970] font-sans leading-relaxed">
             Every batch of Titan Shilajit is hand-harvested from high Himalayan altitudes, traditionally sun-cured, and verified for maximum bioactive purity.
           </p>
         </div>
 
         {/* Filter and Sort Toolbar */}
-        <div className="bg-[#EEE8D7]/80 rounded-xs border border-[#10110F]/10 p-4 mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="bg-white rounded-xl border border-[#E8E6DE] p-4 mb-8 flex flex-col md:flex-row items-center justify-between gap-4 shadow-2xs">
           {/* Category Tabs */}
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             {[
@@ -73,10 +73,10 @@ export const ShopPage: React.FC = () => {
               <button
                 key={cat.id}
                 onClick={() => handleCategoryChange(cat.id)}
-                className={`px-4 py-2 rounded-xs text-xs font-bold tracking-wider uppercase transition-all ${
+                className={`px-4 py-2 rounded-lg text-xs font-bold tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap ${
                   activeCategory === cat.id
-                    ? 'bg-[#10110F] text-[#F7F3E8] shadow-xs'
-                    : 'bg-white/60 text-[#10110F] hover:bg-[#183D27] hover:text-[#F7F3E8]'
+                    ? 'bg-[#254735] text-white shadow-2xs'
+                    : 'bg-[#F7F5EF] text-[#292D29] border border-[#E8E6DE] hover:bg-[#254735] hover:text-white hover:border-[#254735]'
                 }`}
               >
                 {cat.label}
@@ -86,14 +86,14 @@ export const ShopPage: React.FC = () => {
 
           {/* Sort Dropdown */}
           <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-            <div className="flex items-center gap-1.5 text-xs text-[#66704B] font-semibold uppercase">
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+            <div className="flex items-center gap-1.5 text-xs text-[#747970] font-semibold uppercase">
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#254735]" />
               <span>Sort:</span>
             </div>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-white border border-[#10110F]/20 rounded-xs px-3 py-1.5 text-xs font-medium text-[#10110F] focus:outline-none focus:border-[#B88A32]"
+              className="bg-[#F7F5EF] border border-[#E8E6DE] rounded-lg px-3.5 py-2 text-xs font-medium text-[#292D29] focus:outline-none focus:border-[#254735]"
             >
               <option value="featured">Featured Curations</option>
               <option value="price-low">Price: Low to High</option>
@@ -115,23 +115,23 @@ export const ShopPage: React.FC = () => {
         </div>
 
         {/* Direct Help Desk Banner */}
-        <div className="mt-16 p-8 rounded-xs bg-[#10110F] text-[#F7F3E8] border border-[#B88A32]/30 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
+        <div className="mt-16 p-8 rounded-xl bg-[#254735] text-[#F7F5EF] border border-[#254735] flex flex-col md:flex-row items-center justify-between gap-6 shadow-md">
           <div className="flex flex-col gap-2 text-center md:text-left">
-            <div className="flex items-center justify-center md:justify-start gap-2 text-[#D4B66A] text-xs font-bold uppercase tracking-wider">
+            <div className="flex items-center justify-center md:justify-start gap-2 text-[#B89A63] text-xs font-bold uppercase tracking-wider">
               <ShieldCheck className="w-4 h-4" />
               <span>DELHI DIRECT DISPATCH</span>
             </div>
-            <h3 className="font-serif text-2xl font-bold text-[#F7F3E8]">
+            <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#F7F5EF]">
               Need help selecting your Titan product?
             </h3>
-            <p className="text-xs text-[#EEE8D7]/75 max-w-lg">
+            <p className="text-xs sm:text-sm text-[#F7F5EF]/80 max-w-lg">
               Connect with our wellness team via our Help & FAQ desk for personalized product guidance, batch certificates, and express Indian delivery.
             </p>
           </div>
 
           <Link
             to="/faq"
-            className="px-6 py-3.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] font-bold text-xs uppercase tracking-widest flex items-center gap-2 shadow-md transition-all shrink-0 cursor-pointer"
+            className="px-6 py-3.5 rounded-lg bg-[#B89A63] hover:bg-[#c8aa74] text-[#292D29] font-bold text-xs uppercase tracking-widest flex items-center gap-2 shadow-sm transition-colors shrink-0 cursor-pointer whitespace-nowrap"
           >
             <span>VISIT HELP & FAQ</span>
           </Link>

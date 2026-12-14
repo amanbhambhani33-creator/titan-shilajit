@@ -10,18 +10,23 @@ import { authFetch } from './authSession';
 // Clean transparent 1x1 data-uri placeholder (no fixed dummy photo, respects user's exact URL)
 export const DEFAULT_PRODUCT_FALLBACK = '';
 
+const TITAN_RESIN_IMG_VERSION = '20261214';
+const TITAN_CLASSIC_IMG_VERSION = '20261214b';
+const TITAN_STRAWBERRY_IMG_VERSION = '20261214c';
+const TITAN_DARKCHOC_IMG_VERSION = '20261214d';
+
 const KNOWN_PRODUCT_FALLBACKS: Record<string, string> = {
-  'titan-shilajit-resin': '/uploads/products/titan-shilajit-resin/banner.jpg',
-  'titan-honey-sticks-classic': '/uploads/products/titan-honey-sticks-classic/banner.jpg',
-  'titan-honey-sticks-dark-chocolate': '/uploads/products/titan-honey-sticks-dark-chocolate/banner.jpg',
-  'titan-honey-sticks-strawberry': '/uploads/products/titan-honey-sticks-strawberry/banner.jpg',
+  'titan-shilajit-resin': `/uploads/products/titan-shilajit-resin/banner.jpg?v=${TITAN_RESIN_IMG_VERSION}`,
+  'titan-honey-sticks-classic': `/uploads/products/titan-honey-sticks-classic/banner.jpg?v=${TITAN_CLASSIC_IMG_VERSION}`,
+  'titan-honey-sticks-dark-chocolate': `/uploads/products/titan-honey-sticks-dark-chocolate/banner.jpg?v=${TITAN_DARKCHOC_IMG_VERSION}`,
+  'titan-honey-sticks-strawberry': `/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=${TITAN_STRAWBERRY_IMG_VERSION}`,
 };
 
 export function getProductFallbackImage(slugOrId?: string): string {
   if (slugOrId && KNOWN_PRODUCT_FALLBACKS[slugOrId]) {
     return KNOWN_PRODUCT_FALLBACKS[slugOrId];
   }
-  return '/uploads/products/titan-shilajit-resin/banner.jpg';
+  return `/uploads/products/titan-shilajit-resin/banner.jpg?v=${TITAN_RESIN_IMG_VERSION}`;
 }
 
 /**
@@ -48,7 +53,21 @@ export function normalizeImageUrl(rawUrl: string | undefined | null): string {
   // Local uploads or assets or data URIs
   if (url.startsWith('/') || url.startsWith('data:image')) {
     if (url.includes('/uploads/')) {
-      return url.substring(url.indexOf('/uploads/'));
+      const cleanLocal = url.substring(url.indexOf('/uploads/'));
+      const bareLocal = cleanLocal.split('?')[0];
+      if (/^\/uploads\/products\/titan-shilajit-resin\/(banner|trial|popular|super-saver)\.jpg$/i.test(bareLocal)) {
+        return `${bareLocal}?v=${TITAN_RESIN_IMG_VERSION}`;
+      }
+      if (/^\/uploads\/products\/titan-honey-sticks-classic\/(banner|trial|popular|super-saver)\.jpg$/i.test(bareLocal)) {
+        return `${bareLocal}?v=${TITAN_CLASSIC_IMG_VERSION}`;
+      }
+      if (/^\/uploads\/products\/titan-honey-sticks-strawberry\/(banner|trial|popular|super-saver)\.jpg$/i.test(bareLocal)) {
+        return `${bareLocal}?v=${TITAN_STRAWBERRY_IMG_VERSION}`;
+      }
+      if (/^\/uploads\/products\/titan-honey-sticks-dark-chocolate\/(banner|trial|popular|super-saver)\.jpg$/i.test(bareLocal)) {
+        return `${bareLocal}?v=${TITAN_DARKCHOC_IMG_VERSION}`;
+      }
+      return cleanLocal;
     }
     return url;
   }

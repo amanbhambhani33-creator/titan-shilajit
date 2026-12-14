@@ -31,6 +31,36 @@
   .font-display {
     font-family: var(--font-display);
   }
+
+  /* Scoped customer-facing storefront typography & warm ivory / deep forest green / sage palette */
+  .storefront-theme {
+    --font-serif: 'DM Serif Display', Georgia, serif;
+    --font-sans: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'DM Serif Display', Georgia, serif;
+    --sf-ivory: #F7F5EF;
+    --sf-white: #FFFFFF;
+    --sf-forest: #254735;
+    --sf-sage: #A8B59A;
+    --sf-gold: #B89A63;
+    --sf-charcoal: #292D29;
+    --sf-muted: #747970;
+    --sf-border: #E8E6DE;
+    font-family: var(--font-sans);
+    background-color: var(--sf-ivory);
+    color: var(--sf-charcoal);
+  }
+
+  .storefront-theme h1,
+  .storefront-theme h2,
+  .storefront-theme h3,
+  .storefront-theme .font-serif,
+  .storefront-theme .font-display {
+    font-family: var(--font-serif);
+  }
+
+  .storefront-theme .font-sans {
+    font-family: var(--font-sans);
+  }
 }
 
 /* Subtle luxury grain */

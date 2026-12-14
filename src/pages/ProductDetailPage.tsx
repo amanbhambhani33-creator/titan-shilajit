@@ -32,6 +32,7 @@ import { getProductPacks, getPackShortBadge, getPackShortName, getPackShortQuant
 import { AmazonFlipkartBadge } from '../components/AmazonFlipkartBadge';
 import { trackViewContent } from '../utils/metaPixel';
 import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
+import { QualityLabVerificationSection } from '../components/QualityLabVerificationSection';
 
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -88,12 +89,12 @@ export const ProductDetailPage: React.FC = () => {
 
   if (!product) {
     return (
-      <div className="min-h-screen pt-14 sm:pt-20 pb-20 bg-[#F7F3E8] text-center px-4">
-        <h2 className="font-serif text-3xl font-bold text-[#10110F]">Product Not Found</h2>
-        <p className="text-sm text-[#66704B] mt-2 mb-6">The requested Titan formulation does not exist.</p>
+      <div className="min-h-screen pt-14 sm:pt-20 pb-20 bg-[#F7F5EF] text-center px-4">
+        <h2 className="font-serif text-3xl font-normal text-[#292D29]">Product Not Found</h2>
+        <p className="text-sm text-[#747970] mt-2 mb-6">The requested Titan formulation does not exist.</p>
         <Link
           to="/shop"
-          className="px-6 py-3 rounded-xs bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider"
+          className="inline-block px-6 py-3 rounded-lg bg-[#254735] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#1d392a] transition-colors"
         >
           Return to Shop
         </Link>
@@ -189,23 +190,22 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   return (
-    <div id="product-detail-page" className="min-h-screen pt-8 sm:pt-12 pb-24 bg-[#F7F3E8] text-[#10110F]">
+    <div id="product-detail-page" className="min-h-screen pt-6 sm:pt-10 pb-24 bg-[#F7F5EF] text-[#292D29]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-[#66704B] font-sans mb-6 overflow-x-auto no-scrollbar whitespace-nowrap py-1">
-          <Link to="/" className="hover:text-[#10110F]">Home</Link>
+        <nav className="flex items-center gap-2 text-xs text-[#747970] font-sans mb-6 overflow-x-auto no-scrollbar whitespace-nowrap py-1">
+          <Link to="/" className="hover:text-[#254735] transition-colors">Home</Link>
           <span>/</span>
-          <Link to="/shop" className="hover:text-[#10110F]">Shop</Link>
+          <Link to="/shop" className="hover:text-[#254735] transition-colors">Shop</Link>
           <span>/</span>
-          <span className="text-[#10110F] font-semibold truncate">{product.name}</span>
+          <span className="text-[#292D29] font-semibold truncate">{product.name}</span>
         </nav>
 
-        {/* Top Product Section: Amazon-style prominent 7/5 Grid Layout */}
+        {/* Top Product Section: Editorial 7/5 Grid Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 mb-14 items-start">
-          {/* Left Gallery (Amazon-style large prominent 7-cols) */}
-          <div className="lg:col-span-7 flex flex-col gap-4">
-            {/* Main Amazon-style Large Frame with Zoom Lens */}
-            <div className="relative aspect-square w-full rounded-sm overflow-hidden bg-white border border-[#10110F]/15 shadow-xl flex items-center justify-center p-3 sm:p-5 select-none">
+          {/* Left Gallery (7-cols, large crisp frame) */}
+          <div className="lg:col-span-7 flex flex-col gap-4 lg:sticky lg:top-24">
+            <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-white border border-[#E8E6DE] shadow-sm flex items-center justify-center p-4 sm:p-8 select-none">
               {displayImage ? (
                 <div
                   className="relative w-full h-full overflow-hidden flex items-center justify-center cursor-crosshair"
@@ -226,10 +226,10 @@ export const ProductDetailPage: React.FC = () => {
                     onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))}
                   />
 
-                  {/* Amazon Zoom Hint Badge */}
+                  {/* Zoom Hint Badge */}
                   {!isZooming && (
-                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#10110F]/85 backdrop-blur-md text-[#F7F3E8] px-3.5 py-1.5 rounded-full text-[10px] sm:text-xs font-sans font-medium flex items-center gap-2 pointer-events-none shadow-md border border-[#B88A32]/30">
-                      <ZoomIn className="w-3.5 h-3.5 text-[#D4B66A]" />
+                    <div className="hidden sm:flex absolute bottom-3 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-sm text-[#292D29] px-3.5 py-1.5 rounded-lg text-[11px] font-sans font-medium items-center gap-2 pointer-events-none shadow-sm border border-[#E8E6DE] whitespace-nowrap">
+                      <ZoomIn className="w-3.5 h-3.5 text-[#254735]" />
                       <span>Roll over image to zoom • Click for full view</span>
                     </div>
                   )}
@@ -241,56 +241,55 @@ export const ProductDetailPage: React.FC = () => {
                       e.stopPropagation();
                       setIsLightboxOpen(true);
                     }}
-                    className="absolute top-3 right-3 p-2 rounded-xs bg-[#10110F]/80 hover:bg-[#10110F] text-[#D4B66A] transition-all shadow-md z-10 cursor-pointer"
+                    className="absolute top-3 right-3 p-2.5 rounded-lg bg-[#F7F5EF] hover:bg-[#254735] text-[#254735] hover:text-white border border-[#E8E6DE] transition-colors shadow-2xs z-10 cursor-pointer"
                     title="Open Full Screen Lightbox"
+                    aria-label="Open Full Screen Lightbox"
                   >
                     <Maximize2 className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#183D27] via-[#10110F] to-[#183D27]/80 text-[#D4B66A]">
-                  <span className="text-xs uppercase tracking-[0.25em] text-[#D4B66A]/80 font-bold mb-2">TITAN SHILAJIT</span>
-                  <span className="font-serif text-2xl font-bold text-[#F7F3E8]">{product.name}</span>
-                  <span className="text-xs text-[#EEE8D7]/60 mt-3 font-mono">{currentPack?.name || product.size}</span>
+                <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-[#F7F5EF] text-[#254735]">
+                  <span className="text-xs uppercase tracking-[0.25em] text-[#B89A63] font-bold mb-2">TITAN SHILAJIT</span>
+                  <span className="font-serif text-2xl text-[#292D29]">{product.name}</span>
+                  <span className="text-xs text-[#747970] mt-3 font-mono">{currentPack?.name || product.size}</span>
                 </div>
               )}
 
-              {/* Badges / Tags */}
+              {/* Badges / Tags (Max 1 crisp tag + savings) */}
               <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-2 z-10 pointer-events-none">
                 {product.badgeTag && product.badgeTag !== 'none' && (
                   <span
-                    className={`px-3 py-1 rounded-xs text-[10px] sm:text-xs font-sans font-black tracking-widest uppercase shadow-md flex items-center gap-1 border ${
+                    className={`px-3 py-1 rounded-md text-[10px] sm:text-[11px] font-sans font-bold tracking-wider uppercase shadow-xs flex items-center gap-1 border ${
                       product.badgeTag === 'hot_sell' || product.badgeTag === 'hot_selling'
-                        ? 'bg-gradient-to-r from-red-600 to-amber-600 text-white border-amber-300'
-                        : product.badgeTag === 'new_arrival' || product.badgeTag === 'new_launch'
-                        ? 'bg-gradient-to-r from-emerald-800 to-emerald-600 text-[#F7F3E8] border-emerald-400'
+                        ? 'bg-[#254735] text-white border-[#254735]'
                         : product.badgeTag === 'bestseller'
-                        ? 'bg-gradient-to-r from-[#D4B66A] to-[#B88A32] text-[#10110F] border-yellow-200'
-                        : 'bg-[#183D27] text-[#D4B66A] border-[#D4B66A]/40'
+                        ? 'bg-[#B89A63] text-white border-[#B89A63]'
+                        : 'bg-[#254735] text-[#F7F5EF] border-[#254735]'
                     }`}
                   >
-                    {(product.badgeTag === 'hot_sell' || product.badgeTag === 'hot_selling') && <span>🔥 HOT SELLING</span>}
-                    {(product.badgeTag === 'new_arrival' || product.badgeTag === 'new_launch') && <span>✨ NEW LAUNCH</span>}
-                    {product.badgeTag === 'bestseller' && <span>⭐ BESTSELLER</span>}
-                    {product.badgeTag === 'trending' && <span>⚡ TRENDING</span>}
+                    {(product.badgeTag === 'hot_sell' || product.badgeTag === 'hot_selling') && <span>HOT SELLING</span>}
+                    {(product.badgeTag === 'new_arrival' || product.badgeTag === 'new_launch') && <span>NEW LAUNCH</span>}
+                    {product.badgeTag === 'bestseller' && <span>BESTSELLER</span>}
+                    {product.badgeTag === 'trending' && <span>TRENDING</span>}
                     {!['hot_sell', 'hot_selling', 'new_arrival', 'new_launch', 'bestseller', 'trending'].includes(product.badgeTag) && (
                       <span>{product.badgeTag.replace(/_/g, ' ')}</span>
                     )}
                   </span>
                 )}
                 {currentPack?.savings ? (
-                  <div className="bg-[#183D27] text-[#D4B66A] text-[10px] sm:text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded-xs border border-[#B88A32]/40 shadow-sm w-fit">
+                  <div className="bg-[#A8B59A]/25 text-[#254735] text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md border border-[#A8B59A]/40 w-fit">
                     {currentPack.savings}
                   </div>
                 ) : product.discount ? (
-                  <div className="bg-[#183D27] text-[#D4B66A] text-[10px] sm:text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded-xs border border-[#B88A32]/40 shadow-sm w-fit">
+                  <div className="bg-[#A8B59A]/25 text-[#254735] text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md border border-[#A8B59A]/40 w-fit">
                     {product.discount}
                   </div>
                 ) : null}
               </div>
             </div>
 
-            {/* Amazon-style High Resolution Thumbnail Carousel */}
+            {/* Thumbnail Carousel */}
             {cleanProductImages.length > 1 && (
               <div className="flex items-center gap-3 overflow-x-auto pb-2 no-scrollbar pt-1">
                 {cleanProductImages.map((img, idx) => {
@@ -303,10 +302,10 @@ export const ProductDetailPage: React.FC = () => {
                         setSelectedImageIndex(idx);
                         setIsUserSelectedThumbnail(true);
                       }}
-                      className={`w-18 h-18 sm:w-22 sm:h-22 rounded-xs overflow-hidden border-2 bg-white transition-all shrink-0 cursor-pointer p-1 ${
+                      className={`w-18 h-18 sm:w-20 sm:h-20 rounded-lg overflow-hidden border-2 bg-white transition-all shrink-0 cursor-pointer p-1.5 ${
                         isActive
-                          ? 'border-[#B88A32] shadow-md ring-2 ring-[#B88A32]/30 scale-105'
-                          : 'border-black/15 opacity-75 hover:opacity-100 hover:border-black/40'
+                          ? 'border-[#254735] shadow-sm ring-1 ring-[#254735]/30'
+                          : 'border-[#E8E6DE] opacity-75 hover:opacity-100 hover:border-[#B89A63]'
                       }`}
                     >
                       <img key={img} src={img} alt={`${product.name} thumbnail ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-full object-contain" onError={(e) => handleImageError(e, getProductFallbackImage(product.slug))} />
@@ -318,45 +317,70 @@ export const ProductDetailPage: React.FC = () => {
           </div>
 
           {/* Right Product Buy Box (5 cols) */}
-          <div className="lg:col-span-5 flex flex-col justify-between">
+          <div className="lg:col-span-5 flex flex-col justify-between bg-white rounded-xl border border-[#E8E6DE] p-5 sm:p-7 shadow-xs">
             <div>
               {/* Category & Rating */}
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <span className="text-[10px] sm:text-xs uppercase font-bold tracking-[0.2em] text-[#183D27] bg-[#183D27]/10 px-2.5 py-1 rounded-xs">
+                <span className="text-[10px] sm:text-xs uppercase font-bold tracking-[0.16em] text-[#254735] bg-[#F7F5EF] border border-[#E8E6DE] px-2.5 py-1 rounded-md">
                   {product.category.toUpperCase()} • {currentPack?.quantityText || product.size}
                 </span>
 
-                <div className="flex items-center gap-1.5 text-xs text-[#B88A32]">
-                  <div className="flex">
+                <div className="flex items-center gap-1.5 text-xs tabular-nums">
+                  <div className="flex text-[#B89A63]">
                     {[...Array(5)].map((_, i) => (
                       <Star
                         key={i}
                         className={`w-3.5 h-3.5 ${
-                          i < Math.floor(product.rating) ? 'fill-[#B88A32]' : 'text-gray-300'
+                          i < Math.floor(product.rating) ? 'fill-[#B89A63] text-[#B89A63]' : 'text-[#E8E6DE]'
                         }`}
                       />
                     ))}
                   </div>
-                  <span className="font-bold text-[#10110F]">{product.rating}</span>
-                  <span className="text-[#66704B]">({product.reviewCount} reviews)</span>
+                  <span className="font-bold text-[#292D29]">{product.rating}</span>
+                  <span className="text-[#747970]">({product.reviewCount} reviews)</span>
                 </div>
               </div>
 
-              <h1 className="font-serif text-2xl sm:text-4xl font-bold text-[#10110F] leading-tight mb-2">
+              <h1 className="font-serif text-2xl sm:text-4xl font-normal text-[#292D29] leading-tight mb-2">
                 {product.name}
               </h1>
 
-              <p className="font-sans text-xs sm:text-sm text-[#66704B] leading-relaxed mb-4">
+              <p className="font-sans text-xs sm:text-sm text-[#747970] leading-relaxed mb-5">
                 {product.shortDescription}
               </p>
 
+              {/* Price Banner */}
+              <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] flex flex-wrap items-baseline justify-between gap-2 mb-5 tabular-nums">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  <span className="font-serif text-3xl sm:text-4xl text-[#254735]">
+                    ₹{displayPrice * quantity}
+                  </span>
+                  {displayMrp && (
+                    <span className="text-xs sm:text-sm text-[#747970] line-through">
+                      MRP ₹{displayMrp * quantity}
+                    </span>
+                  )}
+                  {currentPack?.savings && (
+                    <span className="text-[10px] sm:text-xs font-bold text-[#254735] bg-[#A8B59A]/25 px-2 py-0.5 rounded-md">
+                      {currentPack.savings}
+                    </span>
+                  )}
+                  <span className="text-[10px] sm:text-xs font-semibold text-[#747970] bg-white border border-[#E8E6DE] px-2 py-0.5 rounded-md">
+                    Taxes Included
+                  </span>
+                </div>
+                <span className="text-[10px] sm:text-xs text-[#747970] font-semibold uppercase">
+                  {currentPack?.quantityText || product.servings}
+                </span>
+              </div>
+
               {/* THREE PACK SELECTION BUTTONS */}
-              <div className="mb-5 p-3.5 rounded-sm bg-white border border-[#10110F]/10 shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold text-[#10110F] uppercase tracking-wider">
+              <div className="mb-5 p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                <div className="flex items-center justify-between mb-2.5 gap-2">
+                  <span className="text-[11px] font-bold text-[#292D29] uppercase tracking-wider">
                     CHOOSE PACK CONFIGURATION:
                   </span>
-                  <span className="text-[11px] font-bold text-[#183D27] bg-[#183D27]/10 px-2 py-0.5 rounded-xs border border-[#183D27]/15">
+                  <span className="text-[11px] font-bold text-[#254735] bg-white px-2.5 py-0.5 rounded-md border border-[#E8E6DE]">
                     {currentPack?.name}
                   </span>
                 </div>
@@ -372,28 +396,28 @@ export const ProductDetailPage: React.FC = () => {
                         key={pack.id}
                         type="button"
                         onClick={() => handleSelectPack(idx)}
-                        className={`p-2 sm:p-2.5 rounded-xs border text-center transition-all cursor-pointer flex flex-col items-center justify-between min-h-[82px] ${
+                        className={`p-2 sm:p-2.5 rounded-lg border text-center transition-all cursor-pointer flex flex-col items-center justify-between min-h-[84px] ${
                           isSelected
-                            ? 'bg-[#183D27] text-[#F7F3E8] border-[#B88A32] shadow-sm ring-1 ring-[#B88A32]'
-                            : 'bg-[#F7F3E8] hover:bg-[#EEE8D7] text-[#10110F] border-[#10110F]/15'
+                            ? 'bg-[#254735] text-white border-[#254735] shadow-sm ring-1 ring-[#B89A63]'
+                            : 'bg-white hover:bg-[#F7F5EF] text-[#292D29] border-[#E8E6DE]'
                         }`}
                       >
                         <div
-                          className={`w-full text-[7.5px] sm:text-[8px] font-black uppercase tracking-wider px-1 py-0.5 rounded-xs text-center truncate mb-1 ${
+                          className={`w-full text-[8px] font-bold uppercase tracking-wider px-1 py-0.5 rounded-sm text-center truncate mb-1 ${
                             isSelected
-                              ? 'bg-[#B88A32] text-[#10110F]'
-                              : 'bg-[#10110F]/10 text-[#66704B]'
+                              ? 'bg-[#B89A63] text-[#292D29]'
+                              : 'bg-[#F7F5EF] text-[#747970]'
                           }`}
                         >
                           {shortBadge}
                         </div>
-                        <span className={`text-[11px] font-bold uppercase tracking-tight truncate w-full ${isSelected ? 'text-[#D4B66A]' : 'text-[#10110F]'}`}>
+                        <span className={`text-[11px] font-bold uppercase tracking-tight truncate w-full ${isSelected ? 'text-white' : 'text-[#292D29]'}`}>
                           {shortName}
                         </span>
-                        <span className={`text-[9.5px] truncate w-full my-0.5 ${isSelected ? 'text-[#EEE8D7]/85' : 'text-[#66704B]'}`}>
+                        <span className={`text-[9.5px] truncate w-full my-0.5 ${isSelected ? 'text-white/80' : 'text-[#747970]'}`}>
                           {shortQuantity}
                         </span>
-                        <span className={`text-xs sm:text-[13px] font-black mt-0.5 ${isSelected ? 'text-[#F7F3E8]' : 'text-[#10110F]'}`}>
+                        <span className={`text-xs sm:text-[13px] font-bold mt-0.5 tabular-nums ${isSelected ? 'text-[#B89A63]' : 'text-[#254735]'}`}>
                           ₹{pack.price}
                         </span>
                       </button>
@@ -402,88 +426,45 @@ export const ProductDetailPage: React.FC = () => {
                 </div>
 
                 {/* Selected Pack Full Details Banner */}
-                <div className="mt-2.5 py-1.5 px-2.5 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 flex items-center justify-between text-xs">
+                <div className="mt-2.5 py-2 px-3 rounded-md bg-white border border-[#E8E6DE] flex items-center justify-between text-xs">
                   <div className="flex items-center gap-1.5 truncate">
-                    <span className="font-bold text-[#183D27] shrink-0">{currentPack?.name}:</span>
-                    <span className="text-[#66704B] text-[11px] truncate">{currentPack?.quantityText}</span>
+                    <span className="font-bold text-[#254735] shrink-0">{currentPack?.name}:</span>
+                    <span className="text-[#747970] text-[11px] truncate">{currentPack?.quantityText}</span>
                   </div>
                   {currentPack?.savings && (
-                    <span className="text-[10px] font-bold text-[#183D27] bg-[#183D27]/10 px-2 py-0.5 rounded-xs shrink-0 ml-1.5 whitespace-nowrap">
+                    <span className="text-[10px] font-bold text-[#254735] bg-[#A8B59A]/25 px-2 py-0.5 rounded-md shrink-0 ml-1.5 whitespace-nowrap">
                       {currentPack.savings}
                     </span>
                   )}
-                </div>
-              </div>
-
-              {/* Price Banner */}
-              <div className="p-3.5 sm:p-4 rounded-xs bg-[#EEE8D7]/80 border border-[#10110F]/10 flex items-baseline justify-between mb-5">
-                <div className="flex items-baseline gap-2 sm:gap-3">
-                  <span className="font-display text-2xl sm:text-3xl font-bold text-[#10110F]">
-                    ₹{displayPrice * quantity}
-                  </span>
-                  {displayMrp && (
-                    <span className="text-xs sm:text-sm text-gray-500 line-through">
-                      MRP ₹{displayMrp * quantity}
-                    </span>
-                  )}
-                  {currentPack?.savings && (
-                    <span className="text-[10px] sm:text-xs font-bold text-[#183D27] bg-[#183D27]/10 px-2 py-0.5 rounded-xs">
-                      {currentPack.savings}
-                    </span>
-                  )}
-                  <span className="text-[10px] sm:text-xs font-bold text-[#66704B] bg-white/70 px-2 py-0.5 rounded-xs">
-                    Taxes Included
-                  </span>
-                </div>
-                <span className="text-[10px] sm:text-xs text-[#66704B] font-semibold uppercase">
-                  {currentPack?.quantityText || product.servings}
-                </span>
-              </div>
-
-              {/* Key Specs Pills */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5 text-xs text-[#10110F]">
-                <div className="flex items-center gap-2 p-2.5 rounded-xs bg-white border border-[#10110F]/10">
-                  <Mountain className="w-4 h-4 text-[#B88A32] shrink-0" />
-                  <span>Harvested at {product.elevation}</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-xs bg-white border border-[#10110F]/10">
-                  <FlaskConical className="w-4 h-4 text-[#183D27] shrink-0" />
-                  <span>{product.fulvicAcidContent}</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-xs bg-white border border-[#10110F]/10">
-                  <Droplet className="w-4 h-4 text-[#183D27] shrink-0" />
-                  <span>Traditional Sun Purification</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-xs bg-white border border-[#10110F]/10">
-                  <ShieldCheck className="w-4 h-4 text-[#B88A32] shrink-0" />
-                  <span>NABL Heavy Metal Certified</span>
                 </div>
               </div>
 
               {/* Quantity Selector */}
               <div className="flex items-center gap-4 mb-5">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#10110F]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#292D29]">
                   Select Quantity:
                 </span>
-                <div className="flex items-center border border-[#10110F]/20 rounded-xs bg-white">
+                <div className="flex items-center border border-[#E8E6DE] rounded-lg bg-[#F7F5EF]">
                   <button
+                    type="button"
                     onClick={() => setQuantity(Math.max(1, quantity - 1))}
                     aria-label="Decrease quantity"
-                    className="px-3.5 py-2 text-sm hover:bg-[#EEE8D7] text-[#10110F] min-w-[38px] min-h-[38px] flex items-center justify-center font-bold"
+                    className="px-3.5 py-2 text-sm hover:bg-white text-[#292D29] min-w-[38px] min-h-[38px] flex items-center justify-center font-bold rounded-l-lg cursor-pointer"
                   >
                     -
                   </button>
-                  <span className="px-4 text-sm font-bold text-[#10110F]">{quantity}</span>
+                  <span className="px-4 text-sm font-bold text-[#292D29] tabular-nums">{quantity}</span>
                   <button
+                    type="button"
                     onClick={() => setQuantity(quantity + 1)}
                     aria-label="Increase quantity"
-                    className="px-3.5 py-2 text-sm hover:bg-[#EEE8D7] text-[#10110F] min-w-[38px] min-h-[38px] flex items-center justify-center font-bold"
+                    className="px-3.5 py-2 text-sm hover:bg-white text-[#292D29] min-w-[38px] min-h-[38px] flex items-center justify-center font-bold rounded-r-lg cursor-pointer"
                   >
                     +
                   </button>
                 </div>
-                <span className="text-xs text-[#66704B]">
-                  Total: <strong className="text-[#10110F]">₹{displayPrice * quantity}</strong>
+                <span className="text-xs text-[#747970] tabular-nums">
+                  Total: <strong className="text-[#292D29]">₹{displayPrice * quantity}</strong>
                 </span>
               </div>
             </div>
@@ -491,19 +472,18 @@ export const ProductDetailPage: React.FC = () => {
             {/* CTAs */}
             <div className="flex flex-col gap-3">
               {isOutOfStock ? (
-                <div className="p-4 rounded-xs bg-stone-200 text-stone-700 text-center font-bold text-xs uppercase tracking-widest border border-stone-300">
+                <div className="p-4 rounded-lg bg-[#F7F5EF] text-[#747970] text-center font-bold text-xs uppercase tracking-widest border border-[#E8E6DE]">
                   ⚠️ THIS PRODUCT IS CURRENTLY OUT OF STOCK
                 </div>
               ) : (
-                /* Big Primary Buy Now Button Redirecting to Billing */
                 <button
                   id="product-detail-buy-now-btn"
                   onClick={handleBuyNow}
-                  className="w-full py-4 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] font-bold text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2.5 shadow-md hover:shadow-lg transition-all min-h-[48px] cursor-pointer"
+                  className="w-full py-4 rounded-lg bg-[#254735] hover:bg-[#1d392a] text-white font-bold text-xs uppercase tracking-[0.18em] flex items-center justify-center gap-2.5 shadow-sm transition-colors min-h-[48px] cursor-pointer tabular-nums"
                 >
-                  <Lock className="w-4 h-4 text-[#D4B66A]" />
+                  <Lock className="w-4 h-4 text-[#B89A63]" />
                   <span>BUY NOW — PROCEED TO BILLING (₹{displayPrice * quantity})</span>
-                  <ArrowRight className="w-4 h-4 text-[#D4B66A]" />
+                  <ArrowRight className="w-4 h-4 text-[#B89A63]" />
                 </button>
               )}
 
@@ -511,25 +491,25 @@ export const ProductDetailPage: React.FC = () => {
                 {isOutOfStock ? (
                   <button
                     disabled
-                    className="py-3.5 rounded-xs bg-stone-300 text-stone-500 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-not-allowed min-h-[44px]"
+                    className="py-3.5 rounded-lg bg-[#E8E6DE] text-[#747970] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-not-allowed min-h-[44px]"
                   >
                     <span>OUT OF STOCK</span>
                   </button>
                 ) : (
                   <button
                     onClick={handleAddToCart}
-                    className="py-3.5 rounded-xs bg-[#10110F] hover:bg-[#183D27] text-[#F7F3E8] font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors min-h-[44px] cursor-pointer"
+                    className="py-3.5 rounded-lg bg-[#292D29] hover:bg-[#254735] text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors min-h-[44px] cursor-pointer"
                   >
                     {isAddedToast ? (
                       <>
-                        <Check className="w-4 h-4 text-[#D4B66A]" />
-                        <span className="text-[#D4B66A]">
+                        <Check className="w-4 h-4 text-[#B89A63]" />
+                        <span className="text-[#B89A63]">
                           {cartQty > 0 ? 'UPDATED!' : 'ADDED!'}
                         </span>
                       </>
                     ) : (
                       <>
-                        <ShoppingBag className="w-4 h-4 text-[#D4B66A]" />
+                        <ShoppingBag className="w-4 h-4 text-[#B89A63]" />
                         <span>{cartQty > 0 ? `UPDATE CART (${quantity})` : 'ADD TO CART'}</span>
                       </>
                     )}
@@ -538,14 +518,14 @@ export const ProductDetailPage: React.FC = () => {
 
                 <Link
                   to="/wellness-assessment"
-                  className="py-3.5 rounded-xs border border-[#183D27] text-[#183D27] hover:bg-[#183D27] hover:text-[#F7F3E8] font-semibold text-xs uppercase tracking-wider text-center flex items-center justify-center transition-colors min-h-[44px]"
+                  className="py-3.5 rounded-lg border border-[#254735] text-[#254735] hover:bg-[#254735] hover:text-white font-semibold text-xs uppercase tracking-wider text-center flex items-center justify-center transition-colors min-h-[44px] whitespace-nowrap"
                 >
                   WELLNESS QUIZ
                 </Link>
               </div>
 
               {/* Payment Methods & Delhivery Dispatch Trust Row */}
-              <div className="flex items-center justify-center gap-2 text-[10.5px] font-bold uppercase tracking-wider text-[#66704B] pt-1">
+              <div className="flex items-center justify-center gap-2 text-[10.5px] font-bold uppercase tracking-wider text-[#747970] pt-1">
                 <span>Cash on Delivery</span>
                 <span>•</span>
                 <span>(upi/card/netbankin)</span>
@@ -553,53 +533,88 @@ export const ProductDetailPage: React.FC = () => {
                 <span>Delhivery Express</span>
               </div>
 
+              {/* Key Specs Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-xs text-[#292D29]">
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <Mountain className="w-4 h-4 text-[#B89A63] shrink-0" />
+                  <span>Harvested at {product.elevation}</span>
+                </div>
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <FlaskConical className="w-4 h-4 text-[#254735] shrink-0" />
+                  <span>{product.fulvicAcidContent}</span>
+                </div>
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <Droplet className="w-4 h-4 text-[#254735] shrink-0" />
+                  <span>Traditional Sun Purification</span>
+                </div>
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <ShieldCheck className="w-4 h-4 text-[#B89A63] shrink-0" />
+                  <span>NABL Heavy Metal Certified</span>
+                </div>
+              </div>
+
+              {/* Quick anchor to Quality & Laboratory Verification */}
+              <a
+                href="#quality-lab-verification"
+                className="flex items-center justify-between p-3 rounded-lg bg-[#A8B59A]/20 border border-[#A8B59A]/40 hover:bg-[#A8B59A]/30 transition-colors text-xs text-[#254735]"
+              >
+                <span className="flex items-center gap-2 font-bold">
+                  <FlaskConical className="w-4 h-4 text-[#254735]" />
+                  <span>Quality &amp; Laboratory Verification Certificate</span>
+                </span>
+                <span className="font-bold uppercase text-[10px] tracking-wider flex items-center gap-1 whitespace-nowrap">
+                  <span>View &amp; Download</span>
+                  <ArrowRight className="w-3 h-3" />
+                </span>
+              </a>
+
               {/* Help & Support Link */}
-              <div className="mt-0.5 text-center text-[11px] text-[#66704B]">
+              <div className="mt-0.5 text-center text-[11px] text-[#747970]">
                 Need custom advice?{' '}
                 <Link
                   to="/faq"
-                  className="text-[#183D27] font-bold hover:underline inline-flex items-center gap-1"
+                  className="text-[#254735] font-bold hover:underline inline-flex items-center gap-1"
                 >
-                  <span>Visit Help & FAQ Desk</span>
+                  <span>Visit Help &amp; FAQ Desk</span>
                 </Link>
               </div>
 
               {/* Authorized Pan-India Platforms (Amazon & Flipkart) */}
-              <AmazonFlipkartBadge variant="full" className="mt-2" />
+              <AmazonFlipkartBadge variant="full" className="mt-1" />
 
               {/* Return & Cancellation Policy Guarantee Box */}
-              <div className="mt-3 p-3.5 sm:p-4 rounded-xs bg-white border border-[#183D27]/25 shadow-xs space-y-2.5">
+              <div className="mt-2 p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-[#183D27] text-[#D4B66A] flex items-center justify-center shrink-0">
+                    <div className="w-6 h-6 rounded-md bg-[#254735] text-[#B89A63] flex items-center justify-center shrink-0">
                       <RotateCcw className="w-3.5 h-3.5" />
                     </div>
-                    <span className="font-serif font-bold text-xs uppercase tracking-wider text-[#10110F]">
-                      Return & Cancellation Policy
+                    <span className="font-serif font-normal text-sm text-[#292D29]">
+                      Return &amp; Cancellation Policy
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-[#183D27]/10 text-[#183D27] text-[9.5px] font-bold uppercase tracking-wider">
+                  <span className="px-2 py-0.5 rounded-md bg-white border border-[#E8E6DE] text-[#254735] text-[9.5px] font-bold uppercase tracking-wider">
                     Buyer Protection
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-[#10110F]">
-                  <div className="p-2 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-0.5">
-                    <div className="flex items-center gap-1.5 font-bold text-[#183D27]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-[#292D29]">
+                  <div className="p-2.5 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                    <div className="flex items-center gap-1.5 font-bold text-[#254735]">
                       <Clock className="w-3.5 h-3.5" />
                       <span>6-Hour Cancellation</span>
                     </div>
-                    <p className="text-[10.5px] text-[#66704B]">
+                    <p className="text-[10.5px] text-[#747970]">
                       Cancel anytime within 6 hours of placement directly on your order slip or online form.
                     </p>
                   </div>
 
-                  <div className="p-2 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-0.5">
-                    <div className="flex items-center gap-1.5 font-bold text-[#183D27]">
+                  <div className="p-2.5 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                    <div className="flex items-center gap-1.5 font-bold text-[#254735]">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>24-Hour Return Window</span>
                     </div>
-                    <p className="text-[10.5px] text-[#66704B]">
+                    <p className="text-[10.5px] text-[#747970]">
                       Once delivered by Delhivery, 24 hours to report transit damage or unsealed jars.
                     </p>
                   </div>
@@ -613,7 +628,7 @@ export const ProductDetailPage: React.FC = () => {
                       const tabElement = document.getElementById('product-in-depth-tabs');
                       if (tabElement) tabElement.scrollIntoView({ behavior: 'smooth' });
                     }}
-                    className="text-[#183D27] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="text-[#254735] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>Read Policy Terms</span>
                     <ArrowRight className="w-3 h-3" />
@@ -622,7 +637,7 @@ export const ProductDetailPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsReturnModalOpen(true)}
-                    className="px-2.5 py-1 rounded-xs bg-[#183D27]/10 hover:bg-[#183D27]/20 text-[#183D27] font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-white hover:bg-[#254735] hover:text-white text-[#254735] border border-[#E8E6DE] font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
                   >
                     Open Return Form
                   </button>
@@ -630,13 +645,13 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               {/* Daily Ritual & How to Use Snapshot */}
-              <div className="mt-3 p-3.5 sm:p-4 rounded-xs bg-[#F7F3E8] border border-[#B88A32]/40 shadow-xs space-y-2.5">
+              <div className="mt-2 p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-[#183D27] text-[#D4B66A] flex items-center justify-center shrink-0">
-                      <Droplet className="w-3.5 h-3.5 text-[#D4B66A]" />
+                    <div className="w-6 h-6 rounded-md bg-[#254735] text-[#B89A63] flex items-center justify-center shrink-0">
+                      <Droplet className="w-3.5 h-3.5" />
                     </div>
-                    <span className="font-serif font-bold text-xs uppercase tracking-wider text-[#10110F]">
+                    <span className="font-serif font-normal text-sm text-[#292D29]">
                       {product.category === 'resin' ? 'Daily Resin Ritual (3 Steps)' : 'How to Use (On-The-Go)'}
                     </span>
                   </div>
@@ -647,7 +662,7 @@ export const ProductDetailPage: React.FC = () => {
                       const tabElement = document.getElementById('product-in-depth-tabs');
                       if (tabElement) tabElement.scrollIntoView({ behavior: 'smooth' });
                     }}
-                    className="text-[10px] font-bold text-[#183D27] hover:underline uppercase flex items-center gap-1 cursor-pointer"
+                    className="text-[10px] font-bold text-[#254735] hover:underline uppercase flex items-center gap-1 cursor-pointer"
                   >
                     <span>Full Guide</span>
                     <ArrowRight className="w-3 h-3" />
@@ -657,32 +672,32 @@ export const ProductDetailPage: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
                   {product.category === 'resin' ? (
                     <>
-                      <div className="p-2 rounded-xs bg-white border border-[#10110F]/10 space-y-0.5">
-                        <span className="font-bold text-[#183D27] block">1. 200–250mg</span>
-                        <span className="text-[#66704B] block leading-tight">Pea-sized portion</span>
+                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                        <span className="font-bold text-[#254735] block">1. 200–250mg</span>
+                        <span className="text-[#747970] block leading-tight">Pea-sized portion</span>
                       </div>
-                      <div className="p-2 rounded-xs bg-white border border-[#10110F]/10 space-y-0.5">
-                        <span className="font-bold text-[#183D27] block">2. 200ml Warm</span>
-                        <span className="text-[#66704B] block leading-tight">Water/Milk/Tea</span>
+                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                        <span className="font-bold text-[#254735] block">2. 200ml Warm</span>
+                        <span className="text-[#747970] block leading-tight">Water/Milk/Tea</span>
                       </div>
-                      <div className="p-2 rounded-xs bg-white border border-[#10110F]/10 space-y-0.5">
-                        <span className="font-bold text-[#183D27] block">3. Morning</span>
-                        <span className="text-[#66704B] block leading-tight">Empty stomach</span>
+                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                        <span className="font-bold text-[#254735] block">3. Morning</span>
+                        <span className="text-[#747970] block leading-tight">Empty stomach</span>
                       </div>
                     </>
                   ) : (
                     <>
-                      <div className="p-2 rounded-xs bg-white border border-[#10110F]/10 space-y-0.5">
-                        <span className="font-bold text-[#183D27] block">1. Direct</span>
-                        <span className="text-[#66704B] block leading-tight">Tear & squeeze</span>
+                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                        <span className="font-bold text-[#254735] block">1. Direct</span>
+                        <span className="text-[#747970] block leading-tight">Tear & squeeze</span>
                       </div>
-                      <div className="p-2 rounded-xs bg-white border border-[#10110F]/10 space-y-0.5">
-                        <span className="font-bold text-[#183D27] block">2. Pre-Workout</span>
-                        <span className="text-[#66704B] block leading-tight">30 mins prior</span>
+                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                        <span className="font-bold text-[#254735] block">2. Pre-Workout</span>
+                        <span className="text-[#747970] block leading-tight">30 mins prior</span>
                       </div>
-                      <div className="p-2 rounded-xs bg-white border border-[#10110F]/10 space-y-0.5">
-                        <span className="font-bold text-[#183D27] block">3. Sweetener</span>
-                        <span className="text-[#66704B] block leading-tight">Tea, oats, bowls</span>
+                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                        <span className="font-bold text-[#254735] block">3. Sweetener</span>
+                        <span className="text-[#747970] block leading-tight">Tea, oats, bowls</span>
                       </div>
                     </>
                   )}
@@ -693,9 +708,9 @@ export const ProductDetailPage: React.FC = () => {
         </div>
 
         {/* Tabbed In-Depth Information */}
-        <div id="product-in-depth-tabs" className="bg-white rounded-sm border border-[#10110F]/10 p-5 sm:p-8 lg:p-10 mb-16 shadow-xs">
+        <div id="product-in-depth-tabs" className="bg-white rounded-xl border border-[#E8E6DE] p-5 sm:p-8 lg:p-10 mb-14 shadow-xs">
           {/* Tabs */}
-          <div className="flex overflow-x-auto no-scrollbar border-b border-[#10110F]/10 gap-4 sm:gap-8 mb-6 sm:mb-8 whitespace-nowrap">
+          <div className="flex overflow-x-auto no-scrollbar border-b border-[#E8E6DE] gap-5 sm:gap-8 mb-6 sm:mb-8 whitespace-nowrap">
             {[
               { id: 'overview', label: 'Overview & Profile' },
               { id: 'how-to-use', label: 'How to Use & Dosage' },
@@ -703,14 +718,13 @@ export const ProductDetailPage: React.FC = () => {
               { id: 'return-policy', label: 'Return & Cancellation (6h / 24h)' },
               { id: 'reviews', label: `Reviews (${product.reviewCount})` },
             ].map((tab) => (
-
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`pb-3 font-serif text-sm sm:text-base lg:text-lg font-bold transition-all relative shrink-0 ${
+                className={`pb-3.5 font-serif text-sm sm:text-base lg:text-lg font-normal transition-all relative shrink-0 cursor-pointer ${
                   activeTab === tab.id
-                    ? 'text-[#183D27] border-b-2 border-[#183D27]'
-                    : 'text-[#66704B] hover:text-[#10110F]'
+                    ? 'text-[#254735] border-b-2 border-[#254735]'
+                    : 'text-[#747970] hover:text-[#292D29]'
                 }`}
               >
                 {tab.label}
@@ -720,16 +734,16 @@ export const ProductDetailPage: React.FC = () => {
 
           {/* Tab Content: Overview */}
           {activeTab === 'overview' && (
-            <div className="space-y-6 text-sm text-[#10110F]/85 font-sans leading-relaxed">
+            <div className="space-y-6 text-sm text-[#292D29]/90 font-sans leading-relaxed">
               <p>{product.description}</p>
 
               <div>
-                <h4 className="font-serif text-lg font-bold text-[#10110F] mb-3">Key Bioactive Benefits</h4>
+                <h4 className="font-serif text-lg font-normal text-[#292D29] mb-3">Key Bioactive Benefits</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {product.benefits.map((b, i) => (
-                    <div key={i} className="flex items-start gap-2.5 p-3 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10">
-                      <Check className="w-4 h-4 text-[#183D27] shrink-0 mt-0.5" />
-                      <span className="text-xs text-[#10110F]">
+                    <div key={i} className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
+                      <span className="text-xs text-[#292D29]">
                         {typeof b === 'string' ? b : `${(b as any).title}: ${(b as any).description}`}
                       </span>
                     </div>
@@ -737,7 +751,7 @@ export const ProductDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-4 rounded-xs bg-[#EEE8D7]/60 border border-[#10110F]/10 text-xs text-[#66704B] italic">
+              <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] text-xs text-[#747970] italic">
                 * Note: Titan Shilajit is a dietary botanical formulation. Statements are based on traditional Ayurvedic texts and client-approved documentation. Individual results may vary.
               </div>
             </div>
@@ -750,111 +764,118 @@ export const ProductDetailPage: React.FC = () => {
 
           {/* Tab Content: Lab Testing */}
           {activeTab === 'lab-testing' && (
-            <div className="space-y-6 text-sm text-[#10110F]/85 font-sans leading-relaxed">
+            <div className="space-y-6 text-sm text-[#292D29]/90 font-sans leading-relaxed">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10">
-                  <span className="text-[10px] text-[#66704B] uppercase font-bold tracking-wider">Fulvic Acid</span>
-                  <div className="font-serif text-2xl font-bold text-[#183D27] mt-1">70%+ Purity</div>
-                  <p className="text-[11px] text-[#66704B] mt-1">High bioactive transport capacity</p>
+                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Fulvic Acid</span>
+                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">70%+ Purity</div>
+                  <p className="text-[11px] text-[#747970] mt-1">High bioactive transport capacity</p>
                 </div>
 
-                <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10">
-                  <span className="text-[10px] text-[#66704B] uppercase font-bold tracking-wider">Heavy Metals</span>
-                  <div className="font-serif text-2xl font-bold text-[#183D27] mt-1">Pass (ND)</div>
-                  <p className="text-[11px] text-[#66704B] mt-1">Lead, Cadmium, Arsenic, Mercury tested</p>
+                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Heavy Metals</span>
+                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">Pass (ND)</div>
+                  <p className="text-[11px] text-[#747970] mt-1">Lead, Cadmium, Arsenic, Mercury tested</p>
                 </div>
 
-                <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10">
-                  <span className="text-[10px] text-[#66704B] uppercase font-bold tracking-wider">Microbial Purity</span>
-                  <div className="font-serif text-2xl font-bold text-[#183D27] mt-1">Zero Pathogens</div>
-                  <p className="text-[11px] text-[#66704B] mt-1">Purified with traditional Triphala & mountain sunlight</p>
+                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Microbial Purity</span>
+                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">Zero Pathogens</div>
+                  <p className="text-[11px] text-[#747970] mt-1">Purified with traditional Triphala & mountain sunlight</p>
                 </div>
 
-                <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10">
-                  <span className="text-[10px] text-[#66704B] uppercase font-bold tracking-wider">Trace Minerals</span>
-                  <div className="font-serif text-2xl font-bold text-[#183D27] mt-1">84+ Ionic</div>
-                  <p className="text-[11px] text-[#66704B] mt-1">Naturally occurring electrolyte complex</p>
+                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Trace Minerals</span>
+                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">84+ Ionic</div>
+                  <p className="text-[11px] text-[#747970] mt-1">Naturally occurring electrolyte complex</p>
                 </div>
               </div>
 
-              <p className="text-xs text-[#66704B]">
-                Batch test certificates (COA) are verified through independent NABL-accredited testing laboratories in India. Digital test certificates for your batch can also be viewed on our Help & FAQ desk.
-              </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                <p className="text-xs text-[#747970]">
+                  Batch test certificates (COA) are verified through independent NABL-accredited testing laboratories in India. Inspect the genuine certificate preview and PDF download in the Quality &amp; Laboratory Verification section below.
+                </p>
+                <a
+                  href="#quality-lab-verification"
+                  className="px-4 py-2 rounded-lg bg-[#254735] text-white text-[11px] font-bold uppercase tracking-wider shrink-0 whitespace-nowrap hover:bg-[#1d392a] transition-colors"
+                >
+                  Go to Lab Certificate
+                </a>
+              </div>
             </div>
           )}
 
           {/* Tab Content: Return & Cancellation Policy */}
           {activeTab === 'return-policy' && (
-
-            <div className="space-y-6 text-sm text-[#10110F]/85 font-sans leading-relaxed">
+            <div className="space-y-6 text-sm text-[#292D29]/90 font-sans leading-relaxed">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* 6-Hour Cancellation */}
-                <div className="p-5 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-3">
+                <div className="p-5 rounded-xl bg-[#F7F5EF] border border-[#E8E6DE] space-y-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#183D27] text-[#D4B66A] flex items-center justify-center text-xs font-bold shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#254735] text-[#B89A63] flex items-center justify-center text-xs font-bold shrink-0">
                       <Clock className="w-4 h-4" />
                     </div>
                     <div>
-                      <span className="text-[10px] text-[#D4B66A] bg-[#183D27] px-2 py-0.5 rounded-xs font-bold uppercase tracking-wider">
+                      <span className="text-[10px] text-white bg-[#254735] px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider">
                         PRE-DISPATCH WINDOW
                       </span>
-                      <h4 className="font-serif text-lg font-bold text-[#10110F] leading-tight mt-0.5">
+                      <h4 className="font-serif text-lg font-normal text-[#292D29] leading-tight mt-0.5">
                         6-Hour Instant Order Cancellation
                       </h4>
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#66704B] leading-relaxed">
+                  <p className="text-xs text-[#747970] leading-relaxed">
                     We understand that you may change your mind or need to adjust your order. You can cancel your order within <strong>6 hours of placing the order</strong>.
                   </p>
 
-                  <ul className="text-xs space-y-2 text-[#10110F]/90">
+                  <ul className="text-xs space-y-2 text-[#292D29]">
                     <li className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-[#183D27] shrink-0 mt-0.5" />
+                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
                       <span><strong>Order Slip Timestamp:</strong> The exact order placement time is clearly printed on your official order slip and tax invoice.</span>
                     </li>
                     <li className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-[#183D27] shrink-0 mt-0.5" />
+                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
                       <span><strong>1-Click Online Form:</strong> Use the Return & Cancellation form directly with your Order ID.</span>
                     </li>
                     <li className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-[#183D27] shrink-0 mt-0.5" />
+                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
                       <span><strong>100% Refund:</strong> Full refund is immediately initiated to your original payment mode or UPI.</span>
                     </li>
                   </ul>
                 </div>
 
                 {/* 24-Hour Return */}
-                <div className="p-5 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-3">
+                <div className="p-5 rounded-xl bg-[#F7F5EF] border border-[#E8E6DE] space-y-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#183D27] text-[#D4B66A] flex items-center justify-center text-xs font-bold shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#254735] text-[#B89A63] flex items-center justify-center text-xs font-bold shrink-0">
                       <ShieldCheck className="w-4 h-4" />
                     </div>
                     <div>
-                      <span className="text-[10px] text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-xs font-bold uppercase tracking-wider">
+                      <span className="text-[10px] text-[#254735] bg-[#A8B59A]/30 px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider">
                         POST-DELIVERY WINDOW
                       </span>
-                      <h4 className="font-serif text-lg font-bold text-[#10110F] leading-tight mt-0.5">
+                      <h4 className="font-serif text-lg font-normal text-[#292D29] leading-tight mt-0.5">
                         24-Hour Post-Delivery Return Policy
                       </h4>
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#66704B] leading-relaxed">
+                  <p className="text-xs text-[#747970] leading-relaxed">
                     Once your order is delivered by Delhivery Express, a strict <strong>24-hour return window</strong> is provided to inspect your sealed package.
                   </p>
 
-                  <ul className="text-xs space-y-2 text-[#10110F]/90">
+                  <ul className="text-xs space-y-2 text-[#292D29]">
                     <li className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-[#183D27] shrink-0 mt-0.5" />
-                      <span><strong>Transit Damage & Leaks:</strong> Broken jars, unsealed packaging, or damaged boxes are covered for free replacement.</span>
+                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
+                      <span><strong>Transit Damage &amp; Leaks:</strong> Broken jars, unsealed packaging, or damaged boxes are covered for free replacement.</span>
                     </li>
                     <li className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-[#183D27] shrink-0 mt-0.5" />
+                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
                       <span><strong>Doorstep Pickup:</strong> Delhivery reverse-pickup is dispatched to your doorstep within 24 to 48 hours.</span>
                     </li>
                     <li className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-[#183D27] shrink-0 mt-0.5" />
+                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
                       <span><strong>Hygiene Standard:</strong> Due to ingestible Ayurvedic safety regulations, opened or consumed jars past 24 hours cannot be returned.</span>
                     </li>
                   </ul>
@@ -862,12 +883,12 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               {/* Action Banner */}
-              <div className="p-4 rounded-xs bg-[#183D27]/10 border border-[#183D27]/20 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="p-4 rounded-xl bg-[#F7F5EF] border border-[#E8E6DE] flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="space-y-0.5">
-                  <span className="font-serif font-bold text-sm text-[#183D27]">
+                  <span className="font-serif font-normal text-base text-[#254735]">
                     Need to cancel an order or report an issue?
                   </span>
-                  <p className="text-xs text-[#66704B]">
+                  <p className="text-xs text-[#747970]">
                     Submit our instant online form or chat directly with our Delhi dispatch desk on WhatsApp.
                   </p>
                 </div>
@@ -876,7 +897,7 @@ export const ProductDetailPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsReturnModalOpen(true)}
-                    className="px-4 py-2 rounded-xs bg-[#183D27] text-[#D4B66A] text-xs font-bold uppercase tracking-wider hover:bg-[#10110F] transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-lg bg-[#254735] text-white text-xs font-bold uppercase tracking-wider hover:bg-[#1d392a] transition-colors cursor-pointer"
                   >
                     Open Return Form
                   </button>
@@ -885,7 +906,7 @@ export const ProductDetailPage: React.FC = () => {
                     href="https://wa.me/919958474229"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-4 py-2 rounded-xs bg-[#25D366] hover:bg-[#20bd5a] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-[#292D29] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>WhatsApp Concierge</span>
@@ -901,26 +922,26 @@ export const ProductDetailPage: React.FC = () => {
               {productReviews.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {productReviews.map((rev) => (
-                    <div key={rev.id} className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10">
+                    <div key={rev.id} className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
                       <div className="flex items-center justify-between mb-2">
-                        <div className="flex text-[#B88A32]">
+                        <div className="flex text-[#B89A63]">
                           {[...Array(Math.max(1, Math.min(5, Math.round(Number(rev.rating) || 5))))].map((_, i) => (
-                            <Star key={i} className="w-3.5 h-3.5 fill-[#B88A32]" />
+                            <Star key={i} className="w-3.5 h-3.5 fill-[#B89A63]" />
                           ))}
                         </div>
-                        <span className="text-[10px] text-[#183D27] font-bold uppercase">
+                        <span className="text-[10px] text-[#254735] font-bold uppercase">
                           Verified Order
                         </span>
                       </div>
-                      <p className="font-serif text-sm italic text-[#10110F] mb-3">
+                      <p className="font-serif text-sm italic text-[#292D29] mb-3">
                         "{rev.review}"
                       </p>
-                      <div className="text-xs font-semibold text-[#10110F]">{rev.name} • <span className="text-[#66704B] font-normal">{rev.location}</span></div>
+                      <div className="text-xs font-semibold text-[#292D29]">{rev.name} • <span className="text-[#747970] font-normal">{rev.location}</span></div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="py-6 text-center text-sm text-[#66704B]">
+                <div className="py-6 text-center text-sm text-[#747970]">
                   Be among the first to review this Titan formulation. Share your experience with us.
                 </div>
               )}
@@ -928,13 +949,16 @@ export const ProductDetailPage: React.FC = () => {
           )}
         </div>
 
+        {/* Dedicated Quality & Laboratory Verification Section (Requirement 7) */}
+        <QualityLabVerificationSection product={product} />
+
         {/* Related Products */}
         <div>
           <div className="flex items-center justify-between mb-8">
-            <h3 className="font-serif text-2xl font-bold text-[#10110F]">
+            <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#292D29]">
               COMPLEMENT YOUR TITAN RITUAL
             </h3>
-            <Link to="/shop" className="text-xs font-bold uppercase tracking-widest text-[#183D27] hover:underline">
+            <Link to="/shop" className="text-xs font-bold uppercase tracking-widest text-[#254735] hover:underline whitespace-nowrap">
               View All
             </Link>
           </div>

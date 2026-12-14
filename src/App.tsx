@@ -53,8 +53,8 @@ const LazySplashWrapper: React.FC = () => {
 };
 
 const PageRouteFallback: React.FC = () => (
-  <div className="min-h-[60vh] flex items-center justify-center bg-[#F7F3E8] text-[#183D27] py-16">
-    <div className="w-7 h-7 rounded-full border-2 border-[#B88A32] border-t-transparent animate-spin" />
+  <div className="min-h-[60vh] flex items-center justify-center bg-[#F7F5EF] text-[#254735] py-16">
+    <div className="w-7 h-7 rounded-full border-2 border-[#B89A63] border-t-transparent animate-spin" />
   </div>
 );
 
@@ -77,7 +77,13 @@ export const App: React.FC = () => {
           {/* On-demand splash intro screen (only mounts motion/react when triggered) */}
           <LazySplashWrapper />
 
-          <div className="min-h-screen bg-[#F7F3E8] text-[#10110F] flex flex-col font-sans selection:bg-[#183D27] selection:text-[#D4B66A]">
+          <div
+            className={
+              isAdmin
+                ? 'min-h-screen bg-[#F7F3E8] text-[#10110F] flex flex-col font-sans selection:bg-[#183D27] selection:text-[#D4B66A]'
+                : 'storefront-theme min-h-screen bg-[#F7F5EF] text-[#292D29] flex flex-col font-sans selection:bg-[#254735] selection:text-[#F7F5EF]'
+            }
+          >
             {/* Sticky Header (Hidden on dedicated admin desk for maximum workspace & visual separation) */}
             {!isAdmin && (
               <Header

@@ -31,25 +31,25 @@ export const FaqPage: React.FC = () => {
   }, [faqs, selectedCategory]);
 
   return (
-    <div id="faq-dedicated-page" className="min-h-screen pt-8 sm:pt-12 pb-20 bg-[#F7F3E8] text-[#10110F]">
+    <div id="faq-dedicated-page" className="min-h-screen pt-8 sm:pt-12 pb-20 bg-[#F7F5EF] text-[#292D29]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header Breadcrumbs / Badge */}
         <div className="text-center mb-8 flex flex-col items-center">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#183D27]/10 text-[#183D27] text-xs font-bold tracking-[0.2em] uppercase mb-4 border border-[#183D27]/20">
-            <HelpCircle className="w-3.5 h-3.5 text-[#B88A32]" />
+          <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] uppercase text-[#254735] mb-3">
+            <HelpCircle className="w-4 h-4 text-[#B89A63]" />
             <span>KNOWLEDGE BASE &amp; APOTHECARY HELP</span>
           </div>
 
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-[#10110F] mb-3">
+          <h1 className="font-serif text-3xl sm:text-5xl font-normal tracking-tight text-[#292D29] mb-3">
             FREQUENTLY ASKED QUESTIONS
           </h1>
 
-          <p className="text-sm sm:text-base text-[#66704B] font-sans max-w-xl font-light leading-relaxed">
+          <p className="text-sm sm:text-base text-[#747970] font-sans max-w-xl font-light leading-relaxed">
             Everything you need to know about Titan pure Himalayan Shilajit, authentic Triphala purification, batch lab certificates, and daily ritual guidance.
           </p>
         </div>
 
-        {/* Category Filter Pills */}
+        {/* Category Filter Tabs */}
         <div className="flex flex-wrap items-center justify-center gap-2 mb-10">
           {[
             { id: 'all', label: 'All FAQs' },
@@ -62,10 +62,10 @@ export const FaqPage: React.FC = () => {
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`px-4 py-2 rounded-xs text-[11px] font-bold tracking-wider uppercase transition-all cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap ${
                 selectedCategory === cat.id
-                  ? 'bg-[#183D27] text-[#F7F3E8] shadow-xs'
-                  : 'bg-white/80 hover:bg-white text-[#10110F] border border-[#10110F]/10'
+                  ? 'bg-[#254735] text-white shadow-2xs'
+                  : 'bg-white hover:bg-[#254735] hover:text-white text-[#292D29] border border-[#E8E6DE]'
               }`}
             >
               {cat.label}
@@ -74,13 +74,13 @@ export const FaqPage: React.FC = () => {
         </div>
 
         {/* FAQs Accordion List */}
-        <div className="bg-white rounded-sm border border-[#10110F]/10 shadow-xs divide-y divide-[#10110F]/10 overflow-hidden mb-12">
+        <div className="bg-white rounded-xl border border-[#E8E6DE] shadow-2xs divide-y divide-[#E8E6DE] overflow-hidden mb-12">
           {filteredFaqs.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#66704B]">
+            <div className="p-10 text-center text-sm text-[#747970]">
               <p>No questions available in this category.</p>
               <button
                 onClick={() => setSelectedCategory('all')}
-                className="mt-3 text-xs font-bold uppercase tracking-wider text-[#183D27] underline cursor-pointer"
+                className="mt-3 text-xs font-bold uppercase tracking-wider text-[#254735] underline cursor-pointer"
               >
                 View all FAQs
               </button>
@@ -93,22 +93,22 @@ export const FaqPage: React.FC = () => {
                   <button
                     onClick={() => toggleAccordion(idx)}
                     aria-expanded={isOpen}
-                    className="w-full p-5 sm:p-6 text-left flex items-center justify-between gap-4 hover:bg-[#F7F3E8]/40 transition-colors focus:outline-none cursor-pointer"
+                    className="w-full p-5 sm:p-6 text-left flex items-center justify-between gap-4 hover:bg-[#F7F5EF]/60 transition-colors focus:outline-none cursor-pointer"
                   >
-                    <span className="font-serif font-bold text-base sm:text-lg text-[#10110F] leading-snug">
+                    <span className="font-serif font-normal text-base sm:text-lg text-[#292D29] leading-snug">
                       {faq.question}
                     </span>
-                    <span className="p-1 rounded-full bg-[#F7F3E8] shrink-0 border border-[#10110F]/10">
+                    <span className="p-1.5 rounded-md bg-[#F7F5EF] shrink-0 border border-[#E8E6DE]">
                       {isOpen ? (
-                        <ChevronUp className="w-4 h-4 text-[#183D27]" />
+                        <ChevronUp className="w-4 h-4 text-[#254735]" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-[#66704B]" />
+                        <ChevronDown className="w-4 h-4 text-[#747970]" />
                       )}
                     </span>
                   </button>
 
                   {isOpen && (
-                    <div className="px-5 sm:px-6 pb-6 pt-1 text-xs sm:text-sm text-[#66704B] font-sans leading-relaxed border-t border-dashed border-[#10110F]/10 bg-[#F7F3E8]/30 animate-in fade-in duration-200">
+                    <div className="px-5 sm:px-6 pb-6 pt-2 text-xs sm:text-sm text-[#747970] font-sans leading-relaxed border-t border-dashed border-[#E8E6DE] bg-[#F7F5EF]/40 animate-in fade-in duration-200">
                       <p>{faq.answer}</p>
                     </div>
                   )}
@@ -119,16 +119,16 @@ export const FaqPage: React.FC = () => {
         </div>
 
         {/* WhatsApp Direct Help Card */}
-        <div className="bg-[#10110F] text-[#F7F3E8] p-6 sm:p-8 rounded-sm border border-[#B88A32]/40 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div className="bg-[#254735] text-[#F7F5EF] p-6 sm:p-8 rounded-xl border border-[#254735] shadow-md flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="text-center sm:text-left space-y-1">
-            <div className="flex items-center justify-center sm:justify-start gap-2 text-[#D4B66A] text-xs font-bold uppercase tracking-wider">
+            <div className="flex items-center justify-center sm:justify-start gap-2 text-[#B89A63] text-xs font-bold uppercase tracking-wider">
               <ShieldCheck className="w-4 h-4" />
               <span>DIRECT AYURVEDIC APOTHECARY SUPPORT</span>
             </div>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#F7F3E8]">
+            <h3 className="font-serif text-xl sm:text-2xl font-normal text-[#F7F5EF]">
               Have a question not listed here?
             </h3>
-            <p className="text-xs text-[#EEE8D7]/75 max-w-md font-light">
+            <p className="text-xs text-[#F7F5EF]/80 max-w-md font-light">
               Chat live with our botanical team on WhatsApp for personalized dosage guidance, timing recommendations, and batch test verification.
             </p>
           </div>
@@ -137,9 +137,9 @@ export const FaqPage: React.FC = () => {
             href={getGeneralConciergeWhatsAppUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-6 py-3.5 rounded-xs bg-[#25D366] hover:bg-[#1EBE5D] text-[#10110F] text-xs font-bold uppercase tracking-widest flex items-center gap-2 shadow-lg transition-all shrink-0 cursor-pointer"
+            className="px-6 py-3.5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] text-[#292D29] text-xs font-bold uppercase tracking-widest flex items-center gap-2 shadow-sm transition-colors shrink-0 cursor-pointer whitespace-nowrap"
           >
-            <MessageCircle className="w-4 h-4 text-[#10110F]" />
+            <MessageCircle className="w-4 h-4 text-[#292D29]" />
             <span>ASK ON WHATSAPP</span>
           </a>
         </div>
