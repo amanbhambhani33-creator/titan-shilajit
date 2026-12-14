@@ -136,6 +136,38 @@
   animation-play-state: paused;
 }
 
+/* Elegant New Year & Christmas Snowfall */
+@keyframes snowfall-fall {
+  0% {
+    transform: translate3d(0, -12%, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--snow-opacity, 0.75);
+  }
+  85% {
+    opacity: var(--snow-opacity, 0.75);
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 24px), 108vh, 0) rotate(180deg);
+    opacity: 0;
+  }
+}
+
+.animate-snowfall {
+  animation-name: snowfall-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-snowfall {
+    animation: none !important;
+    opacity: 0.25 !important;
+  }
+}
+
 /* =========================================================================
    STRICT PRINT ISOLATION: GUARANTEES EXACTLY 1 COPY / 1 PAGE IN PDF
    ========================================================================= */
