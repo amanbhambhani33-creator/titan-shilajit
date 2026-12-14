@@ -15,6 +15,7 @@ import productsRouter from "./routes/products.js";
 import ordersRouter from "./routes/orders.js";
 import usersRouter from "./routes/users.js";
 import storeRouter from "./routes/store.js";
+import pushRouter from "./routes/push.js";
 import {
   LINK_HEADER_VALUE,
   isKnownFrontendRoute,
@@ -186,6 +187,7 @@ export function createServerApp() {
   app.use("/api/products", productsRouter);
   app.use("/api/orders", ordersRouter);
   app.use("/api/users", usersRouter);
+  app.use("/api/push", pushRouter);
   app.use("/api", storeRouter);
 
   // Explicit 404 for unknown /api routes

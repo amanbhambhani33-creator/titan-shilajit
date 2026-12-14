@@ -16,6 +16,7 @@ export const KNOWN_STATIC_ROUTES = new Set([
   "/",
   "/index.md",
   "/shop",
+  "/new-year-sale",
   "/why-titan",
   "/shilajit-guide",
   "/wellness-assessment",
@@ -387,6 +388,15 @@ export function buildMarkdownForPath(rawPath) {
           `- [${prod.name}](${SITE_ORIGIN}/product/${prod.slug}) — ₹${prod.price} (MRP ₹${prod.mrp}) — ${prod.tagline}`
       ).join("\n") +
       `\n`
+    );
+  }
+
+  if (p === "/new-year-sale") {
+    return (
+      `# Titan Shilajit — New Year & Christmas Vitality Sale\n\n` +
+      `Limited-time New Year & Christmas festive offer on NABL-certified Pure Himalayan Shilajit Resin and Honey Sticks.\n\n` +
+      `- [View Sale & Shop Collection](${SITE_ORIGIN}/new-year-sale)\n` +
+      `- [All Products](${SITE_ORIGIN}/shop)\n`
     );
   }
 

@@ -31,13 +31,24 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
   }, [location.pathname]);
 
   const handleNavClick = (path: string) => {
+    if (path === '/') {
+      try {
+        sessionStorage.setItem('titan_browse_home_direct', '1');
+      } catch {}
+    }
     if (path === '/' || location.pathname === path) {
       window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
     }
   };
 
-  const navLinks = [
+  const saleConfig = content.newYearSale;
+  const showSaleNav = Boolean(saleConfig?.enabled && !saleConfig?.isHidden);
+
+  const navLinks: Array<{ name: string; path: string; highlight?: boolean; isSale?: boolean }> = [
     { name: 'Home', path: '/' },
+    ...(showSaleNav
+      ? [{ name: saleConfig?.navLabel || 'New Year Sale', path: '/new-year-sale', isSale: true }]
+      : []),
     { name: 'Shop', path: '/shop' },
     { name: 'Why Titan', path: '/why-titan' },
     { name: 'Guide', path: '/shilajit-guide' },
@@ -64,6 +75,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
           {/* Brand Logo */}
           <Link
             to="/"
+            state={{ skipSaleRedirect: true }}
             id="brand-logo-link"
             onClick={() => handleNavClick('/')}
             className="flex items-center gap-2.5 group focus:outline-none min-h-[44px] cursor-pointer shrink-0"
@@ -126,10 +138,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
                 <Link
                   key={link.name}
                   to={link.path}
+                  state={link.path === '/' ? { skipSaleRedirect: true } : undefined}
                   onClick={() => handleNavClick(link.path)}
                   className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer py-1 ${
                     isActive
-                      ? 'text-[#254735] border-b-2 border-[#254735]'
+                      ? link.isSale
+                        ? 'text-[#9B1C2E] border-b-2 border-[#9B1C2E]'
+                        : 'text-[#254735] border-b-2 border-[#254735]'
+                      : link.isSale
+                      ? 'text-[#9B1C2E] hover:text-[#183D27] font-bold'
                       : link.highlight
                       ? 'text-[#254735] hover:text-[#B89A63] flex items-center gap-1'
                       : 'text-[#292D29]/80 hover:text-[#254735]'
@@ -210,12 +227,17 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
                 <Link
                   key={link.name}
                   to={link.path}
+                  state={link.path === '/' ? { skipSaleRedirect: true } : undefined}
                   onClick={() => {
                     setMobileMenuOpen(false);
                     handleNavClick(link.path);
                   }}
                   className={`text-xl font-serif tracking-wide py-3.5 border-b border-[#E8E6DE] flex items-center justify-between min-h-[48px] cursor-pointer ${
-                    location.pathname === link.path ? 'text-[#254735]' : 'text-[#292D29]'
+                    location.pathname === link.path
+                      ? 'text-[#254735]'
+                      : link.isSale
+                      ? 'text-[#9B1C2E] font-medium'
+                      : 'text-[#292D29]'
                   }`}
                 >
                   <span>{link.name}</span>

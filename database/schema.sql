@@ -475,3 +475,33 @@ INSERT INTO store_settings (setting_key, setting_value) VALUES
   '{"freeShippingEnabled":true,"freeShippingCarrier":"Delhivery","shippingFee":0,"prepaidDiscountEnabled":true,"prepaidDiscountAmount":50,"firstOrderCouponCode":"FIRST50","firstOrderDiscountAmount":50,"allowDiscountStackingWithFirst50":true,"supportPhone":"+91 99584 74229","supportEmail":"concierge@titanshilajit.com","announcementText":"FREE EXPRESS PAN-INDIA SHIPPING VIA DELHIVERY • EXTRA ₹50 OFF PREPAID ORDERS • USE CODE FIRST50 FOR ₹50 OFF FIRST ORDER"}'
 )
 ON DUPLICATE KEY UPDATE setting_key = setting_key;
+
+CREATE TABLE IF NOT EXISTS push_subscribers (
+  id VARCHAR(120) NOT NULL PRIMARY KEY,
+  visitor_cookie_id VARCHAR(120) NOT NULL UNIQUE,
+  cookie_consent TINYINT(1) NOT NULL DEFAULT 1,
+  notification_permission VARCHAR(32) NOT NULL DEFAULT 'default',
+  endpoint VARCHAR(512) DEFAULT '',
+  subscription_json LONGTEXT,
+  user_agent VARCHAR(500) DEFAULT '',
+  landing_path VARCHAR(255) DEFAULT '/',
+  last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_push_sub_perm (notification_permission),
+  INDEX idx_push_sub_seen (last_seen_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS push_campaigns (
+  id VARCHAR(120) NOT NULL PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  message TEXT NOT NULL,
+  target_url VARCHAR(500) NOT NULL DEFAULT '/new-year-sale',
+  product_id VARCHAR(120) DEFAULT '',
+  image_url VARCHAR(500) DEFAULT '',
+  cta_label VARCHAR(80) DEFAULT 'Shop New Year Sale',
+  sent_by VARCHAR(191) DEFAULT 'admin',
+  recipient_count INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_push_camp_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

@@ -395,9 +395,58 @@ export interface StoreOffersConfig {
   announcementText?: string;
 }
 
+export interface NewYearSaleProductItem {
+  id: string;
+  productId: string;
+  packId?: PackType;
+  name: string;
+  subtitle?: string;
+  packLabel?: string;
+  image: string;
+  salePrice: number;
+  mrp: number;
+  badge?: string;
+  stockLimit?: number;
+  claimedCount?: number;
+}
+
+export interface NewYearSaleConfig {
+  enabled: boolean;
+  isHidden: boolean;
+  autoOpenOnVisit: boolean;
+  navLabel: string;
+  badgeText: string;
+  headline: string;
+  subheadline: string;
+  curiosityTeaser: string;
+  promoCodeNote?: string;
+  startTime: string;
+  endTime: string;
+  products: NewYearSaleProductItem[];
+}
+
+export interface PushCampaign {
+  id: string;
+  title: string;
+  message: string;
+  targetUrl: string;
+  productId?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  recipientCount: number;
+  createdAt: string;
+}
+
+export interface PushStats {
+  totalCookieVisitors: number;
+  browserPushEnabled: number;
+  totalCampaigns: number;
+}
+
 declare global {
   interface Window {
     Razorpay?: any;
   }
 }
+
 

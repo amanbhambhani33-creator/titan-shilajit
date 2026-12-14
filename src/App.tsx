@@ -6,12 +6,16 @@ import { StoreContentProvider, useStoreContent } from './context/StoreContentCon
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
+import { CookiePushConsent } from './components/CookiePushConsent';
 import { trackPageView } from './utils/metaPixel';
 import { registerWebMcpTools } from './utils/webmcp';
 import { HomePage } from './pages/HomePage';
 
 // Lazy-loaded pages & overlays (excluded from initial storefront mobile bundle)
 const ShopPage = lazy(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })));
+const NewYearSalePage = lazy(() =>
+  import('./pages/NewYearSalePage').then((m) => ({ default: m.NewYearSalePage }))
+);
 const ProductDetailPage = lazy(() =>
   import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
 );
@@ -114,6 +118,7 @@ export const App: React.FC = () => {
               <Suspense fallback={<PageRouteFallback />}>
                 <Routes>
                   <Route path="/" element={<HomePage />} />
+                  <Route path="/new-year-sale" element={<NewYearSalePage />} />
                   <Route path="/shop" element={<ShopPage />} />
                   <Route path="/product/:slug" element={<ProductDetailPage />} />
                   <Route path="/why-titan" element={<WhyTitanPage />} />
@@ -151,6 +156,9 @@ export const App: React.FC = () => {
 
             {/* Global Floating WhatsApp Concierge Pill & Back-to-top (Hidden on admin desk) */}
             {!isAdmin && <FloatingWhatsApp />}
+
+            {/* Visitor Cookie Capture & Live Sale Push Notification Engine */}
+            {!isAdmin && <CookiePushConsent />}
 
             {/* Global Search Modal */}
             {isSearchOpen && (

@@ -1645,4 +1645,58 @@ router.get("/hostinger/backup-download", requireAdmin("canExportData"), async (_
   }
 });
 
+// ============================================================================
+// NEW YEAR & CHRISTMAS SALE CONFIG ENDPOINTS (MariaDB + Runtime Memory)
+// ============================================================================
+
+let runtimeNewYearSale = null;
+
+router.get("/sale", async (_req, res) => {
+  if (isDbConfigured() && !isDbInCooldown()) {
+    try {
+      const savedSale = await getSetting("new_year_sale", null);
+      if (savedSale) {
+        runtimeNewYearSale = savedSale;
+        return res.json({ success: true, sale: savedSale });
+      }
+      const cms = await getSetting("cms_page_content", {});
+      if (cms?.newYearSale) {
+        runtimeNewYearSale = cms.newYearSale;
+        return res.json({ success: true, sale: cms.newYearSale });
+      }
+    } catch (err) {
+      if (isDbConnectionError(err)) markDbUnreachable(err);
+    }
+  }
+  return res.json({ success: true, sale: runtimeNewYearSale });
+});
+
+router.post("/sale/save", requireAdmin("canEditContent"), async (req, res) => {
+  const salePayload = req.body?.sale && typeof req.body.sale === "object" ? req.body.sale : req.body;
+  if (!salePayload || typeof salePayload !== "object") {
+    return res.status(400).json({ success: false, error: "Invalid New Year Sale payload." });
+  }
+  runtimeNewYearSale = salePayload;
+  if (isDbConfigured() && !isDbInCooldown()) {
+    try {
+      await setSetting("new_year_sale", salePayload, req.adminAuth.user.email);
+      const existingCms = (await getSetting("cms_page_content", {})) || {};
+      await setSetting(
+        "cms_page_content",
+        { ...existingCms, newYearSale: salePayload },
+        req.adminAuth.user.email
+      );
+      markDbReachable();
+    } catch (err) {
+      if (isDbConnectionError(err)) {
+        markDbUnreachable(err);
+      } else {
+        return res.status(500).json({ success: false, error: "Failed to save sale configuration." });
+      }
+    }
+  }
+  return res.json({ success: true, sale: runtimeNewYearSale });
+});
+
 export default router;
+

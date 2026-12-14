@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   X,
@@ -14,36 +14,44 @@ import {
   CreditCard,
   ShoppingBag,
 } from 'lucide-react';
-import { useCart } from '../context/CartContext';
+import { useCart, sanitizeIndianMobile } from '../context/CartContext';
 import { useStoreContent } from '../context/StoreContentContext';
-import { BRAND_CONTACT } from '../data/content';
 import { AnnouncementBar } from './AnnouncementBar';
 import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
 
 export const CartDrawer: React.FC = () => {
   const navigate = useNavigate();
-  const { items, isOpen, closeCart, updateQuantity, removeFromCart, totalItems, totalPrice } = useCart();
+  const {
+    items,
+    isOpen,
+    closeCart,
+    updateQuantity,
+    removeFromCart,
+    totalItems,
+    totalPrice,
+    customerDraft,
+    updateCustomerDraft,
+    couponDraft,
+    updateCouponDraft,
+  } = useCart();
   const { checkCustomerFirstOrder, storeOffers } = useStoreContent();
 
-  // Customer Contact Fields
-  const [customerName, setCustomerName] = useState(() => {
-    try { return localStorage.getItem('titan_cart_name') || ''; } catch { return ''; }
-  });
-  const [customerPhone, setCustomerPhone] = useState(() => {
-    try { return localStorage.getItem('titan_cart_phone') || ''; } catch { return ''; }
-  });
-  const [customerEmail, setCustomerEmail] = useState(() => {
-    try { return localStorage.getItem('titan_cart_email') || ''; } catch { return ''; }
-  });
+  const customerName = customerDraft.name;
+  const customerPhone = customerDraft.phone;
+  const customerEmail = customerDraft.email;
 
-  // Coupon Code State
-  const [couponCode, setCouponCode] = useState(() => {
-    try { return localStorage.getItem('titan_applied_coupon_code') || ''; } catch { return ''; }
-  });
-  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
-  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [couponCode, setCouponCode] = useState(() => couponDraft?.code || '');
+  const appliedCoupon = couponDraft?.code || null;
+  const discountAmount = couponDraft?.discountAmount || 0;
   const [couponMessage, setCouponMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [isVerifyingCoupon, setIsVerifyingCoupon] = useState(false);
+
+  useEffect(() => {
+    if (couponDraft?.code && !couponCode) {
+      setCouponCode(couponDraft.code);
+    }
+  }, [couponDraft?.code]);
 
   if (!isOpen) return null;
 
@@ -53,6 +61,15 @@ export const CartDrawer: React.FC = () => {
     if (!rawCode) return;
 
     setCouponMessage(null);
+
+    if (customerPhone && customerPhone.length !== 10) {
+      setCouponMessage({
+        type: 'error',
+        text: 'Please enter a valid 10-digit Mobile Number before applying a coupon.',
+      });
+      return;
+    }
+
     setIsVerifyingCoupon(true);
 
     try {
@@ -68,20 +85,17 @@ export const CartDrawer: React.FC = () => {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.valid) {
-        setAppliedCoupon(data.code);
-        setDiscountAmount(Number(data.discountAmount || 0));
-        try { localStorage.setItem('titan_applied_coupon_code', data.code); } catch {}
+        const amt = Number(data.discountAmount || 0);
+        updateCouponDraft({ code: data.code, discountAmount: amt });
         setCouponMessage({
           type: 'success',
-          text: `Coupon "${data.code}" applied! Extra ₹${data.discountAmount} discount deducted.`,
+          text: `Coupon "${data.code}" applied! Extra ₹${amt} discount deducted.`,
         });
         setIsVerifyingCoupon(false);
         return;
       }
       if (res.status !== 503 && data?.error) {
-        setAppliedCoupon(null);
-        setDiscountAmount(0);
-        try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+        updateCouponDraft(null);
         setCouponMessage({ type: 'error', text: data.error });
         setIsVerifyingCoupon(false);
         return;
@@ -99,18 +113,24 @@ export const CartDrawer: React.FC = () => {
       if (!cleanPhone && !cleanEmail) {
         setCouponMessage({
           type: 'error',
-          text: 'Please enter your Mobile Number or Email below first to verify first-order eligibility.',
+          text: 'Please enter your 10-digit Mobile Number or Email below first to verify first-order eligibility.',
         });
         setIsVerifyingCoupon(false);
         return;
       }
 
       if (cleanPhone) {
+        if (cleanPhone.length !== 10) {
+          setCouponMessage({
+            type: 'error',
+            text: 'Mobile number must be exactly 10 digits.',
+          });
+          setIsVerifyingCoupon(false);
+          return;
+        }
         const phoneCheck = await checkCustomerFirstOrder(cleanPhone);
         if (!phoneCheck.isFirstOrder) {
-          setAppliedCoupon(null);
-          setDiscountAmount(0);
-          try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+          updateCouponDraft(null);
           setCouponMessage({
             type: 'error',
             text: `Coupon rejected: This coupon (${rawCode}) is only valid for your first order.`,
@@ -123,9 +143,7 @@ export const CartDrawer: React.FC = () => {
       if (cleanEmail) {
         const emailCheck = await checkCustomerFirstOrder(cleanEmail);
         if (!emailCheck.isFirstOrder) {
-          setAppliedCoupon(null);
-          setDiscountAmount(0);
-          try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+          updateCouponDraft(null);
           setCouponMessage({
             type: 'error',
             text: `Coupon rejected: This coupon (${rawCode}) is only valid for your first order.`,
@@ -135,17 +153,13 @@ export const CartDrawer: React.FC = () => {
         }
       }
 
-      setAppliedCoupon(rawCode);
-      setDiscountAmount(firstAmt);
-      try { localStorage.setItem('titan_applied_coupon_code', rawCode); } catch {}
+      updateCouponDraft({ code: rawCode, discountAmount: firstAmt });
       setCouponMessage({
         type: 'success',
         text: `First order coupon ${rawCode} applied! Extra ₹${firstAmt} discount deducted from your total.`,
       });
     } else {
-      setAppliedCoupon(null);
-      setDiscountAmount(0);
-      try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+      updateCouponDraft(null);
       setCouponMessage({
         type: 'error',
         text: `Coupon "${rawCode}" is invalid or requires an active store database connection.`,
@@ -156,11 +170,30 @@ export const CartDrawer: React.FC = () => {
   };
 
   const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
-    setDiscountAmount(0);
+    updateCouponDraft(null);
     setCouponMessage(null);
     setCouponCode('');
-    try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+  };
+
+  const handleProceedToCheckout = () => {
+    if (customerPhone.length > 0 && customerPhone.length !== 10) {
+      setPhoneError('Please enter an exact 10-digit Indian mobile number.');
+      return;
+    }
+    setPhoneError(null);
+    updateCustomerDraft({
+      name: customerName.trim(),
+      phone: customerPhone,
+      email: customerEmail.trim(),
+    });
+    if (appliedCoupon) {
+      updateCouponDraft({ code: appliedCoupon, discountAmount });
+    }
+    try {
+      sessionStorage.removeItem('titan_last_confirmed_order');
+    } catch {}
+    closeCart();
+    navigate('/checkout');
   };
 
   const finalTotal = Math.max(0, totalPrice - discountAmount);
@@ -257,7 +290,7 @@ export const CartDrawer: React.FC = () => {
                         <span className="font-semibold text-sm text-[#292D29]">
                           ₹{unitPrice}
                         </span>
-                        {unitMrp && (
+                        {unitMrp && unitMrp > unitPrice && (
                           <span className="text-xs text-[#747970] line-through">
                             ₹{unitMrp}
                           </span>
@@ -306,28 +339,38 @@ export const CartDrawer: React.FC = () => {
             {/* Prepaid & First Order Discount Banner */}
             <AnnouncementBar variant="checkout" />
 
-            {/* Customer Details Form (Required for First Order Coupon Validation) */}
+            {/* Customer Details Form (Synced Live to Final Billing & Invoice) */}
             <div className="bg-white p-3.5 rounded-xl border border-[#E8E6DE] space-y-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#254735] block">
-                Customer Details (For First Order Verification &amp; Dispatch)
-              </span>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#254735] block">
+                  Customer Details (Carried to Billing)
+                </span>
+                <span className="text-[10px] font-medium tabular-nums text-[#747970]">
+                  {customerPhone.length}/10 digits
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   type="tel"
-                  placeholder="Mobile No. (e.g. 9876543210)"
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="[0-9]{10}"
+                  placeholder="10-Digit Mobile No."
                   value={customerPhone}
                   onChange={(e) => {
-                    setCustomerPhone(e.target.value);
+                    const sanitized = sanitizeIndianMobile(e.target.value);
+                    updateCustomerDraft({ phone: sanitized });
+                    if (phoneError) setPhoneError(null);
                     if (couponMessage?.type === 'error') setCouponMessage(null);
                   }}
-                  className="px-2.5 py-2 rounded-lg border border-[#E8E6DE] text-xs text-[#292D29] w-full focus:border-[#254735] focus:outline-none"
+                  className="px-2.5 py-2 rounded-lg border border-[#E8E6DE] text-xs text-[#292D29] w-full focus:border-[#254735] focus:outline-none tabular-nums"
                 />
                 <input
                   type="email"
                   placeholder="Email ID (e.g. name@gmail.com)"
                   value={customerEmail}
                   onChange={(e) => {
-                    setCustomerEmail(e.target.value);
+                    updateCustomerDraft({ email: e.target.value });
                     if (couponMessage?.type === 'error') setCouponMessage(null);
                   }}
                   className="px-2.5 py-2 rounded-lg border border-[#E8E6DE] text-xs text-[#292D29] w-full focus:border-[#254735] focus:outline-none"
@@ -335,11 +378,17 @@ export const CartDrawer: React.FC = () => {
               </div>
               <input
                 type="text"
-                placeholder="Full Name (Optional)"
+                placeholder="Full Name"
                 value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
+                onChange={(e) => updateCustomerDraft({ name: e.target.value })}
                 className="px-2.5 py-2 rounded-lg border border-[#E8E6DE] text-xs text-[#292D29] w-full focus:border-[#254735] focus:outline-none"
               />
+              {phoneError && (
+                <p className="text-[11px] text-red-700 font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{phoneError}</span>
+                </p>
+              )}
             </div>
 
             {/* Coupon Code Input & Status */}
@@ -353,12 +402,13 @@ export const CartDrawer: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setCouponCode('FIRST50');
-                      handleApplyCoupon('FIRST50');
+                      const code = (storeOffers?.firstOrderCouponCode || 'FIRST50').toUpperCase();
+                      setCouponCode(code);
+                      handleApplyCoupon(code);
                     }}
                     className="text-[11px] text-[#254735] underline font-semibold hover:text-[#B89A63] cursor-pointer"
                   >
-                    Use "FIRST50"
+                    Use &quot;{(storeOffers?.firstOrderCouponCode || 'FIRST50').toUpperCase()}&quot;
                   </button>
                 )}
               </div>
@@ -398,7 +448,7 @@ export const CartDrawer: React.FC = () => {
                 </div>
               )}
 
-              {/* Coupon Response Message (e.g. rejection if repeat customer) */}
+              {/* Coupon Response Message */}
               {couponMessage && (
                 <div
                   className={`p-2.5 rounded-lg text-[11px] flex items-start gap-1.5 leading-snug ${
@@ -447,17 +497,7 @@ export const CartDrawer: React.FC = () => {
             {/* Primary Action: Proceed to Billing & Checkout */}
             <button
               id="cart-checkout-proceed-btn"
-              onClick={() => {
-                try {
-                  if (customerName) localStorage.setItem('titan_checkout_name', customerName);
-                  if (customerPhone) localStorage.setItem('titan_checkout_phone', customerPhone);
-                  if (customerEmail) localStorage.setItem('titan_checkout_email', customerEmail);
-                  if (appliedCoupon) localStorage.setItem('titan_applied_coupon_code', appliedCoupon);
-                  sessionStorage.removeItem('titan_last_confirmed_order');
-                } catch {}
-                closeCart();
-                navigate('/checkout');
-              }}
+              onClick={handleProceedToCheckout}
               className="w-full py-4 rounded-xl bg-[#254735] hover:bg-[#1d392a] text-[#F7F5EF] font-semibold text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer min-h-[48px] tabular-nums"
             >
               <Lock className="w-4 h-4 text-[#B89A63]" />

@@ -45,6 +45,7 @@ import {
   PhoneCall,
   LayoutGrid,
   HardDrive,
+  Gift,
 } from 'lucide-react';
 import { useStoreContent, HeroBannerConfig, LaunchBannerConfig, BrandStoryConfig } from '../context/StoreContentContext';
 import { useAuth } from '../context/AuthContext';
@@ -66,6 +67,7 @@ import { AdminFaqSection } from '../components/AdminFaqSection';
 import { AdminSeoMasterSection } from '../components/AdminSeoMasterSection';
 import { AdminContactSection } from '../components/AdminContactSection';
 import { AdminHomepageProductsSection } from '../components/AdminHomepageProductsSection';
+import { AdminNewYearSaleSection } from '../components/AdminNewYearSaleSection';
 import { GoogleDriveImagePickerModal } from '../components/GoogleDriveImagePickerModal';
 import {
   normalizeImageUrl,
@@ -129,7 +131,7 @@ export const AdminDeskPage: React.FC = () => {
     refreshStoreData,
   } = useStoreContent();
 
-  const [activeTab, setActiveTab] = useState<'products' | 'homepage-products' | 'banners' | 'contact' | 'quality' | 'developer' | 'rbac' | 'settings' | 'orders' | 'reviews' | 'coupons' | 'hostinger' | 'faq' | 'seo' | 'fonts'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'homepage-products' | 'new-year-sale' | 'banners' | 'contact' | 'quality' | 'developer' | 'rbac' | 'settings' | 'orders' | 'reviews' | 'coupons' | 'hostinger' | 'faq' | 'seo' | 'fonts'>('products');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const [offersForm, setOffersForm] = useState(storeOffers);
@@ -537,6 +539,11 @@ export const AdminDeskPage: React.FC = () => {
               id: 'homepage-products',
               label: 'Homepage Product',
               icon: LayoutGrid,
+            },
+            {
+              id: 'new-year-sale',
+              label: 'New Year Sale & Push',
+              icon: Gift,
             },
             { id: 'banners', label: 'Brand Logo & Banners', icon: ImageIcon },
             {
@@ -1795,6 +1802,13 @@ export const AdminDeskPage: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'contact' && (
           <AdminContactSection onSuccessToast={showToast} />
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB: NEW YEAR & CHRISTMAS SALE + COOKIE PUSH NOTIFICATIONS */}
+        {/* ========================================================================= */}
+        {activeTab === 'new-year-sale' && (
+          <AdminNewYearSaleSection onSuccessToast={showToast} />
         )}
       </div>
 

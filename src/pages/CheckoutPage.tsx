@@ -28,7 +28,7 @@ import {
   AlertTriangle,
   HelpCircle,
 } from 'lucide-react';
-import { useCart } from '../context/CartContext';
+import { useCart, sanitizeIndianMobile } from '../context/CartContext';
 import { useStoreContent } from '../context/StoreContentContext';
 import { BRAND_CONTACT, getStoredBrandContact } from '../data/content';
 import { OrderRecord, ShippingAddressData, BillingAddressData } from '../types';
@@ -94,21 +94,31 @@ interface OrderConfirmationData {
 export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { items, totalPrice, clearCart, addToCart, totalItems } = useCart();
+  const {
+    items,
+    totalPrice,
+    clearCart,
+    addToCart,
+    totalItems,
+    customerDraft,
+    updateCustomerDraft,
+    couponDraft,
+    updateCouponDraft,
+  } = useCart();
   const { checkCustomerFirstOrder, recordOrder, storeOffers, products, content } = useStoreContent();
   const contact = content?.contact || getStoredBrandContact();
   const activeWhatsAppRaw = storeOffers?.supportPhone?.replace(/\D/g, '') || contact.whatsappNumber || contact.phoneRaw || BRAND_CONTACT.phoneRaw;
   const activePhoneDisplay = storeOffers?.supportPhone || contact.phoneDisplay || contact.phone || BRAND_CONTACT.phoneDisplay;
 
-  // Address and Contact Information State
+  // Address and Contact Information State (initialized & synced from CartContext draft)
   const [customerName, setCustomerName] = useState(() => {
-    try { return localStorage.getItem('titan_checkout_name') || localStorage.getItem('titan_cart_name') || ''; } catch { return ''; }
+    try { return customerDraft.name || localStorage.getItem('titan_checkout_name') || localStorage.getItem('titan_cart_name') || ''; } catch { return ''; }
   });
   const [customerPhone, setCustomerPhone] = useState(() => {
-    try { return localStorage.getItem('titan_checkout_phone') || localStorage.getItem('titan_cart_phone') || ''; } catch { return ''; }
+    try { return sanitizeIndianMobile(customerDraft.phone || localStorage.getItem('titan_checkout_phone') || localStorage.getItem('titan_cart_phone') || ''); } catch { return ''; }
   });
   const [customerEmail, setCustomerEmail] = useState(() => {
-    try { return localStorage.getItem('titan_checkout_email') || localStorage.getItem('titan_cart_email') || ''; } catch { return ''; }
+    try { return customerDraft.email || localStorage.getItem('titan_checkout_email') || localStorage.getItem('titan_cart_email') || ''; } catch { return ''; }
   });
   const [streetAddress, setStreetAddress] = useState(() => {
     try { return localStorage.getItem('titan_checkout_address') || ''; } catch { return ''; }
@@ -148,7 +158,7 @@ export const CheckoutPage: React.FC = () => {
     try { return localStorage.getItem('titan_billing_name') || ''; } catch { return ''; }
   });
   const [billingPhone, setBillingPhone] = useState(() => {
-    try { return localStorage.getItem('titan_billing_phone') || ''; } catch { return ''; }
+    try { return sanitizeIndianMobile(localStorage.getItem('titan_billing_phone') || ''); } catch { return ''; }
   });
   const [billingEmail, setBillingEmail] = useState(() => {
     try { return localStorage.getItem('titan_billing_email') || ''; } catch { return ''; }
@@ -188,12 +198,20 @@ export const CheckoutPage: React.FC = () => {
   // Payment Method: 'online' (Razorpay Standard) or 'cod' (Cash on Delivery)
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'cod'>('online');
 
-  // Coupon State
+  // Coupon State (immediately reflects verified coupon carried over from CartDrawer)
   const [couponCode, setCouponCode] = useState(() => {
-    try { return localStorage.getItem('titan_applied_coupon_code') || ''; } catch { return ''; }
+    try { return couponDraft?.code || localStorage.getItem('titan_applied_coupon_code') || ''; } catch { return ''; }
   });
-  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
-  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(() => {
+    try { return couponDraft?.code || localStorage.getItem('titan_applied_coupon_code') || null; } catch { return null; }
+  });
+  const [discountAmount, setDiscountAmount] = useState<number>(() => {
+    try {
+      if (couponDraft?.discountAmount) return couponDraft.discountAmount;
+      const savedAmt = Number(localStorage.getItem('titan_applied_coupon_amount') || '0');
+      return Number.isFinite(savedAmt) && savedAmt > 0 ? savedAmt : 0;
+    } catch { return 0; }
+  });
   const [couponMessage, setCouponMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isVerifyingCoupon, setIsVerifyingCoupon] = useState(false);
 
@@ -248,6 +266,29 @@ export const CheckoutPage: React.FC = () => {
       } catch {}
     }
   }, [items.length]);
+
+  // Keep Checkout fields synchronized when CartDrawer updates customerDraft or couponDraft
+  useEffect(() => {
+    if (customerDraft.name && customerDraft.name !== customerName) {
+      setCustomerName(customerDraft.name);
+    }
+    if (customerDraft.phone && customerDraft.phone !== customerPhone) {
+      setCustomerPhone(sanitizeIndianMobile(customerDraft.phone));
+    }
+    if (customerDraft.email && customerDraft.email !== customerEmail) {
+      setCustomerEmail(customerDraft.email);
+    }
+  }, [customerDraft.name, customerDraft.phone, customerDraft.email]);
+
+  useEffect(() => {
+    if (couponDraft?.code) {
+      setCouponCode(couponDraft.code);
+      setAppliedCoupon(couponDraft.code);
+      if (couponDraft.discountAmount > 0) {
+        setDiscountAmount(couponDraft.discountAmount);
+      }
+    }
+  }, [couponDraft?.code, couponDraft?.discountAmount]);
 
   // Persist form fields to localStorage
   useEffect(() => {
@@ -380,9 +421,9 @@ export const CheckoutPage: React.FC = () => {
   useEffect(() => {
     let savedCode = '';
     try {
-      savedCode = (localStorage.getItem('titan_applied_coupon_code') || '').trim().toUpperCase();
+      savedCode = (couponDraft?.code || localStorage.getItem('titan_applied_coupon_code') || '').trim().toUpperCase();
     } catch {}
-    if (savedCode && items.length > 0 && !appliedCoupon) {
+    if (savedCode && items.length > 0) {
       setCouponCode(savedCode);
       handleApplyCoupon(savedCode);
     }
@@ -410,19 +451,20 @@ export const CheckoutPage: React.FC = () => {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.valid) {
+        const amt = Number(data.discountAmount || 0);
         setAppliedCoupon(data.code);
-        setDiscountAmount(Number(data.discountAmount || 0));
-        try { localStorage.setItem('titan_applied_coupon_code', data.code); } catch {}
+        setDiscountAmount(amt);
+        updateCouponDraft({ code: data.code, discountAmount: amt });
         setCouponMessage({
           type: 'success',
-          text: `Coupon "${data.code}" applied! Extra ₹${data.discountAmount} discount deducted.`,
+          text: `Coupon "${data.code}" applied! Extra ₹${amt} discount deducted.`,
         });
         setIsVerifyingCoupon(false);
         return;
       } else if (res.status !== 503 && data?.error) {
         setAppliedCoupon(null);
         setDiscountAmount(0);
-        try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+        updateCouponDraft(null);
         setCouponMessage({
           type: 'error',
           text: data.error,
@@ -481,7 +523,7 @@ export const CheckoutPage: React.FC = () => {
 
       setAppliedCoupon(rawCode);
       setDiscountAmount(configuredFirstAmount);
-      try { localStorage.setItem('titan_applied_coupon_code', rawCode); } catch {}
+      updateCouponDraft({ code: rawCode, discountAmount: configuredFirstAmount });
       setCouponMessage({
         type: 'success',
         text: `First order privilege ${rawCode} applied! Extra ₹${configuredFirstAmount} discount deducted.`,
@@ -489,7 +531,7 @@ export const CheckoutPage: React.FC = () => {
     } else {
       setAppliedCoupon(null);
       setDiscountAmount(0);
-      try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+      updateCouponDraft(null);
       setCouponMessage({
         type: 'error',
         text: `Coupon "${rawCode}" is invalid or requires an active store database connection.`,
@@ -504,7 +546,7 @@ export const CheckoutPage: React.FC = () => {
     setDiscountAmount(0);
     setCouponMessage(null);
     setCouponCode('');
-    try { localStorage.removeItem('titan_applied_coupon_code'); } catch {}
+    updateCouponDraft(null);
   };
 
   // Validate Address Form
@@ -515,7 +557,7 @@ export const CheckoutPage: React.FC = () => {
       return false;
     }
     const cleanPhone = customerPhone.replace(/\D/g, '');
-    if (cleanPhone.length < 10) {
+    if (cleanPhone.length !== 10) {
       setErrorMessage('Please enter a valid 10-digit Indian Mobile Number.');
       return false;
     }
@@ -544,6 +586,10 @@ export const CheckoutPage: React.FC = () => {
     if (!billingSameAsShipping) {
       if (!billingName.trim()) {
         setErrorMessage('Please enter the Billing Name.');
+        return false;
+      }
+      if (billingPhone.trim() && billingPhone.replace(/\D/g, '').length !== 10) {
+        setErrorMessage('Please enter a valid 10-digit Billing Mobile Number.');
         return false;
       }
       if (!billingStreetAddress.trim() || billingStreetAddress.trim().length < 5) {
@@ -693,9 +739,7 @@ export const CheckoutPage: React.FC = () => {
     } catch {}
 
     clearCart();
-    try {
-      localStorage.removeItem('titan_applied_coupon_code');
-    } catch {}
+    updateCouponDraft(null);
 
     try {
       confetti({
@@ -1649,7 +1693,10 @@ export const CheckoutPage: React.FC = () => {
                     required
                     placeholder="e.g. Vikramaditya Sharma"
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      updateCustomerDraft({ name: e.target.value });
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8E6DE] bg-white text-xs sm:text-sm text-[#292D29] focus:border-[#254735] focus:ring-1 focus:ring-[#254735] outline-none"
                   />
                 </div>
@@ -1664,16 +1711,22 @@ export const CheckoutPage: React.FC = () => {
                     </span>
                     <input
                       type="tel"
+                      inputMode="numeric"
                       required
                       maxLength={10}
+                      pattern="[0-9]{10}"
                       placeholder="9876543210"
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => {
+                        const sanitized = sanitizeIndianMobile(e.target.value);
+                        setCustomerPhone(sanitized);
+                        updateCustomerDraft({ phone: sanitized });
+                      }}
                       className="w-full pl-11 pr-3.5 py-2.5 rounded-lg border border-[#E8E6DE] bg-white text-xs sm:text-sm text-[#292D29] focus:border-[#254735] focus:ring-1 focus:ring-[#254735] outline-none font-medium tabular-nums"
                     />
                   </div>
                   <span className="text-[10px] text-[#747970] mt-0.5 block">
-                    Used for Delhivery delivery SMS &amp; OTP updates
+                    Used for Delhivery delivery SMS &amp; OTP updates ({customerPhone.length}/10 digits)
                   </span>
                 </div>
 
@@ -1686,7 +1739,10 @@ export const CheckoutPage: React.FC = () => {
                     required
                     placeholder="vikram@example.com"
                     value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerEmail(e.target.value);
+                      updateCustomerDraft({ email: e.target.value });
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-[#E8E6DE] bg-white text-xs sm:text-sm text-[#292D29] focus:border-[#254735] focus:ring-1 focus:ring-[#254735] outline-none"
                   />
                   <span className="text-[10px] text-[#747970] mt-0.5 block">
@@ -1889,10 +1945,12 @@ export const CheckoutPage: React.FC = () => {
                         </span>
                         <input
                           type="tel"
+                          inputMode="numeric"
                           maxLength={10}
+                          pattern="[0-9]{10}"
                           placeholder={customerPhone || '9876543210'}
                           value={billingPhone}
-                          onChange={(e) => setBillingPhone(e.target.value.replace(/\D/g, ''))}
+                          onChange={(e) => setBillingPhone(sanitizeIndianMobile(e.target.value))}
                           className="w-full pl-11 pr-3.5 py-2.5 rounded-lg border border-[#E8E6DE] bg-white text-xs sm:text-sm text-[#292D29] focus:border-[#254735] focus:ring-1 focus:ring-[#254735] outline-none font-medium tabular-nums"
                         />
                       </div>

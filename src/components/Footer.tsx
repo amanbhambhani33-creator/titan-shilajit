@@ -187,6 +187,13 @@ export const Footer: React.FC = () => {
                 Discover
               </span>
               <ul className="flex flex-col gap-2.5 text-xs text-[#F7F5EF]/85">
+                {content.newYearSale?.enabled && !content.newYearSale?.isHidden && (
+                  <li>
+                    <Link to="/new-year-sale" className="text-[#D4B66A] font-semibold hover:underline transition-colors">
+                      {content.newYearSale.navLabel || 'New Year Sale'}
+                    </Link>
+                  </li>
+                )}
                 <li>
                   <Link to="/why-titan" className="hover:text-[#B89A63] transition-colors">
                     Why Titan

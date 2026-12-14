@@ -209,6 +209,41 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
   }
 
   const offers = await getStoreOffers(conn);
+
+  // Check active New Year Sale pricing from store_settings
+  let activeSaleMap = new Map();
+  try {
+    const [saleRows] = await conn.execute(
+      "SELECT setting_value FROM store_settings WHERE setting_key IN ('new_year_sale', 'cms_page_content')"
+    );
+    let saleConfig = null;
+    for (const r of Array.isArray(saleRows) ? saleRows : []) {
+      const parsed = r?.setting_value ? JSON.parse(r.setting_value) : null;
+      if (parsed?.enabled !== undefined) {
+        saleConfig = parsed;
+        break;
+      }
+      if (parsed?.newYearSale) {
+        saleConfig = parsed.newYearSale;
+      }
+    }
+    if (saleConfig && saleConfig.enabled && !saleConfig.isHidden) {
+      const nowMs = Date.now();
+      const startMs = saleConfig.startTime ? new Date(saleConfig.startTime).getTime() : 0;
+      const endMs = saleConfig.endTime ? new Date(saleConfig.endTime).getTime() : Number.MAX_SAFE_INTEGER;
+      if (nowMs >= startMs && nowMs <= endMs) {
+        for (const sp of Array.isArray(saleConfig.products) ? saleConfig.products : []) {
+          if (sp?.productId && Number(sp.salePrice) > 0) {
+            const key = sp.packId ? `${sp.productId}:${String(sp.packId).toLowerCase()}` : `${sp.productId}:*`;
+            activeSaleMap.set(key, Number(sp.salePrice));
+          }
+        }
+      }
+    }
+  } catch {
+    // fallback gracefully to catalog prices
+  }
+
   let subtotal = 0;
   const resolvedItems = [];
 
@@ -261,7 +296,15 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
     );
     const defaultImg = Array.isArray(imgRows) && imgRows[0] ? imgRows[0].image_path : "";
 
-    const unitPrice = Number(matchedVariant ? matchedVariant.price : prod.price);
+    const baseUnitPrice = Number(matchedVariant ? matchedVariant.price : prod.price);
+    const resolvedPackKey = matchedVariant ? matchedVariant.pack_key.toLowerCase() : packKey.toLowerCase();
+    const saleOverridePrice =
+      activeSaleMap.get(`${prod.id}:${resolvedPackKey}`) ??
+      activeSaleMap.get(`${prod.id}:*`);
+    const unitPrice =
+      saleOverridePrice && saleOverridePrice > 0 && saleOverridePrice < baseUnitPrice
+        ? saleOverridePrice
+        : baseUnitPrice;
     const unitMrp = Number(matchedVariant ? matchedVariant.mrp : prod.mrp || unitPrice);
     const lineTotal = Number((unitPrice * qty).toFixed(2));
     subtotal += lineTotal;

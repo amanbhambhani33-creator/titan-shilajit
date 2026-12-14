@@ -346,3 +346,56 @@ test("SEO & Agentic endpoints serve Content-Signal, lastmod, llms.txt, Markdown,
   }
 });
 
+test("Visitor push cookies, sale endpoint, and admin auth guards work as expected", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const subRes = await fetch(`${baseUrl}/api/push/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cookieConsent: true,
+        notificationPermission: "granted",
+        landingPath: "/new-year-sale",
+      }),
+    });
+    assert.equal(subRes.status, 200);
+    const subJson = await subRes.json();
+    assert.equal(subJson.success, true);
+    assert.ok(subJson.visitorId);
+
+    const setCookieHeader = subRes.headers.get("set-cookie") || "";
+    assert.match(setCookieHeader, /titan_visitor_id=/);
+    assert.match(setCookieHeader, /titan_cookie_consent=accepted/);
+
+    const latestRes = await fetch(`${baseUrl}/api/push/latest`);
+    assert.equal(latestRes.status, 200);
+    const latestJson = await latestRes.json();
+    assert.equal(latestJson.success, true);
+
+    const unauthStats = await fetch(`${baseUrl}/api/push/stats`);
+    assert.equal(unauthStats.status, 401);
+
+    const unauthSend = await fetch(`${baseUrl}/api/push/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Sale", message: "Live now" }),
+    });
+    assert.equal(unauthSend.status, 401);
+
+    const saleRes = await fetch(`${baseUrl}/api/sale`);
+    assert.equal(saleRes.status, 200);
+    const saleJson = await saleRes.json();
+    assert.equal(saleJson.success, true);
+
+    const unauthSaleSave = await fetch(`${baseUrl}/api/sale/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sale: { enabled: false, isHidden: true } }),
+    });
+    assert.equal(unauthSaleSave.status, 401);
+  } finally {
+    server.close();
+  }
+});
+
+

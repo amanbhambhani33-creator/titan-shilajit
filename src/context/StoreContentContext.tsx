@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { Product, BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, OrderRecord, Review, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig, StoreOffersConfig } from '../types';
+import { Product, BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, OrderRecord, Review, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig, StoreOffersConfig, NewYearSaleConfig, NewYearSaleProductItem } from '../types';
 import { PRODUCTS as DEFAULT_PRODUCTS } from '../data/products';
 import { REVIEWS as DEFAULT_REVIEWS } from '../data/reviews';
 import { TRUST_STRIP_ITEMS, BRAND_CONTACT, getStoredBrandContact } from '../data/content';
@@ -7,7 +7,7 @@ import { normalizeImageUrl } from '../utils/imageUrl';
 import { useAuth } from './AuthContext';
 import { authFetch } from '../utils/authSession';
 
-export type { BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig, StoreOffersConfig };
+export type { BenefitCard, QualityTrustCard, QualityTrustConfig, HeroSlideImage, BrandLogoConfig, FaqItem, ThemeFontConfig, ContactConfig, HomepageProductImageConfig, StoreOffersConfig, NewYearSaleConfig, NewYearSaleProductItem };
 
 export const DEFAULT_STORE_OFFERS: StoreOffersConfig = {
   freeShippingEnabled: true,
@@ -107,6 +107,7 @@ export interface PageContentConfig {
   faqs?: FaqItem[];
   themeFont?: ThemeFontConfig;
   homepageProducts?: Record<string, HomepageProductImageConfig>;
+  newYearSale?: NewYearSaleConfig;
 }
 
 export const DEFAULT_PRODUCT_BENEFITS: BenefitCard[] = [
@@ -440,6 +441,64 @@ export const DEFAULT_CONTACT: ContactConfig = {
   ctaWhatsappLink: '',
 };
 
+export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
+  enabled: true,
+  isHidden: false,
+  autoOpenOnVisit: true,
+  navLabel: 'New Year Sale',
+  badgeText: 'Christmas & New Year Limited Release',
+  headline: 'New Year & Christmas Vitality Sale',
+  subheadline: 'Celebrate the season with pure 16,000+ ft Himalayan Shilajit Resin and Forest Honey Sticks at exclusive festive vault pricing.',
+  curiosityTeaser: 'Limited festive allocation — once the countdown closes or vault stock is claimed, standard MRP resumes automatically.',
+  promoCodeNote: 'Combine festive savings with Extra ₹50 OFF Prepaid & Code FIRST50 on your first order.',
+  startTime: '2026-12-14T00:00:00+05:30',
+  endTime: '2027-01-05T23:59:59+05:30',
+  products: [
+    {
+      id: 'nys-resin-popular',
+      productId: 'titan-shilajit-resin',
+      packId: 'popular',
+      name: 'Titan Pure Himalayan Shilajit Resin',
+      subtitle: '2x 10g Glass Jars + Steel Spoon · 70%+ Fulvic Acid',
+      packLabel: 'Popular Pack (20g Total)',
+      image: '/uploads/products/titan-shilajit-resin/popular.jpg',
+      salePrice: 849,
+      mrp: 1998,
+      badge: 'New Year Best Value',
+      stockLimit: 40,
+      claimedCount: 28,
+    },
+    {
+      id: 'nys-honey-classic-trial',
+      productId: 'titan-honey-sticks-classic',
+      packId: 'trial',
+      name: 'Titan Shilajit Honey Sticks — Classic Honey',
+      subtitle: '30 Single-Serve Sticks · 350mg Shilajit Each',
+      packLabel: 'Trial Pack (30 Sticks)',
+      image: '/uploads/products/titan-honey-sticks-classic/trial.jpg',
+      salePrice: 679,
+      mrp: 1299,
+      badge: 'Christmas Special',
+      stockLimit: 35,
+      claimedCount: 21,
+    },
+    {
+      id: 'nys-honey-choco-popular',
+      productId: 'titan-honey-sticks-dark-chocolate',
+      packId: 'popular',
+      name: 'Titan Shilajit Honey Sticks — Dark Chocolate',
+      subtitle: '60 Single-Serve Sticks · Rich Cacao & Wild Honey',
+      packLabel: 'Popular Pack (60 Sticks)',
+      image: '/uploads/products/titan-honey-sticks-dark-chocolate/popular.jpg',
+      salePrice: 1499,
+      mrp: 3198,
+      badge: 'Holiday Gift Favorite',
+      stockLimit: 25,
+      claimedCount: 16,
+    },
+  ],
+};
+
 const DEFAULT_PAGE_CONTENT: PageContentConfig = {
   logo: DEFAULT_BRAND_LOGO,
   announcement: DEFAULT_ANNOUNCEMENT,
@@ -477,6 +536,7 @@ const DEFAULT_PAGE_CONTENT: PageContentConfig = {
   contact: DEFAULT_CONTACT,
   faqs: DEFAULT_FAQS,
   themeFont: DEFAULT_THEME_FONT,
+  newYearSale: DEFAULT_NEW_YEAR_SALE,
 };
 
 interface StoreContentContextType {
@@ -533,6 +593,8 @@ interface StoreContentContextType {
   resetFaqsToDefault: () => Promise<boolean>;
   // Theme & Fonts
   updateThemeFont: (updates: Partial<ThemeFontConfig>) => void;
+  // New Year & Christmas Sale Configuration
+  updateNewYearSale: (updates: Partial<NewYearSaleConfig>) => Promise<boolean>;
   // Reviews management
   reviews: Review[];
   setReviews: React.Dispatch<React.SetStateAction<Review[]>>;
@@ -787,6 +849,7 @@ function addDeletedProductId(id: string) {
           contact: parsed.contact ? { ...DEFAULT_CONTACT, ...parsed.contact } : DEFAULT_CONTACT,
           faqs: Array.isArray(parsed.faqs) && parsed.faqs.length > 0 ? parsed.faqs : DEFAULT_FAQS,
           themeFont: parsed.themeFont ? { ...DEFAULT_THEME_FONT, ...parsed.themeFont } : DEFAULT_THEME_FONT,
+          newYearSale: parsed.newYearSale ? { ...DEFAULT_NEW_YEAR_SALE, ...parsed.newYearSale } : DEFAULT_NEW_YEAR_SALE,
         };
       }
     } catch (e) {
@@ -900,6 +963,18 @@ function addDeletedProductId(id: string) {
           const data = await res.json();
           if (data?.code === 'DB_UNAVAILABLE') {
             dbUnavailable = true;
+            try {
+              const saleRes = await fetch('/api/sale');
+              if (saleRes.ok) {
+                const saleJson = await saleRes.json();
+                if (saleJson?.sale) {
+                  setContent((prev) => ({
+                    ...prev,
+                    newYearSale: { ...DEFAULT_NEW_YEAR_SALE, ...(prev.newYearSale || {}), ...saleJson.sale },
+                  }));
+                }
+              }
+            } catch {}
             return;
           }
           dbUnavailable = false;
@@ -1751,6 +1826,27 @@ function addDeletedProductId(id: string) {
     syncContentToServer(newContent);
   };
 
+  const updateNewYearSale = async (updates: Partial<NewYearSaleConfig>): Promise<boolean> => {
+    const currentSale = content.newYearSale || DEFAULT_NEW_YEAR_SALE;
+    const nextSale: NewYearSaleConfig = { ...currentSale, ...updates };
+    const newContent: PageContentConfig = { ...content, newYearSale: nextSale };
+    setContent(newContent);
+    try {
+      localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
+    } catch {}
+    let saved = false;
+    try {
+      const res = await authFetch('/api/sale/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sale: nextSale }),
+      });
+      if (res.ok) saved = true;
+    } catch {}
+    const contentSaved = await syncContentToServer(newContent);
+    return saved || contentSaved;
+  };
+
   const resetAllContent = () => {
     setContent(DEFAULT_PAGE_CONTENT);
     localStorage.removeItem(CONTENT_STORAGE_KEY);
@@ -1805,6 +1901,7 @@ function addDeletedProductId(id: string) {
         deleteFaqItem,
         resetFaqsToDefault,
         updateThemeFont,
+        updateNewYearSale,
         reviews,
         setReviews,
         addReview,
