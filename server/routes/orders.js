@@ -245,11 +245,15 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
   }
 
   let subtotal = 0;
+  let hasNewYearSaleItem = false;
   const resolvedItems = [];
 
   for (const rawItem of items) {
     const prodKey = String(rawItem?.productId || rawItem?.id || "").trim();
     const qty = Math.floor(Number(rawItem?.quantity || 0));
+    if (rawItem?.isNewYearSale === true) {
+      hasNewYearSaleItem = true;
+    }
     if (!prodKey || qty < 1 || qty > 50) {
       throw new Error("Invalid product item or quantity.");
     }
@@ -301,10 +305,13 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
     const saleOverridePrice =
       activeSaleMap.get(`${prod.id}:${resolvedPackKey}`) ??
       activeSaleMap.get(`${prod.id}:*`);
-    const unitPrice =
+    const isSaleItem = Boolean(
       saleOverridePrice && saleOverridePrice > 0 && saleOverridePrice < baseUnitPrice
-        ? saleOverridePrice
-        : baseUnitPrice;
+    );
+    if (isSaleItem) {
+      hasNewYearSaleItem = true;
+    }
+    const unitPrice = isSaleItem ? saleOverridePrice : baseUnitPrice;
     const unitMrp = Number(matchedVariant ? matchedVariant.mrp : prod.mrp || unitPrice);
     const lineTotal = Number((unitPrice * qty).toFixed(2));
     subtotal += lineTotal;
@@ -332,10 +339,13 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
     prepaidDiscount = Math.min(subtotal, Number(offers.prepaidDiscountAmount ?? 50));
   }
 
-  // Coupon discount (Section 7: FIRST50 = Extra ₹50 off on first orders)
+  // Coupon discount (Section 7: FIRST50 = Extra ₹50 off on first orders; disabled for New Year Sale items)
   let couponDiscount = 0;
   let appliedCoupon = null;
   const cleanCode = String(couponCode || "").trim().toUpperCase();
+  if (cleanCode && hasNewYearSaleItem) {
+    throw new Error("No coupon codes are applicable on New Year & Christmas Sale items.");
+  }
   if (cleanCode) {
     const [cRows] = await conn.execute(
       "SELECT * FROM coupons WHERE UPPER(code) = ? LIMIT 1 FOR UPDATE",

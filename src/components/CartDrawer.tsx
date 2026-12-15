@@ -29,6 +29,7 @@ export const CartDrawer: React.FC = () => {
     removeFromCart,
     totalItems,
     totalPrice,
+    hasNewYearSaleItems,
     customerDraft,
     updateCustomerDraft,
     couponDraft,
@@ -41,8 +42,8 @@ export const CartDrawer: React.FC = () => {
   const customerEmail = customerDraft.email;
 
   const [couponCode, setCouponCode] = useState(() => couponDraft?.code || '');
-  const appliedCoupon = couponDraft?.code || null;
-  const discountAmount = couponDraft?.discountAmount || 0;
+  const appliedCoupon = hasNewYearSaleItems ? null : couponDraft?.code || null;
+  const discountAmount = hasNewYearSaleItems ? 0 : couponDraft?.discountAmount || 0;
   const [couponMessage, setCouponMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [isVerifyingCoupon, setIsVerifyingCoupon] = useState(false);
@@ -57,6 +58,15 @@ export const CartDrawer: React.FC = () => {
 
   // Coupon Application & Server/First-Order Verification
   const handleApplyCoupon = async (codeToApply?: string) => {
+    if (hasNewYearSaleItems) {
+      updateCouponDraft(null);
+      setCouponMessage({
+        type: 'error',
+        text: 'No coupon codes are applicable on New Year & Christmas Sale items.',
+      });
+      return;
+    }
+
     const rawCode = (codeToApply || couponCode).trim().toUpperCase();
     if (!rawCode) return;
 
@@ -398,7 +408,7 @@ export const CartDrawer: React.FC = () => {
                   <Tag className="w-3.5 h-3.5 text-[#B89A63]" />
                   <span>First Order Coupon Code</span>
                 </div>
-                {!appliedCoupon && (
+                {!appliedCoupon && !hasNewYearSaleItems && (
                   <button
                     type="button"
                     onClick={() => {
@@ -413,7 +423,11 @@ export const CartDrawer: React.FC = () => {
                 )}
               </div>
 
-              {appliedCoupon ? (
+              {hasNewYearSaleItems ? (
+                <div className="p-2.5 rounded-lg bg-[#9B1C2E]/8 border border-[#9B1C2E]/25 text-[11px] text-[#9B1C2E] leading-snug">
+                  <strong>No Coupon Applicable:</strong> New Year &amp; Christmas Sale items already carry exclusive festive pricing. Additional coupon codes (including FIRST50) do not apply.
+                </div>
+              ) : appliedCoupon ? (
                 <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#254735]/8 border border-[#254735]/20 text-xs text-[#254735]">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-[#254735]" />
@@ -449,7 +463,7 @@ export const CartDrawer: React.FC = () => {
               )}
 
               {/* Coupon Response Message */}
-              {couponMessage && (
+              {!hasNewYearSaleItems && couponMessage && (
                 <div
                   className={`p-2.5 rounded-lg text-[11px] flex items-start gap-1.5 leading-snug ${
                     couponMessage.type === 'error'

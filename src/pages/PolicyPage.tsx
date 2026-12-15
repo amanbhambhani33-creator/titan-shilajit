@@ -119,9 +119,9 @@ export const PolicyPage: React.FC = () => {
               <p>
                 Welcome to <strong>Titan Shilajit (SRT Wellbeing)</strong>, operated by <strong>Shiv Ram Traders</strong> ({contact.address || BRAND_CONTACT.address}). By accessing <strong>srtwellbeing.com</strong> or placing an order, you agree to the terms outlined below.
               </p>
-              <h3 className="font-serif font-normal text-lg text-[#292D29]">1. Product Authenticity &amp; Pricing</h3>
+              <h3 className="font-serif font-normal text-lg text-[#292D29]">1. Product Authenticity, Pricing &amp; Festive Sale Rules</h3>
               <p>
-                All prices are listed in Indian Rupees (INR) inclusive of applicable taxes unless stated otherwise. Prepaid discount offers and first-order coupon codes (such as <strong>FIRST50</strong>) apply strictly as displayed at checkout.
+                All prices are listed in Indian Rupees (INR) inclusive of applicable taxes unless stated otherwise. Prepaid discount offers and first-order coupon codes (such as <strong>FIRST50</strong>) apply only to eligible standard-catalog orders as displayed at checkout. <strong>No coupon codes (including FIRST50 or any promotional code) are applicable on New Year &amp; Christmas Sale items.</strong>
               </p>
               <h3 className="font-serif font-normal text-lg text-[#292D29]">2. Order Fulfillment, 6-Hour Cancellation &amp; 24-Hour Returns</h3>
               <p>

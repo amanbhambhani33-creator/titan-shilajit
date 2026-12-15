@@ -508,6 +508,12 @@ router.post(
     if (!code) {
       return res.status(400).json({ success: false, error: "Coupon code is required." });
     }
+    if (req.body?.hasNewYearSaleItem === true) {
+      return res.status(400).json({
+        success: false,
+        error: "No coupon codes are applicable on New Year & Christmas Sale items.",
+      });
+    }
     if (!isDbConfigured() || isDbInCooldown()) {
       return res.status(503).json({
         success: false,

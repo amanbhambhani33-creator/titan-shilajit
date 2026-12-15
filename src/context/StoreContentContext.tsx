@@ -450,20 +450,29 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
   headline: 'New Year & Christmas Vitality Sale',
   subheadline: 'Celebrate the season with pure 16,000+ ft Himalayan Shilajit Resin and Forest Honey Sticks at exclusive festive vault pricing.',
   curiosityTeaser: 'Limited festive allocation — once the countdown closes or vault stock is claimed, standard MRP resumes automatically.',
-  promoCodeNote: 'Combine festive savings with Extra ₹50 OFF Prepaid & Code FIRST50 on your first order.',
+  promoCodeNote: 'No coupon codes (including FIRST50) are applicable on New Year & Christmas Sale items.',
   startTime: '2026-12-14T00:00:00+05:30',
   endTime: '2027-01-05T23:59:59+05:30',
   products: [
     {
-      id: 'nys-resin-popular',
+      id: 'nys-resin-trial',
       productId: 'titan-shilajit-resin',
-      packId: 'popular',
+      packId: 'trial',
       name: 'Titan Pure Himalayan Shilajit Resin',
-      subtitle: '2x 10g Glass Jars + Steel Spoon · 70%+ Fulvic Acid',
-      packLabel: 'Popular Pack (20g Total)',
-      image: '/uploads/products/titan-shilajit-resin/popular.jpg',
-      salePrice: 849,
-      mrp: 1998,
+      subtitle: '10g Amber Glass Jar + Steel Spoon · 70%+ Fulvic Acid',
+      packLabel: 'Trial Pack (10g Jar)',
+      qty: '10g Glass Jar',
+      servings: '20–40 Servings',
+      dosage: 'Scoop a pea-sized portion (250mg–500mg) using the steel spoon and dissolve in lukewarm water, milk, or green tea once or twice daily.',
+      details: '100% pure Himalayan Gold Grade Shilajit resin harvested above 16,000 ft, purified via 40-day Surya Tapi Triphala decoction and packed in UV-shielding dark amber glass.',
+      origin: 'High Himalayas (16,000+ ft)',
+      fulvicContent: '70%+ Lab Certified Fulvic Acid · 84+ Trace Minerals',
+      ingredients: '100% pure Himalayan Gold Grade Shilajit resin, 84+ ionic trace minerals',
+      safetyNote: 'NABL lab certified with zero heavy metals. Store in a cool, dry place.',
+      image: '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261214',
+      customImage: false,
+      salePrice: 499,
+      mrp: 999,
       badge: 'New Year Best Value',
       stockLimit: 40,
       claimedCount: 28,
@@ -475,7 +484,16 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       name: 'Titan Shilajit Honey Sticks — Classic Honey',
       subtitle: '30 Single-Serve Sticks · 350mg Shilajit Each',
       packLabel: 'Trial Pack (30 Sticks)',
-      image: '/uploads/products/titan-honey-sticks-classic/trial.jpg',
+      qty: '30 Sticks Box (8g each)',
+      servings: '30 Servings',
+      dosage: 'Tear open 1 stick daily and squeeze directly into mouth, or stir into warm herbal tea, morning oats, or smoothie bowls.',
+      details: 'Pre-portioned single-serve sticks blending 350mg purified Himalayan Shilajit resin with unprocessed raw wild forest honey for effortless daily vitality.',
+      origin: 'Himalayan Reserve & Wild Forest Honey',
+      fulvicContent: '350mg Purified Himalayan Shilajit per stick',
+      ingredients: 'Unprocessed raw wild forest honey, 350mg purified Himalayan Shilajit resin per stick',
+      safetyNote: 'Zero refined sugars or artificial additives. Portable on-the-go format.',
+      image: '/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261214b',
+      customImage: false,
       salePrice: 679,
       mrp: 1299,
       badge: 'Christmas Special',
@@ -483,21 +501,131 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       claimedCount: 21,
     },
     {
-      id: 'nys-honey-choco-popular',
+      id: 'nys-honey-choco-trial',
       productId: 'titan-honey-sticks-dark-chocolate',
-      packId: 'popular',
+      packId: 'trial',
       name: 'Titan Shilajit Honey Sticks — Dark Chocolate',
-      subtitle: '60 Single-Serve Sticks · Rich Cacao & Wild Honey',
-      packLabel: 'Popular Pack (60 Sticks)',
-      image: '/uploads/products/titan-honey-sticks-dark-chocolate/popular.jpg',
-      salePrice: 1499,
-      mrp: 3198,
+      subtitle: '30 Single-Serve Sticks · Rich Cacao & Wild Honey',
+      packLabel: 'Trial Pack (30 Sticks)',
+      qty: '30 Sticks Box (8g each)',
+      servings: '30 Servings',
+      dosage: 'Take 1 stick directly around 30 minutes before workouts or during afternoon slumps for steady energy without caffeine crashes.',
+      details: 'Antioxidant-rich dark chocolate fused with raw wild forest honey and 350mg purified Himalayan Shilajit resin per stick.',
+      origin: 'Himalayan Forest Honey & Natural Dark Chocolate',
+      fulvicContent: '350mg Purified Himalayan Shilajit per stick',
+      ingredients: '350mg purified Himalayan Shilajit resin, flavonoid-rich dark chocolate, raw forest honey',
+      safetyNote: 'NABL lab verified for heavy metals and purity.',
+      image: '/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261214d',
+      customImage: false,
+      salePrice: 799,
+      mrp: 1599,
       badge: 'Holiday Gift Favorite',
       stockLimit: 25,
       claimedCount: 16,
     },
+    {
+      id: 'nys-honey-strawberry-trial',
+      productId: 'titan-honey-sticks-strawberry',
+      packId: 'trial',
+      name: 'Titan Shilajit Honey Sticks — Strawberry',
+      subtitle: '30 Single-Serve Sticks · Natural Strawberry & Forest Honey',
+      packLabel: 'Trial Pack (30 Sticks)',
+      qty: '30 Sticks Box (8g each)',
+      servings: '30 Servings',
+      dosage: 'Tear and consume 1 stick directly anytime during the day or pair with light snacks and herbal beverages.',
+      details: 'Smooth natural strawberry flavor combined with raw forest honey and 350mg purified Himalayan Shilajit resin for clean everyday stamina.',
+      origin: 'Himalayan Forest Honey & Natural Strawberry',
+      fulvicContent: '350mg Purified Himalayan Shilajit per stick',
+      ingredients: '350mg purified Himalayan Shilajit resin, natural forest honey, light natural strawberry taste',
+      safetyNote: 'Zero synthetic colors or fillers. NABL lab verified purity.',
+      image: '/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261214c',
+      customImage: false,
+      salePrice: 799,
+      mrp: 1599,
+      badge: 'Winter Festive Pick',
+      stockLimit: 25,
+      claimedCount: 14,
+    },
   ],
 };
+
+export function resolveMainShopTrialImage(
+  productId: string,
+  catalogProducts: Product[] = DEFAULT_PRODUCTS
+): string {
+  const catalogProd =
+    catalogProducts.find((p) => p.id === productId || p.slug === productId) ||
+    DEFAULT_PRODUCTS.find((p) => p.id === productId || p.slug === productId);
+  if (!catalogProd) return '';
+  const trialPack = catalogProd.packs?.find((pk) => pk.id === 'trial') || catalogProd.packs?.[0];
+  const candidate =
+    catalogProd.homepageImages?.trialImage ||
+    trialPack?.image ||
+    catalogProd.images?.[1] ||
+    catalogProd.image ||
+    catalogProd.images?.[0] ||
+    '';
+  return normalizeImageUrl(candidate);
+}
+
+export function normalizeNewYearSaleConfig(
+  rawSale?: Partial<NewYearSaleConfig> | null,
+  catalogProducts: Product[] = DEFAULT_PRODUCTS
+): NewYearSaleConfig {
+  const base = DEFAULT_NEW_YEAR_SALE;
+  const sourceProducts = Array.isArray(rawSale?.products)
+    ? rawSale.products
+    : base.products;
+
+  const normalizedProducts: NewYearSaleProductItem[] = sourceProducts.map((item) => {
+    const catalogProd =
+      catalogProducts.find((p) => p.id === item.productId || p.slug === item.productId) ||
+      DEFAULT_PRODUCTS.find((p) => p.id === item.productId || p.slug === item.productId);
+    const defaultSaleItem = base.products.find((d) => d.productId === item.productId);
+    const trialImg = resolveMainShopTrialImage(item.productId, catalogProducts);
+
+    // Always default to Trial Product image unless Admin explicitly uploaded/set a custom override
+    const legacyPopularUnchanged =
+      !item.customImage && typeof item.image === 'string' && item.image.includes('/popular.jpg');
+    const resolvedImage =
+      !item.customImage || !item.image || legacyPopularUnchanged
+        ? trialImg || normalizeImageUrl(item.image || '')
+        : normalizeImageUrl(item.image);
+
+    const catalogDosage =
+      catalogProd?.usage?.map((u) => u.instruction).filter(Boolean).join(' ') || '';
+
+    return {
+      ...item,
+      image: resolvedImage,
+      customImage: Boolean(item.customImage && !legacyPopularUnchanged),
+      qty: item.qty ?? defaultSaleItem?.qty ?? catalogProd?.size ?? item.packLabel ?? '',
+      servings: item.servings ?? defaultSaleItem?.servings ?? catalogProd?.servings ?? '',
+      dosage: item.dosage ?? defaultSaleItem?.dosage ?? catalogDosage,
+      details:
+        item.details ??
+        defaultSaleItem?.details ??
+        catalogProd?.shortDescription ??
+        catalogProd?.description ??
+        item.subtitle ??
+        '',
+      origin: item.origin ?? defaultSaleItem?.origin ?? catalogProd?.origin ?? '',
+      fulvicContent:
+        item.fulvicContent ?? defaultSaleItem?.fulvicContent ?? catalogProd?.fulvicAcidContent ?? '',
+      ingredients:
+        item.ingredients ??
+        defaultSaleItem?.ingredients ??
+        (Array.isArray(catalogProd?.ingredients) ? catalogProd.ingredients.join(', ') : ''),
+      safetyNote: item.safetyNote ?? defaultSaleItem?.safetyNote ?? catalogProd?.safetyNotes ?? '',
+    };
+  });
+
+  return {
+    ...base,
+    ...(rawSale || {}),
+    products: normalizedProducts,
+  };
+}
 
 const DEFAULT_PAGE_CONTENT: PageContentConfig = {
   logo: DEFAULT_BRAND_LOGO,
@@ -849,7 +977,7 @@ function addDeletedProductId(id: string) {
           contact: parsed.contact ? { ...DEFAULT_CONTACT, ...parsed.contact } : DEFAULT_CONTACT,
           faqs: Array.isArray(parsed.faqs) && parsed.faqs.length > 0 ? parsed.faqs : DEFAULT_FAQS,
           themeFont: parsed.themeFont ? { ...DEFAULT_THEME_FONT, ...parsed.themeFont } : DEFAULT_THEME_FONT,
-          newYearSale: parsed.newYearSale ? { ...DEFAULT_NEW_YEAR_SALE, ...parsed.newYearSale } : DEFAULT_NEW_YEAR_SALE,
+          newYearSale: normalizeNewYearSaleConfig(parsed.newYearSale, DEFAULT_PRODUCTS),
         };
       }
     } catch (e) {
@@ -906,6 +1034,11 @@ function addDeletedProductId(id: string) {
         incomingFont.sansFont === 'Plus Jakarta Sans' &&
         incomingFont.displayFont === 'Cinzel';
 
+      const cleanServerProducts =
+        Array.isArray(data.products) && data.products.length > 0
+          ? sanitizeProductsImages(data.products)
+          : DEFAULT_PRODUCTS;
+
       setContent((prev) => ({
         ...prev,
         ...data.content,
@@ -929,6 +1062,9 @@ function addDeletedProductId(id: string) {
         themeFont: isUntouchedLegacyDefaultFont
           ? prev.themeFont || DEFAULT_THEME_FONT
           : incomingFont || prev.themeFont || DEFAULT_THEME_FONT,
+        newYearSale: data.content.newYearSale
+          ? normalizeNewYearSaleConfig(data.content.newYearSale, cleanServerProducts)
+          : normalizeNewYearSaleConfig(prev.newYearSale, cleanServerProducts),
       }));
     }
     setIsFirebaseSynced(true);
@@ -970,7 +1106,10 @@ function addDeletedProductId(id: string) {
                 if (saleJson?.sale) {
                   setContent((prev) => ({
                     ...prev,
-                    newYearSale: { ...DEFAULT_NEW_YEAR_SALE, ...(prev.newYearSale || {}), ...saleJson.sale },
+                    newYearSale: normalizeNewYearSaleConfig(
+                      { ...(prev.newYearSale || {}), ...saleJson.sale },
+                      products
+                    ),
                   }));
                 }
               }
@@ -1828,7 +1967,10 @@ function addDeletedProductId(id: string) {
 
   const updateNewYearSale = async (updates: Partial<NewYearSaleConfig>): Promise<boolean> => {
     const currentSale = content.newYearSale || DEFAULT_NEW_YEAR_SALE;
-    const nextSale: NewYearSaleConfig = { ...currentSale, ...updates };
+    const nextSale: NewYearSaleConfig = normalizeNewYearSaleConfig(
+      { ...currentSale, ...updates },
+      products
+    );
     const newContent: PageContentConfig = { ...content, newYearSale: nextSale };
     setContent(newContent);
     try {

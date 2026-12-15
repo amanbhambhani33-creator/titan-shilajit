@@ -393,9 +393,23 @@ test("Visitor push cookies, sale endpoint, and admin auth guards work as expecte
       body: JSON.stringify({ sale: { enabled: false, isHidden: true } }),
     });
     assert.equal(unauthSaleSave.status, 401);
+
+    const saleCouponRes = await fetch(`${baseUrl}/api/coupons/validate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: "FIRST50",
+        cartTotal: 849,
+        hasNewYearSaleItem: true,
+      }),
+    });
+    assert.equal(saleCouponRes.status, 400);
+    const saleCouponJson = await saleCouponRes.json();
+    assert.match(saleCouponJson.error || "", /New Year/i);
   } finally {
     server.close();
   }
 });
+
 
 

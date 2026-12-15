@@ -9,8 +9,14 @@ import {
   CheckCircle2,
   Bell,
   Lock,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { useStoreContent, DEFAULT_NEW_YEAR_SALE } from '../context/StoreContentContext';
+import {
+  useStoreContent,
+  DEFAULT_NEW_YEAR_SALE,
+  resolveMainShopTrialImage,
+} from '../context/StoreContentContext';
 import { useCart } from '../context/CartContext';
 import { Product, ProductPack, NewYearSaleProductItem } from '../types';
 import { getProductPacks } from '../utils/productPacks';
@@ -228,6 +234,7 @@ export const NewYearSalePage: React.FC = () => {
   const saleConfig = content.newYearSale || DEFAULT_NEW_YEAR_SALE;
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [addedKey, setAddedKey] = useState<string | null>(null);
+  const [expandedCardIds, setExpandedCardIds] = useState<Record<string, boolean>>({});
   const [alertSubscribed, setAlertSubscribed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('titan_cookie_consent_status') === 'accepted';
@@ -241,13 +248,6 @@ export const NewYearSalePage: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // When Admin hides the New Year Sale page, remove it cleanly by navigating home
-  if (!saleConfig.enabled || saleConfig.isHidden) {
-    return <Navigate to="/" replace />;
-  }
-
-  const countdown = computeCountdown(saleConfig.startTime, saleConfig.endTime, nowMs);
-
   const resolvedSaleItems = useMemo(() => {
     return (saleConfig.products || []).map((saleItem) => {
       const baseProduct =
@@ -256,27 +256,59 @@ export const NewYearSalePage: React.FC = () => {
       const packs = baseProduct ? getProductPacks(baseProduct) : [];
       const basePack =
         packs.find((pk) => pk.id === saleItem.packId) ||
-        packs.find((pk) => pk.isPopular) ||
+        packs.find((pk) => pk.id === 'trial') ||
         packs[0];
+      const trialImage = resolveMainShopTrialImage(saleItem.productId, products);
+      const resolvedImage = normalizeImageUrl(
+        saleItem.customImage && saleItem.image
+          ? saleItem.image
+          : trialImage || saleItem.image || basePack?.image || baseProduct?.image || ''
+      );
       return {
         saleItem,
         baseProduct,
         basePack,
+        resolvedImage,
       };
     });
   }, [saleConfig.products, products]);
 
+  // When Admin hides the New Year Sale page, remove it cleanly by navigating home
+  if (!saleConfig.enabled || saleConfig.isHidden) {
+    return <Navigate to="/" replace />;
+  }
+
+  const countdown = computeCountdown(saleConfig.startTime, saleConfig.endTime, nowMs);
+
+  const toggleCardDetails = (id: string) => {
+    setExpandedCardIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const buildCartPayload = (
     saleItem: NewYearSaleProductItem,
     baseProduct?: Product,
-    basePack?: ProductPack
+    basePack?: ProductPack,
+    resolvedImage?: string
   ): { product: Product; pack: ProductPack } => {
+    const finalImg = normalizeImageUrl(
+      resolvedImage || saleItem.image || baseProduct?.image || ''
+    );
+    const displayQty = saleItem.qty || saleItem.packLabel || basePack?.quantityText || baseProduct?.size || 'Festive Pack';
+
     const product: Product = baseProduct
       ? {
           ...baseProduct,
+          name: saleItem.name || baseProduct.name,
+          size: displayQty,
+          servings: saleItem.servings || baseProduct.servings,
+          shortDescription: saleItem.details || saleItem.subtitle || baseProduct.shortDescription,
+          description: saleItem.details || baseProduct.description,
+          origin: saleItem.origin || baseProduct.origin,
+          fulvicAcidContent: saleItem.fulvicContent || baseProduct.fulvicAcidContent,
+          safetyNotes: saleItem.safetyNote || baseProduct.safetyNotes,
           price: saleItem.salePrice,
           mrp: saleItem.mrp,
-          image: normalizeImageUrl(saleItem.image || baseProduct.image || ''),
+          image: finalImg,
         }
       : {
           id: saleItem.productId || saleItem.id,
@@ -286,39 +318,43 @@ export const NewYearSalePage: React.FC = () => {
           tagline: saleItem.subtitle || 'New Year Festive Release',
           price: saleItem.salePrice,
           mrp: saleItem.mrp,
-          size: saleItem.packLabel || 'Festive Pack',
-          servings: '30–60 Servings',
+          size: displayQty,
+          servings: saleItem.servings || '30–60 Servings',
           rating: 4.9,
           reviewCount: 210,
           inStock: true,
-          images: [normalizeImageUrl(saleItem.image)],
-          shortDescription: saleItem.subtitle || '',
-          description: saleItem.subtitle || '',
-          origin: 'High Himalayas (16,000+ ft)',
+          images: [finalImg],
+          image: finalImg,
+          shortDescription: saleItem.details || saleItem.subtitle || '',
+          description: saleItem.details || saleItem.subtitle || '',
+          origin: saleItem.origin || 'High Himalayas (16,000+ ft)',
           elevation: '16,000+ ft',
-          fulvicAcidContent: '70%+ Active Fulvic Acid',
-          ingredients: ['Purified Himalayan Shilajit'],
+          fulvicAcidContent: saleItem.fulvicContent || '70%+ Active Fulvic Acid',
+          ingredients: saleItem.ingredients
+            ? saleItem.ingredients.split(',').map((s) => s.trim()).filter(Boolean)
+            : ['Purified Himalayan Shilajit'],
           benefits: [],
-          usage: [],
+          usage: saleItem.dosage ? [{ step: '1. Daily Dosage', instruction: saleItem.dosage }] : [],
           qualityNotes: [],
-          safetyNotes: 'Store in a cool dry place.',
+          safetyNotes: saleItem.safetyNote || 'Store in a cool dry place.',
         };
 
     const pack: ProductPack = {
       ...(basePack || {
-        id: saleItem.packId || 'popular',
+        id: saleItem.packId || 'trial',
         name: saleItem.packLabel || 'New Year Sale Pack',
-        quantityText: saleItem.packLabel || product.size,
+        quantityText: displayQty,
         price: saleItem.salePrice,
         mrp: saleItem.mrp,
-        image: normalizeImageUrl(saleItem.image || product.image || ''),
+        image: finalImg,
       }),
-      id: saleItem.packId || basePack?.id || 'popular',
+      id: saleItem.packId || basePack?.id || 'trial',
       name: saleItem.packLabel || basePack?.name || 'New Year Pack',
-      quantityText: saleItem.packLabel || basePack?.quantityText || product.size,
+      quantityText: displayQty,
       price: saleItem.salePrice,
       mrp: saleItem.mrp,
-      image: normalizeImageUrl(saleItem.image || basePack?.image || product.image || ''),
+      image: finalImg,
+      isNewYearSale: true,
       savings:
         saleItem.mrp > saleItem.salePrice
           ? `Save ₹${saleItem.mrp - saleItem.salePrice}`
@@ -331,9 +367,10 @@ export const NewYearSalePage: React.FC = () => {
   const handleDirectToCart = (
     saleItem: NewYearSaleProductItem,
     baseProduct?: Product,
-    basePack?: ProductPack
+    basePack?: ProductPack,
+    resolvedImage?: string
   ) => {
-    const { product, pack } = buildCartPayload(saleItem, baseProduct, basePack);
+    const { product, pack } = buildCartPayload(saleItem, baseProduct, basePack, resolvedImage);
     addToCart(product, 1, pack, 'add');
     setAddedKey(saleItem.id);
     setTimeout(() => setAddedKey(null), 1800);
@@ -342,9 +379,10 @@ export const NewYearSalePage: React.FC = () => {
   const handleExpressCheckout = (
     saleItem: NewYearSaleProductItem,
     baseProduct?: Product,
-    basePack?: ProductPack
+    basePack?: ProductPack,
+    resolvedImage?: string
   ) => {
-    const { product, pack } = buildCartPayload(saleItem, baseProduct, basePack);
+    const { product, pack } = buildCartPayload(saleItem, baseProduct, basePack, resolvedImage);
     addToCart(product, 1, pack, 'add');
     closeCart();
     navigate('/checkout');
@@ -524,7 +562,10 @@ export const NewYearSalePage: React.FC = () => {
                   <div className="text-[11px] text-[#F7F5EF]/80 leading-relaxed pt-1 flex flex-col gap-1.5">
                     <div className="flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#D4B66A] shrink-0" />
-                      <span>{saleConfig.promoCodeNote || 'Use code FIRST50 + Extra ₹50 OFF Prepaid UPI/Card'}</span>
+                      <span>
+                        {saleConfig.promoCodeNote ||
+                          'No coupon codes (including FIRST50) are applicable on New Year & Christmas Sale items.'}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Truck className="w-3.5 h-3.5 text-[#D4B66A] shrink-0" />
@@ -582,8 +623,14 @@ export const NewYearSalePage: React.FC = () => {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 pt-8">
-            {resolvedSaleItems.map(({ saleItem, baseProduct, basePack }) => {
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 ${
+              resolvedSaleItems.length % 3 === 0
+                ? 'lg:grid-cols-3'
+                : 'lg:grid-cols-2 max-w-5xl mx-auto'
+            } gap-6 sm:gap-8 pt-8`}
+          >
+            {resolvedSaleItems.map(({ saleItem, baseProduct, basePack, resolvedImage }) => {
               const discountPct =
                 saleItem.mrp > saleItem.salePrice
                   ? Math.round(((saleItem.mrp - saleItem.salePrice) / saleItem.mrp) * 100)
@@ -592,11 +639,17 @@ export const NewYearSalePage: React.FC = () => {
               const claimed = Math.min(stockLimit - 1, Number(saleItem.claimedCount || 0));
               const remaining = Math.max(1, stockLimit - claimed);
               const progressPct = Math.min(95, Math.max(15, Math.round((claimed / stockLimit) * 100)));
-              const imgUrl = normalizeImageUrl(
-                saleItem.image || basePack?.image || baseProduct?.image || ''
-              );
+              const imgUrl = resolvedImage;
               const isJustAdded = addedKey === saleItem.id;
               const canPurchase = countdown.status !== 'ended';
+              const isDetailsOpen = Boolean(expandedCardIds[saleItem.id]);
+              const displayQty =
+                saleItem.qty ||
+                saleItem.packLabel ||
+                basePack?.quantityText ||
+                baseProduct?.size ||
+                'Trial Pack';
+              const displayServings = saleItem.servings || baseProduct?.servings;
 
               return (
                 <article
@@ -620,12 +673,12 @@ export const NewYearSalePage: React.FC = () => {
                     </div>
 
                     <div className="p-5 sm:p-6 space-y-3">
-                      <div className="flex items-center justify-between text-xs text-[#747970]">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-[#747970]">
                         <span className="font-semibold text-[#9B1C2E]">
                           {saleItem.badge || 'Festive Offer'}
                         </span>
                         <span className="tabular-nums">
-                          {saleItem.packLabel || basePack?.quantityText || 'Limited Edition'}
+                          {saleItem.packLabel || basePack?.name || 'Trial Pack'}
                         </span>
                       </div>
 
@@ -637,6 +690,90 @@ export const NewYearSalePage: React.FC = () => {
                         <p className="text-xs text-[#747970] leading-relaxed">
                           {saleItem.subtitle}
                         </p>
+                      )}
+
+                      {/* Unboxed Qty, Servings & Dosage Info */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#292D29]/85 border-y border-[#E8E6DE] py-2 tabular-nums">
+                        <span>
+                          <strong className="font-semibold text-[#183D27]">Qty:</strong> {displayQty}
+                        </span>
+                        {displayServings && (
+                          <>
+                            <span aria-hidden="true" className="text-[#747970]">·</span>
+                            <span>
+                              <strong className="font-semibold text-[#183D27]">Servings:</strong> {displayServings}
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      {saleItem.dosage && (
+                        <p className="text-xs text-[#292D29]/85 leading-relaxed">
+                          <strong className="font-semibold text-[#183D27]">Dosage:</strong>{' '}
+                          {saleItem.dosage}
+                        </p>
+                      )}
+
+                      {/* Expandable Product Details, Ingredients & Origin */}
+                      {(saleItem.details ||
+                        saleItem.ingredients ||
+                        saleItem.fulvicContent ||
+                        saleItem.origin ||
+                        saleItem.safetyNote) && (
+                        <div className="pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleCardDetails(saleItem.id)}
+                            aria-expanded={isDetailsOpen}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#183D27] hover:text-[#9B1C2E] transition-colors cursor-pointer"
+                          >
+                            <span>
+                              {isDetailsOpen
+                                ? 'Hide Product Details'
+                                : 'Product Details, Ingredients & Dosage'}
+                            </span>
+                            {isDetailsOpen ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+
+                          {isDetailsOpen && (
+                            <div className="mt-2.5 pt-2.5 border-t border-[#E8E6DE] space-y-1.5 text-xs text-[#747970] leading-relaxed">
+                              {saleItem.details && (
+                                <p>
+                                  <strong className="text-[#292D29]">Details:</strong>{' '}
+                                  {saleItem.details}
+                                </p>
+                              )}
+                              {saleItem.fulvicContent && (
+                                <p>
+                                  <strong className="text-[#292D29]">Potency:</strong>{' '}
+                                  {saleItem.fulvicContent}
+                                </p>
+                              )}
+                              {saleItem.ingredients && (
+                                <p>
+                                  <strong className="text-[#292D29]">Ingredients:</strong>{' '}
+                                  {saleItem.ingredients}
+                                </p>
+                              )}
+                              {saleItem.origin && (
+                                <p>
+                                  <strong className="text-[#292D29]">Origin:</strong>{' '}
+                                  {saleItem.origin}
+                                </p>
+                              )}
+                              {saleItem.safetyNote && (
+                                <p>
+                                  <strong className="text-[#292D29]">Note:</strong>{' '}
+                                  {saleItem.safetyNote}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       )}
 
                       {/* Price Row */}
@@ -677,7 +814,7 @@ export const NewYearSalePage: React.FC = () => {
                     <button
                       type="button"
                       disabled={!canPurchase}
-                      onClick={() => handleExpressCheckout(saleItem, baseProduct, basePack)}
+                      onClick={() => handleExpressCheckout(saleItem, baseProduct, basePack, imgUrl)}
                       className="w-full py-3.5 px-4 rounded-xl bg-[#183D27] hover:bg-[#112c1c] text-white text-xs font-semibold uppercase tracking-widest flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer tabular-nums"
                     >
                       <Lock className="w-3.5 h-3.5 text-[#D4B66A]" />
@@ -692,7 +829,7 @@ export const NewYearSalePage: React.FC = () => {
                     <button
                       type="button"
                       disabled={!canPurchase}
-                      onClick={() => handleDirectToCart(saleItem, baseProduct, basePack)}
+                      onClick={() => handleDirectToCart(saleItem, baseProduct, basePack, imgUrl)}
                       className="w-full py-2.5 px-4 rounded-xl border border-[#183D27]/25 bg-[#F7F5EF] hover:bg-[#E8E6DE]/60 text-[#183D27] text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       {isJustAdded ? (
@@ -714,12 +851,42 @@ export const NewYearSalePage: React.FC = () => {
           </div>
         )}
 
+        {/* New Year & Christmas Sale Terms & Conditions */}
+        <div className="mt-12 p-6 sm:p-7 rounded-2xl bg-white border border-[#E8E6DE] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E8E6DE] pb-3">
+            <h3 className="font-serif text-lg sm:text-xl font-normal text-[#292D29]">
+              New Year &amp; Christmas Sale — Terms &amp; Conditions
+            </h3>
+            <Link
+              to="/terms-and-conditions"
+              onClick={handleExploreHome}
+              className="text-xs font-semibold text-[#183D27] underline hover:text-[#9B1C2E]"
+            >
+              Read Full Terms &amp; Conditions
+            </Link>
+          </div>
+          <ul className="text-xs text-[#747970] space-y-1.5 list-disc pl-4 leading-relaxed">
+            <li>
+              <strong className="text-[#292D29]">No Coupon Codes Applicable:</strong>{' '}
+              New Year &amp; Christmas Sale products are already offered at special festive vault pricing. No additional coupon codes (including FIRST50 or any promotional discount code) are applicable on New Year Sale items.
+            </li>
+            <li>
+              <strong className="text-[#292D29]">Limited Timing &amp; Batch Stock:</strong>{' '}
+              Festive pricing remains valid only while the countdown timer is active and allocated batch stock lasts.
+            </li>
+            <li>
+              <strong className="text-[#292D29]">Shipping, Cancellation &amp; Returns:</strong>{' '}
+              All festive orders include free Pan-India Delhivery Express shipping, GST Tax Invoice, 6-hour order cancellation window, and 24-hour transit-damage return coverage.
+            </li>
+          </ul>
+        </div>
+
         {/* Bottom Assurance & Navigation Strip */}
-        <div className="mt-12 p-6 rounded-2xl bg-white border border-[#E8E6DE] flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="mt-6 p-6 rounded-2xl bg-white border border-[#E8E6DE] flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3 text-xs sm:text-sm text-[#292D29]">
             <ShieldCheck className="w-5 h-5 text-[#183D27] shrink-0" />
             <span>
-              All New Year Sale orders include NABL Purity Certification, GST Invoice, Extra ₹50 OFF Prepaid, and Free Delhivery Express Delivery.
+              All New Year Sale orders include NABL Purity Certification, GST Invoice, Extra ₹50 OFF Prepaid, and Free Delhivery Express Delivery (no coupon codes apply).
             </span>
           </div>
           <Link

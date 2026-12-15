@@ -100,6 +100,7 @@ export const CheckoutPage: React.FC = () => {
     clearCart,
     addToCart,
     totalItems,
+    hasNewYearSaleItems,
     customerDraft,
     updateCustomerDraft,
     couponDraft,
@@ -281,6 +282,13 @@ export const CheckoutPage: React.FC = () => {
   }, [customerDraft.name, customerDraft.phone, customerDraft.email]);
 
   useEffect(() => {
+    if (hasNewYearSaleItems) {
+      setAppliedCoupon(null);
+      setDiscountAmount(0);
+      setCouponCode('');
+      setCouponMessage(null);
+      return;
+    }
     if (couponDraft?.code) {
       setCouponCode(couponDraft.code);
       setAppliedCoupon(couponDraft.code);
@@ -288,7 +296,7 @@ export const CheckoutPage: React.FC = () => {
         setDiscountAmount(couponDraft.discountAmount);
       }
     }
-  }, [couponDraft?.code, couponDraft?.discountAmount]);
+  }, [hasNewYearSaleItems, couponDraft?.code, couponDraft?.discountAmount]);
 
   // Persist form fields to localStorage
   useEffect(() => {
@@ -407,7 +415,9 @@ export const CheckoutPage: React.FC = () => {
       ? Math.min(totalPrice, Number(storeOffers?.prepaidDiscountAmount ?? 50))
       : 0;
   const shippingFee = storeOffers?.freeShippingEnabled !== false ? 0 : Number(storeOffers?.shippingFee || 0);
-  const finalTotal = Math.max(0, totalPrice - discountAmount - prepaidDiscount + shippingFee);
+  const effectiveCouponDiscount = hasNewYearSaleItems ? 0 : discountAmount;
+  const effectiveAppliedCoupon = hasNewYearSaleItems ? null : appliedCoupon;
+  const finalTotal = Math.max(0, totalPrice - effectiveCouponDiscount - prepaidDiscount + shippingFee);
 
   // Track Meta Pixel InitiateCheckout once finalTotal is initialized
   useEffect(() => {
@@ -419,6 +429,12 @@ export const CheckoutPage: React.FC = () => {
 
   // Carry over & re-validate any coupon applied inside CartDrawer on mount
   useEffect(() => {
+    if (hasNewYearSaleItems) {
+      setAppliedCoupon(null);
+      setDiscountAmount(0);
+      updateCouponDraft(null);
+      return;
+    }
     let savedCode = '';
     try {
       savedCode = (couponDraft?.code || localStorage.getItem('titan_applied_coupon_code') || '').trim().toUpperCase();
@@ -432,6 +448,17 @@ export const CheckoutPage: React.FC = () => {
 
   // Apply Coupon Handler with Dynamic Admin Coupons & First-Order verification
   const handleApplyCoupon = async (codeToApply?: string) => {
+    if (hasNewYearSaleItems) {
+      setAppliedCoupon(null);
+      setDiscountAmount(0);
+      updateCouponDraft(null);
+      setCouponMessage({
+        type: 'error',
+        text: 'No coupon codes are applicable on New Year & Christmas Sale items.',
+      });
+      return;
+    }
+
     const rawCode = (codeToApply || couponCode).trim().toUpperCase();
     if (!rawCode) return;
 
@@ -445,6 +472,7 @@ export const CheckoutPage: React.FC = () => {
         body: JSON.stringify({
           code: rawCode,
           cartTotal: totalPrice,
+          hasNewYearSaleItem: hasNewYearSaleItems,
           phone: customerPhone.trim(),
           email: customerEmail.trim(),
         }),
@@ -765,6 +793,7 @@ export const CheckoutPage: React.FC = () => {
       packId: i.selectedPack?.id,
       packName: i.selectedPack?.name || i.product.size,
       quantity: i.quantity,
+      isNewYearSale: Boolean(i.isNewYearSale || i.selectedPack?.isNewYearSale),
     }));
 
     try {
@@ -779,7 +808,7 @@ export const CheckoutPage: React.FC = () => {
           currency: 'INR',
           receipt: `rcpt_${Date.now().toString().slice(-8)}`,
           items: orderItemsPayload,
-          couponCode: appliedCoupon || undefined,
+          couponCode: effectiveAppliedCoupon || undefined,
           customerPhone: customerPhone.trim(),
           customerEmail: customerEmail.trim(),
           notes: {
@@ -908,7 +937,7 @@ export const CheckoutPage: React.FC = () => {
                 billingEmail: effectiveBilling.email,
                 billingGstin: effectiveBilling.gstin,
                 items: orderItemsPayload,
-                couponCode: appliedCoupon || undefined,
+                couponCode: effectiveAppliedCoupon || undefined,
                 paymentMethod: 'online',
                 razorpayDetails: {
                   orderId: response.razorpay_order_id,
@@ -1031,8 +1060,9 @@ export const CheckoutPage: React.FC = () => {
             packId: i.selectedPack?.id,
             packName: i.selectedPack?.name || i.product.size,
             quantity: i.quantity,
+            isNewYearSale: Boolean(i.isNewYearSale || i.selectedPack?.isNewYearSale),
           })),
-          couponCode: appliedCoupon || undefined,
+          couponCode: effectiveAppliedCoupon || undefined,
           paymentMethod: 'cash_on_delivery',
         }),
       });
@@ -2279,7 +2309,7 @@ export const CheckoutPage: React.FC = () => {
                     <Tag className="w-3.5 h-3.5 text-[#B89A63]" />
                     <span>Have a Coupon?</span>
                   </span>
-                  {!appliedCoupon && (
+                  {!effectiveAppliedCoupon && !hasNewYearSaleItems && (
                     <button
                       type="button"
                       onClick={() => {
@@ -2294,12 +2324,16 @@ export const CheckoutPage: React.FC = () => {
                   )}
                 </div>
 
-                {appliedCoupon ? (
+                {hasNewYearSaleItems ? (
+                  <div className="p-2.5 rounded-lg bg-[#9B1C2E]/8 border border-[#9B1C2E]/25 text-[11px] text-[#9B1C2E] leading-snug">
+                    <strong>No Coupon Applicable:</strong> New Year &amp; Christmas Sale items are already at special festive pricing. Promotional coupons (including FIRST50) do not apply.
+                  </div>
+                ) : effectiveAppliedCoupon ? (
                   <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#254735]/8 border border-[#254735]/20 text-xs text-[#254735]">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-[#254735]" />
                       <span>
-                        Coupon <strong>{appliedCoupon}</strong> Applied (-₹{discountAmount})
+                        Coupon <strong>{effectiveAppliedCoupon}</strong> Applied (-₹{effectiveCouponDiscount})
                       </span>
                     </div>
                     <button
@@ -2330,7 +2364,7 @@ export const CheckoutPage: React.FC = () => {
                   </div>
                 )}
 
-                {couponMessage && (
+                {!hasNewYearSaleItems && couponMessage && (
                   <div
                     className={`p-2.5 rounded-lg text-[11px] flex items-start gap-1.5 leading-snug ${
                       couponMessage.type === 'error'
@@ -2354,10 +2388,10 @@ export const CheckoutPage: React.FC = () => {
                   <span>Items Subtotal</span>
                   <span className="font-medium text-[#292D29]">₹{totalPrice}</span>
                 </div>
-                {discountAmount > 0 && (
+                {effectiveCouponDiscount > 0 && (
                   <div className="flex items-center justify-between text-[#254735] font-semibold">
-                    <span>Coupon Savings ({appliedCoupon})</span>
-                    <span>-₹{discountAmount}</span>
+                    <span>Coupon Savings ({effectiveAppliedCoupon})</span>
+                    <span>-₹{effectiveCouponDiscount}</span>
                   </div>
                 )}
                 {prepaidDiscount > 0 && (

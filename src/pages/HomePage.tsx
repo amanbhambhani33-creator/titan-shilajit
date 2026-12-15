@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { HeroSection } from '../components/HeroSection';
 import { TrustStrip } from '../components/TrustStrip';
 import { BrandStorySection } from '../components/BrandStorySection';
@@ -42,6 +42,25 @@ export const HomePage: React.FC = () => {
       <ReviewSection />
       <QualityTrustSection />
       <CTASection />
+      {saleConfig && saleConfig.enabled && !saleConfig.isHidden && (
+        <section
+          aria-label="New Year Sale Terms and Conditions"
+          className="bg-[#F7F5EF] border-t border-[#E8E6DE] py-5 px-4 sm:px-6 lg:px-10"
+        >
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#747970]">
+            <p>
+              <strong className="text-[#292D29]">Terms &amp; Conditions (New Year Sale):</strong>{' '}
+              Festive sale items are already offered at discounted seasonal pricing; no coupon codes (including FIRST50) are applicable on New Year Sale orders.
+            </p>
+            <Link
+              to="/terms-and-conditions"
+              className="shrink-0 font-semibold text-[#183D27] underline hover:text-[#9B1C2E]"
+            >
+              View Full T&amp;C
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

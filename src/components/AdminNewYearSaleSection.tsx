@@ -13,8 +13,16 @@ import {
   ExternalLink,
   RefreshCw,
   Sparkles,
+  Upload,
+  RotateCcw,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { useStoreContent, DEFAULT_NEW_YEAR_SALE } from '../context/StoreContentContext';
+import {
+  useStoreContent,
+  DEFAULT_NEW_YEAR_SALE,
+  resolveMainShopTrialImage,
+} from '../context/StoreContentContext';
 import {
   NewYearSaleConfig,
   NewYearSaleProductItem,
@@ -24,7 +32,12 @@ import {
 } from '../types';
 import { getProductPacks } from '../utils/productPacks';
 import { authFetch } from '../utils/authSession';
-import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
+import {
+  normalizeImageUrl,
+  handleImageError,
+  prepareCrispImageDataUrl,
+  uploadImageDataUrlToHostinger,
+} from '../utils/imageUrl';
 
 interface AdminNewYearSaleSectionProps {
   onSuccessToast: (msg: string) => void;
@@ -54,11 +67,12 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
   );
   const [isSavingSale, setIsSavingSale] = useState(false);
 
-  // Quick-add catalog picker state
   const [selectedCatalogId, setSelectedCatalogId] = useState<string>(
     products[0]?.id || 'titan-shilajit-resin'
   );
-  const [selectedPackId, setSelectedPackId] = useState<PackType>('popular');
+  const [selectedPackId, setSelectedPackId] = useState<PackType>('trial');
+  const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
+  const [expandedItemIds, setExpandedItemIds] = useState<Record<string, boolean>>({});
 
   // Push stats & campaigns
   const [pushStats, setPushStats] = useState<PushStats>({
@@ -80,7 +94,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
   const [pushCtaLabel, setPushCtaLabel] = useState('Shop New Year Sale');
   const [pushProductId, setPushProductId] = useState('');
   const [pushImageUrl, setPushImageUrl] = useState(
-    '/uploads/products/titan-shilajit-resin/popular.jpg'
+    '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261214'
   );
   const [isSendingPush, setIsSendingPush] = useState(false);
 
@@ -158,19 +172,35 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
     const basePrice = pack?.price || catalogProd.price;
     const baseMrp = pack?.mrp || catalogProd.mrp || Math.round(basePrice * 1.4);
     const suggestedSalePrice = Math.max(199, Math.round(basePrice * 0.85));
+    const trialImg =
+      resolveMainShopTrialImage(catalogProd.id, products) ||
+      pack?.image ||
+      catalogProd.image ||
+      catalogProd.images?.[0] ||
+      '';
+    const catalogDosage =
+      catalogProd.usage?.map((u) => u.instruction).filter(Boolean).join(' ') || '';
 
+    const newItemId = `nys-${catalogProd.id}-${pack?.id || 'trial'}-${Date.now().toString(36)}`;
     const newItem: NewYearSaleProductItem = {
-      id: `nys-${catalogProd.id}-${pack?.id || 'default'}-${Date.now().toString(36)}`,
+      id: newItemId,
       productId: catalogProd.id,
-      packId: pack?.id || 'popular',
+      packId: pack?.id || 'trial',
       name: catalogProd.name,
       subtitle: catalogProd.tagline || catalogProd.shortDescription || '',
       packLabel: pack?.label || pack?.name || catalogProd.size,
-      image:
-        pack?.image ||
-        catalogProd.image ||
-        catalogProd.images?.[0] ||
-        '/uploads/products/titan-shilajit-resin/popular.jpg',
+      qty: pack?.quantityText || catalogProd.size || '',
+      servings: catalogProd.servings || '',
+      dosage: catalogDosage,
+      details: catalogProd.shortDescription || catalogProd.description || '',
+      origin: catalogProd.origin || '',
+      fulvicContent: catalogProd.fulvicAcidContent || '',
+      ingredients: Array.isArray(catalogProd.ingredients)
+        ? catalogProd.ingredients.join(', ')
+        : '',
+      safetyNote: catalogProd.safetyNotes || '',
+      image: trialImg,
+      customImage: false,
       salePrice: suggestedSalePrice,
       mrp: baseMrp,
       badge: 'New Year Offer',
@@ -182,6 +212,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
       ...prev,
       products: [...(prev.products || []), newItem],
     }));
+    setExpandedItemIds((prev) => ({ ...prev, [newItemId]: true }));
   };
 
   const handleUpdateSaleItem = (
@@ -201,6 +232,59 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
       ...prev,
       products: (prev.products || []).filter((item) => item.id !== itemId),
     }));
+  };
+
+  const handleResetItemToTrialImage = (item: NewYearSaleProductItem) => {
+    const trialImg = resolveMainShopTrialImage(item.productId, products);
+    if (!trialImg) return;
+    handleUpdateSaleItem(item.id, { image: trialImg, customImage: false });
+    onSuccessToast('Reset to Main Shop Trial Product image. Click Save to publish.');
+  };
+
+  const handleSyncAllImagesToTrial = () => {
+    setSaleDraft((prev) => ({
+      ...prev,
+      products: (prev.products || []).map((item) => {
+        const trialImg = resolveMainShopTrialImage(item.productId, products);
+        return trialImg
+          ? { ...item, image: trialImg, customImage: false }
+          : item;
+      }),
+    }));
+    onSuccessToast('All sale items matched to Main Shop Trial Product images. Click Save to publish.');
+  };
+
+  const handleUploadItemImage = async (
+    item: NewYearSaleProductItem,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingItemId(item.id);
+    try {
+      const dataUrl = await prepareCrispImageDataUrl(file);
+      if (!dataUrl) {
+        onSuccessToast('Could not read the selected image file.');
+        return;
+      }
+      const uploadRes = await uploadImageDataUrlToHostinger(dataUrl, file.name, 'products');
+      const finalUrl = uploadRes.url || dataUrl;
+      handleUpdateSaleItem(item.id, { image: finalUrl, customImage: true });
+      onSuccessToast(
+        uploadRes.storedOnHostinger
+          ? 'Custom image uploaded to Hostinger. Click Save to publish.'
+          : 'Custom image prepared. Click Save to publish.'
+      );
+    } catch {
+      onSuccessToast('Image upload failed. Please try another image or paste a URL.');
+    } finally {
+      setUploadingItemId(null);
+      e.target.value = '';
+    }
+  };
+
+  const toggleItemExpanded = (itemId: string) => {
+    setExpandedItemIds((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
   };
 
   const handlePrefillPushFromProduct = (saleItemId: string) => {
@@ -542,6 +626,17 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
               <Plus className="w-4 h-4" />
               <span>Add to Sale</span>
             </button>
+            {(saleDraft.products || []).length > 0 && (
+              <button
+                type="button"
+                onClick={handleSyncAllImagesToTrial}
+                className="px-3 py-2 rounded-sm border border-[#183D27]/30 bg-[#F7F3E8] hover:bg-[#183D27] hover:text-white text-[#183D27] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Set every New Year Sale card to use the Main Shop Trial Product photo"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Sync All to Trial Pics</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -551,167 +646,367 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
           </div>
         ) : (
           <div className="space-y-4">
-            {(saleDraft.products || []).map((item) => (
-              <div
-                key={item.id}
-                className="p-4 rounded-sm border border-[#10110F]/15 bg-[#F7F3E8]/35 grid grid-cols-1 lg:grid-cols-[88px_1fr_auto] gap-4 items-start"
-              >
-                <div className="w-22 h-22 rounded-sm border border-[#10110F]/15 bg-white p-1 overflow-hidden">
-                  <img
-                    src={normalizeImageUrl(item.image)}
-                    alt={item.name}
-                    onError={(e) =>
-                      handleImageError(e, '/uploads/products/titan-shilajit-resin/popular.jpg')
-                    }
-                    className="w-full h-full object-contain"
-                  />
-                </div>
+            {(saleDraft.products || []).map((item) => {
+              const trialPicFallback =
+                resolveMainShopTrialImage(item.productId, products) ||
+                '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261214';
+              const isExpanded = expandedItemIds[item.id] ?? true;
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                      Product Title
-                    </label>
-                    <input
-                      type="text"
-                      value={item.name}
-                      onChange={(e) =>
-                        handleUpdateSaleItem(item.id, { name: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                    />
-                  </div>
+              return (
+                <div
+                  key={item.id}
+                  className="p-4 sm:p-5 rounded-sm border border-[#10110F]/15 bg-[#F7F3E8]/35 space-y-4"
+                >
+                  <div className="grid grid-cols-1 lg:grid-cols-[110px_1fr_auto] gap-4 items-start">
+                    <div className="space-y-1.5">
+                      <div className="w-24 h-24 rounded-sm border border-[#10110F]/15 bg-white p-1 overflow-hidden">
+                        <img
+                          src={normalizeImageUrl(item.image || trialPicFallback)}
+                          alt={item.name}
+                          onError={(e) => handleImageError(e, trialPicFallback)}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <label className="w-24 px-2 py-1 rounded-sm border border-[#10110F]/20 bg-white hover:bg-[#F7F3E8] text-[10px] font-bold uppercase tracking-wider text-[#10110F] flex items-center justify-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>{uploadingItemId === item.id ? 'Wait...' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleUploadItemImage(item, e)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleResetItemToTrialImage(item)}
+                        className="w-24 px-2 py-1 rounded-sm border border-[#183D27]/25 bg-white hover:bg-[#183D27] hover:text-white text-[10px] font-semibold text-[#183D27] transition-colors cursor-pointer"
+                        title="Use Trial Product Image from Main Shop"
+                      >
+                        Trial Pic
+                      </button>
+                    </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                      Pack Label
-                    </label>
-                    <input
-                      type="text"
-                      value={item.packLabel || ''}
-                      onChange={(e) =>
-                        handleUpdateSaleItem(item.id, { packLabel: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                    />
-                  </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Product Title
+                        </label>
+                        <input
+                          type="text"
+                          value={item.name}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { name: e.target.value })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                      Festive Tag
-                    </label>
-                    <input
-                      type="text"
-                      value={item.badge || ''}
-                      onChange={(e) =>
-                        handleUpdateSaleItem(item.id, { badge: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                    />
-                  </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Pack Label (shown on card &amp; cart)
+                        </label>
+                        <input
+                          type="text"
+                          value={item.packLabel || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { packLabel: e.target.value })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                      Sale Price (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={item.salePrice}
-                      onChange={(e) =>
-                        handleUpdateSaleItem(item.id, {
-                          salePrice: Math.max(1, Number(e.target.value) || 1),
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs font-bold border border-[#10110F]/20 rounded-sm bg-white"
-                    />
-                  </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Linked Catalog Pack
+                        </label>
+                        <select
+                          value={item.packId || 'trial'}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, {
+                              packId: e.target.value as PackType,
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        >
+                          <option value="trial">Trial Pack</option>
+                          <option value="popular">Popular Pack</option>
+                          <option value="supersaver">Value Pack</option>
+                        </select>
+                      </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                      MRP (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={item.mrp}
-                      onChange={(e) =>
-                        handleUpdateSaleItem(item.id, {
-                          mrp: Math.max(1, Number(e.target.value) || 1),
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                    />
-                  </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Quantity (Qty / Weight)
+                        </label>
+                        <input
+                          type="text"
+                          value={item.qty || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { qty: e.target.value })
+                          }
+                          placeholder="e.g. 10g Glass Jar / 30 Sticks Box"
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                      Vault Stock / Claimed
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={1}
-                        value={item.stockLimit || 30}
-                        onChange={(e) =>
-                          handleUpdateSaleItem(item.id, {
-                            stockLimit: Math.max(1, Number(e.target.value) || 1),
-                          })
-                        }
-                        title="Total Stock Limit"
-                        className="w-1/2 px-2 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        value={item.claimedCount || 0}
-                        onChange={(e) =>
-                          handleUpdateSaleItem(item.id, {
-                            claimedCount: Math.max(0, Number(e.target.value) || 0),
-                          })
-                        }
-                        title="Already Claimed"
-                        className="w-1/2 px-2 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                      />
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Servings
+                        </label>
+                        <input
+                          type="text"
+                          value={item.servings || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { servings: e.target.value })
+                          }
+                          placeholder="e.g. 20–40 Servings"
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Sale Price (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={item.salePrice}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, {
+                              salePrice: Math.max(1, Number(e.target.value) || 1),
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs font-bold border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          MRP (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={item.mrp}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, {
+                              mrp: Math.max(1, Number(e.target.value) || 1),
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Festive Tag
+                        </label>
+                        <input
+                          type="text"
+                          value={item.badge || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { badge: e.target.value })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Vault Stock / Claimed
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.stockLimit || 30}
+                            onChange={(e) =>
+                              handleUpdateSaleItem(item.id, {
+                                stockLimit: Math.max(1, Number(e.target.value) || 1),
+                              })
+                            }
+                            title="Total Stock Limit"
+                            className="w-1/2 px-2 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            value={item.claimedCount || 0}
+                            onChange={(e) =>
+                              handleUpdateSaleItem(item.id, {
+                                claimedCount: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            title="Already Claimed"
+                            className="w-1/2 px-2 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Image Path / URL (defaults to Main Shop Trial Pic)
+                        </label>
+                        <input
+                          type="text"
+                          value={item.image}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, {
+                              image: e.target.value,
+                              customImage: true,
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex lg:flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleItemExpanded(item.id)}
+                        className="px-3 py-1.5 rounded-sm border border-[#10110F]/20 bg-white hover:bg-[#F7F3E8] text-[11px] font-semibold text-[#10110F] transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isExpanded ? 'Hide Details' : 'Edit Details'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePrefillPushFromProduct(item.id)}
+                        className="px-3 py-1.5 rounded-sm border border-[#183D27]/30 bg-white hover:bg-[#183D27] hover:text-white text-[11px] font-semibold text-[#183D27] transition-colors flex items-center gap-1 cursor-pointer"
+                        title="Promote this item in Push Notification Composer"
+                      >
+                        <Bell className="w-3.5 h-3.5" />
+                        <span>Promote</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSaleItem(item.id)}
+                        className="px-3 py-1.5 rounded-sm border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white text-[11px] font-semibold text-red-700 transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                      Image Path / URL
-                    </label>
-                    <input
-                      type="text"
-                      value={item.image}
-                      onChange={(e) =>
-                        handleUpdateSaleItem(item.id, { image: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                    />
-                  </div>
-                </div>
+                  {isExpanded && (
+                    <div className="pt-3 border-t border-[#10110F]/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2 lg:col-span-3">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Short Subtitle (shown directly below product title)
+                        </label>
+                        <input
+                          type="text"
+                          value={item.subtitle || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { subtitle: e.target.value })
+                          }
+                          placeholder="e.g. 10g Amber Glass Jar + Steel Spoon · 70%+ Fulvic Acid"
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
 
-                <div className="flex lg:flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handlePrefillPushFromProduct(item.id)}
-                    className="px-3 py-1.5 rounded-sm border border-[#183D27]/30 bg-white hover:bg-[#183D27] hover:text-white text-[11px] font-semibold text-[#183D27] transition-colors flex items-center gap-1 cursor-pointer"
-                    title="Promote this item in Push Notification Composer"
-                  >
-                    <Bell className="w-3.5 h-3.5" />
-                    <span>Promote</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveSaleItem(item.id)}
-                    className="px-3 py-1.5 rounded-sm border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white text-[11px] font-semibold text-red-700 transition-colors flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Remove</span>
-                  </button>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Dosage &amp; How to Use
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={item.dosage || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { dosage: e.target.value })
+                          }
+                          placeholder="Recommended daily serving and instructions..."
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Full Product Details &amp; Highlights
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={item.details || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { details: e.target.value })
+                          }
+                          placeholder="Purification, potency, and product description..."
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Ingredients
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={item.ingredients || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { ingredients: e.target.value })
+                          }
+                          placeholder="Key natural ingredients..."
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Fulvic Content / Strength
+                        </label>
+                        <input
+                          type="text"
+                          value={item.fulvicContent || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { fulvicContent: e.target.value })
+                          }
+                          placeholder="e.g. 70%+ Lab Certified Fulvic Acid"
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Source Origin
+                        </label>
+                        <input
+                          type="text"
+                          value={item.origin || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { origin: e.target.value })
+                          }
+                          placeholder="e.g. High Himalayas (16,000+ ft)"
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
+                          Safety &amp; Storage Note
+                        </label>
+                        <input
+                          type="text"
+                          value={item.safetyNote || ''}
+                          onChange={(e) =>
+                            handleUpdateSaleItem(item.id, { safetyNote: e.target.value })
+                          }
+                          placeholder="e.g. NABL lab verified. Store in a cool dry place."
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

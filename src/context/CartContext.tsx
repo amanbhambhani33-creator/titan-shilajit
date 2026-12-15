@@ -39,6 +39,7 @@ interface CartContextType {
   clearCart: () => void;
   totalItems: number;
   totalPrice: number;
+  hasNewYearSaleItems: boolean;
   customerDraft: CustomerDetailsDraft;
   updateCustomerDraft: (updates: Partial<CustomerDetailsDraft>) => void;
   couponDraft: CouponDraft | null;
@@ -163,7 +164,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     selectedPack?: ProductPack,
     mode: 'set' | 'add' = 'set'
   ) => {
-    const itemKey = selectedPack ? `${product.id}-${selectedPack.id}` : product.id;
+    const isSalePack = Boolean(selectedPack?.isNewYearSale);
+    const baseKey = selectedPack ? `${product.id}-${selectedPack.id}` : product.id;
+    const itemKey = isSalePack ? `${baseKey}-nys` : baseKey;
+
+    if (isSalePack) {
+      updateCouponDraft(null);
+    }
 
     setItems((prev) => {
       const existingIndex = prev.findIndex((item) => (item.id || item.product.id) === itemKey);
@@ -172,8 +179,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           idx === existingIndex
             ? {
                 ...item,
+                product,
                 quantity: mode === 'set' ? quantity : item.quantity + quantity,
                 selectedPack: selectedPack || item.selectedPack,
+                selectedSize: selectedPack ? selectedPack.quantityText : product.size,
+                isNewYearSale: isSalePack || item.isNewYearSale,
               }
             : item
         );
@@ -186,6 +196,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           quantity,
           selectedPack,
           selectedSize: selectedPack ? selectedPack.quantityText : product.size,
+          isNewYearSale: isSalePack,
         },
       ];
     });
@@ -225,6 +236,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const price = item.selectedPack ? item.selectedPack.price : item.product.price;
     return acc + price * item.quantity;
   }, 0);
+  const hasNewYearSaleItems = items.some((item) =>
+    Boolean(item.isNewYearSale || item.selectedPack?.isNewYearSale)
+  );
+
+  useEffect(() => {
+    if (hasNewYearSaleItems && couponDraft) {
+      updateCouponDraft(null);
+    }
+  }, [hasNewYearSaleItems, couponDraft, updateCouponDraft]);
 
   return (
     <CartContext.Provider
@@ -240,6 +260,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearCart,
         totalItems,
         totalPrice,
+        hasNewYearSaleItems,
         customerDraft,
         updateCustomerDraft,
         couponDraft,

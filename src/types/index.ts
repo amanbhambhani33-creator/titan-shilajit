@@ -12,6 +12,7 @@ export interface ProductPack {
   badge?: string;
   savings?: string;
   isPopular?: boolean;
+  isNewYearSale?: boolean;
 }
 
 export interface ProductSizeVariant {
@@ -186,6 +187,7 @@ export interface CartItem {
   quantity: number;
   selectedSize?: string;
   selectedPack?: ProductPack;
+  isNewYearSale?: boolean;
 }
 
 export interface AssessmentFormData {
@@ -402,7 +404,16 @@ export interface NewYearSaleProductItem {
   name: string;
   subtitle?: string;
   packLabel?: string;
+  qty?: string;
+  servings?: string;
+  dosage?: string;
+  details?: string;
+  origin?: string;
+  fulvicContent?: string;
+  ingredients?: string;
+  safetyNote?: string;
   image: string;
+  customImage?: boolean;
   salePrice: number;
   mrp: number;
   badge?: string;
