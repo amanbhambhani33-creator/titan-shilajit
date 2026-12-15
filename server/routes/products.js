@@ -334,6 +334,7 @@ router.get("/", async (req, res) => {
     const includeInactive = auth.authenticated && req.query.includeInactive === "true";
     const category = typeof req.query.category === "string" ? req.query.category : null;
     const products = await fetchAllProductsFromDb({ includeInactive, category });
+    res.set("Cache-Control", "no-store, max-age=0");
     return res.json({ success: true, products });
   } catch (err) {
     if (isDbConnectionError(err)) {
@@ -426,6 +427,7 @@ router.get("/:id", async (req, res) => {
       Array.isArray(variants) ? variants : [],
       Array.isArray(images) ? images : []
     );
+    res.set("Cache-Control", "no-store, max-age=0");
     return res.json({ success: true, product, reviews: reviewRows || [] });
   } catch (err) {
     if (isDbConnectionError(err)) {

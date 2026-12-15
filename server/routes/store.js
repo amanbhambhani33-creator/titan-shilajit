@@ -180,6 +180,7 @@ router.get("/store-content", async (_req, res) => {
     }));
     const cms = (await getSetting("cms_page_content", {})) || {};
     const storeOffers = { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
+    res.set("Cache-Control", "no-store, max-age=0");
     return res.json({
       success: true,
       products,
@@ -1658,6 +1659,7 @@ router.get("/hostinger/backup-download", requireAdmin("canExportData"), async (_
 let runtimeNewYearSale = null;
 
 router.get("/sale", async (_req, res) => {
+  res.set("Cache-Control", "no-store, max-age=0");
   if (isDbConfigured() && !isDbInCooldown()) {
     try {
       const savedSale = await getSetting("new_year_sale", null);

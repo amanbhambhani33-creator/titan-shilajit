@@ -74,6 +74,18 @@ function readInitialCustomerDraft(): CustomerDetailsDraft {
 
 function readInitialCouponDraft(): CouponDraft | null {
   try {
+    const savedCart = localStorage.getItem('titan_cart');
+    if (savedCart) {
+      const parsed: CartItem[] = JSON.parse(savedCart);
+      const hasSale = Array.isArray(parsed) && parsed.some((item) =>
+        Boolean(item?.isNewYearSale || item?.selectedPack?.isNewYearSale || String(item?.id || '').endsWith('-nys'))
+      );
+      if (hasSale) {
+        localStorage.removeItem('titan_applied_coupon_code');
+        localStorage.removeItem('titan_applied_coupon_amount');
+        return null;
+      }
+    }
     const code = (localStorage.getItem('titan_applied_coupon_code') || '').trim().toUpperCase();
     if (!code) return null;
     const rawAmount = Number(localStorage.getItem('titan_applied_coupon_amount') || '0');
@@ -95,6 +107,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return parsed.map((item) => ({
         ...item,
         id: item.id || (item.selectedPack ? `${item.product.id}-${item.selectedPack.id}` : item.product.id),
+        isNewYearSale: Boolean(
+          item.isNewYearSale ||
+          item.selectedPack?.isNewYearSale ||
+          String(item.id || '').endsWith('-nys')
+        ),
       }));
     } catch {
       return [];

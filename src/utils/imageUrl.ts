@@ -10,10 +10,10 @@ import { authFetch } from './authSession';
 // Clean transparent 1x1 data-uri placeholder (no fixed dummy photo, respects user's exact URL)
 export const DEFAULT_PRODUCT_FALLBACK = '';
 
-const TITAN_RESIN_IMG_VERSION = '20261214';
-const TITAN_CLASSIC_IMG_VERSION = '20261214b';
-const TITAN_STRAWBERRY_IMG_VERSION = '20261214c';
-const TITAN_DARKCHOC_IMG_VERSION = '20261214d';
+const TITAN_RESIN_IMG_VERSION = '20261215';
+const TITAN_CLASSIC_IMG_VERSION = '20261215b';
+const TITAN_STRAWBERRY_IMG_VERSION = '20261215c';
+const TITAN_DARKCHOC_IMG_VERSION = '20261215d';
 
 const KNOWN_PRODUCT_FALLBACKS: Record<string, string> = {
   'titan-shilajit-resin': `/uploads/products/titan-shilajit-resin/banner.jpg?v=${TITAN_RESIN_IMG_VERSION}`,
@@ -26,7 +26,7 @@ export function getProductFallbackImage(slugOrId?: string): string {
   if (slugOrId && KNOWN_PRODUCT_FALLBACKS[slugOrId]) {
     return KNOWN_PRODUCT_FALLBACKS[slugOrId];
   }
-  return `/uploads/products/titan-shilajit-resin/banner.jpg?v=${TITAN_RESIN_IMG_VERSION}`;
+  return '';
 }
 
 /**

@@ -15,6 +15,7 @@ import {
 } from "../middleware/auth.js";
 import { countCustomerActiveOrders, computeOrderPricing } from "../routes/orders.js";
 import { detectImageFormatFromBytes, isValidPdfBuffer } from "../routes/store.js";
+import { MASTER_PRODUCTS } from "../masterData.js";
 
 process.env.NODE_ENV = "test";
 process.env.DISABLE_REQUEST_LOGS = "true";
@@ -450,6 +451,47 @@ test("computeOrderPricing disables prepaid discount and coupon codes for New Yea
     }),
     /New Year/i
   );
+});
+
+test("Catalog product images are strictly scoped to their own product and cache-busted", async () => {
+  const strawberry = MASTER_PRODUCTS.find((p) => p.id === "titan-honey-sticks-strawberry");
+  assert.ok(strawberry);
+  assert.equal(
+    strawberry.image,
+    "/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=20261215c"
+  );
+  assert.equal(
+    strawberry.homepageImages.trialImage,
+    "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c"
+  );
+  for (const prod of MASTER_PRODUCTS) {
+    const urls = [
+      prod.image,
+      ...(prod.images || []),
+      prod.homepageImages?.coverImage,
+      prod.homepageImages?.trialImage,
+      prod.homepageImages?.popularImage,
+      ...(prod.packs || []).map((pk) => pk.image),
+    ].filter(Boolean);
+    for (const url of urls) {
+      assert.ok(!url.includes("_1dd8421e"), `Legacy thumbnail leaked in ${prod.id}: ${url}`);
+      if (prod.id !== "titan-shilajit-resin") {
+        assert.ok(
+          !url.includes("/titan-shilajit-resin/"),
+          `Cross-product Resin fallback leaked into ${prod.id}: ${url}`
+        );
+      }
+    }
+  }
+
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const saleRes = await fetch(`${baseUrl}/api/sale`);
+    assert.equal(saleRes.status, 200);
+    assert.match(saleRes.headers.get("cache-control") || "", /no-store/);
+  } finally {
+    server.close();
+  }
 });
 
 

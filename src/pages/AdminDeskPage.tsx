@@ -129,6 +129,7 @@ export const AdminDeskPage: React.FC = () => {
     resetReviewsToDefault,
     refreshReviews,
     refreshStoreData,
+    clearStoreCache,
   } = useStoreContent();
 
   const [activeTab, setActiveTab] = useState<'products' | 'homepage-products' | 'new-year-sale' | 'banners' | 'contact' | 'quality' | 'developer' | 'rbac' | 'settings' | 'orders' | 'reviews' | 'coupons' | 'hostinger' | 'faq' | 'seo' | 'fonts'>('products');
@@ -150,6 +151,20 @@ export const AdminDeskPage: React.FC = () => {
   const [drivePickerPackIdx, setDrivePickerPackIdx] = useState<number | null>(null);
   const [drivePickerLaunchBanner, setDrivePickerLaunchBanner] = useState<boolean>(false);
 
+  const [isClearingCache, setIsClearingCache] = useState(false);
+
+  const handleClearCacheAction = async () => {
+    setIsClearingCache(true);
+    try {
+      await clearStoreCache();
+      showToast('Store, image & browser caches cleared cleanly and refreshed from live catalog.');
+    } catch {
+      showToast('Local cache cleared.');
+    } finally {
+      setIsClearingCache(false);
+    }
+  };
+
   // New Product Template
   const [newProductForm, setNewProductForm] = useState<Partial<Product>>({
     name: '',
@@ -170,17 +185,14 @@ export const AdminDeskPage: React.FC = () => {
     images: [],
     shortDescription: '',
     description: '',
-    origin: 'Himalayan Ranges (16,000+ ft)',
-    elevation: '16,000+ ft',
-    fulvicAcidContent: '70%+ Lab Verified Fulvic Acid',
-    ingredients: ['100% Pure Himalayan Shilajit Resin'],
-    benefits: [
-      { title: 'Cellular Energy', description: 'Supports daily ATP and metabolic vitality.' },
-    ],
-    usage: [
-      { step: 'Step 1: Measure', instruction: 'Take 300–500mg pea-sized portion in warm water.' },
-    ],
-    qualityNotes: ['Lab tested for heavy metals', '100% Pure'],
+    origin: '',
+    elevation: '',
+    fulvicAcidContent: '',
+    ingredients: [],
+    benefits: [],
+    usage: [],
+    qualityNotes: [],
+    safetyNotes: '',
   });
 
   const showToast = (msg: string) => {
@@ -376,13 +388,13 @@ export const AdminDeskPage: React.FC = () => {
       name: newProductForm.name || 'Titan Shilajit Product',
       slug: generatedSlug,
       category: (newProductForm.category as any) || 'resin',
-      tagline: newProductForm.tagline || 'Pure Power of the Himalayas',
+      tagline: newProductForm.tagline ?? '',
       badgeTag: (newProductForm.badgeTag as any) || 'none',
       price: basePrice,
       mrp: baseMrp,
-      discount: newProductForm.discount || '25% OFF',
-      size: newProductForm.size || 'Standard Size',
-      servings: newProductForm.servings || '30 Servings',
+      discount: newProductForm.discount ?? '',
+      size: newProductForm.size ?? '',
+      servings: newProductForm.servings ?? '',
       rating: Number(newProductForm.rating) || 5.0,
       reviewCount: Number(newProductForm.reviewCount) || 1,
       inStock: newProductForm.inStock !== false && (Number(newProductForm.stockQty) > 0 || newProductForm.stockQty === undefined),
@@ -390,20 +402,16 @@ export const AdminDeskPage: React.FC = () => {
       image: primaryImg,
       images: cleanImages,
       packs: initialPacks,
-      shortDescription: newProductForm.shortDescription || 'Pure Himalayan Shilajit formulation.',
-      description: newProductForm.description || 'Harvested from extreme Himalayan altitudes and purified using traditional Ayurvedic methods.',
-      origin: newProductForm.origin || 'Himalayan Range (16,000+ ft)',
-      elevation: newProductForm.elevation || '16,000+ ft',
-      fulvicAcidContent: newProductForm.fulvicAcidContent || '70%+ Fulvic Acid',
-      ingredients: newProductForm.ingredients || ['100% Pure Shilajit Exudate'],
-      benefits: newProductForm.benefits || [
-        { title: 'Vitality Support', description: 'Supports daily physical stamina and focus.' }
-      ],
-      usage: newProductForm.usage || [
-        { step: 'Morning Ritual', instruction: 'Dissolve in lukewarm water and consume daily.' }
-      ],
-      qualityNotes: newProductForm.qualityNotes || ['NABL Lab Tested', 'Pure Origin'],
-      safetyNotes: newProductForm.safetyNotes || 'Store in a cool, dry place. Keep away from direct sunlight.',
+      shortDescription: newProductForm.shortDescription ?? '',
+      description: newProductForm.description ?? '',
+      origin: newProductForm.origin ?? '',
+      elevation: newProductForm.elevation ?? '',
+      fulvicAcidContent: newProductForm.fulvicAcidContent ?? '',
+      ingredients: Array.isArray(newProductForm.ingredients) ? newProductForm.ingredients : [],
+      benefits: Array.isArray(newProductForm.benefits) ? newProductForm.benefits : [],
+      usage: Array.isArray(newProductForm.usage) ? newProductForm.usage : [],
+      qualityNotes: Array.isArray(newProductForm.qualityNotes) ? newProductForm.qualityNotes : [],
+      safetyNotes: newProductForm.safetyNotes ?? '',
     };
 
     const ok = await addProduct(productToAdd);
@@ -483,6 +491,16 @@ export const AdminDeskPage: React.FC = () => {
             >
               <Cloud className="w-3.5 h-3.5" />
               <span>{isCloudSyncing ? 'Syncing...' : 'Sync MariaDB'}</span>
+            </button>
+
+            <button
+              onClick={handleClearCacheAction}
+              disabled={isClearingCache}
+              className="px-3 sm:px-4 py-2.5 rounded-xs bg-white/10 hover:bg-white/20 text-[#F7F3E8] border border-white/20 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all disabled:opacity-50 min-h-[38px] cursor-pointer"
+              title="Purge local product cache, browser asset cache, and reload fresh store data"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#D4B66A]" />
+              <span>{isClearingCache ? 'Clearing...' : 'Clear Cache'}</span>
             </button>
 
             <button
@@ -1733,7 +1751,7 @@ export const AdminDeskPage: React.FC = () => {
 
                 <div className="p-5 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-3">
                   <h4 className="font-serif font-bold text-base text-[#10110F]">
-                    Reset All Page Texts & Banners
+                    Reset All Page Texts &amp; Banners
                   </h4>
                   <p className="text-xs text-[#66704B]">
                     Reverts all banner images, hero texts, brand story, and trust strips to factory defaults.
@@ -1748,6 +1766,23 @@ export const AdminDeskPage: React.FC = () => {
                     className="px-4 py-2 rounded-xs border border-amber-800/40 text-amber-900 hover:bg-amber-100 text-xs font-bold uppercase tracking-wider transition-colors"
                   >
                     Reset All Content
+                  </button>
+                </div>
+
+                <div className="p-5 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-3 sm:col-span-2">
+                  <h4 className="font-serif font-bold text-base text-[#10110F]">
+                    Clear Browser &amp; Store Cache
+                  </h4>
+                  <p className="text-xs text-[#66704B]">
+                    Wipes cached localStorage catalog snapshots and service worker image caches, then re-fetches live product images and details from the server.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleClearCacheAction}
+                    disabled={isClearingCache}
+                    className="px-4 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isClearingCache ? 'Clearing Cache...' : 'Clear Store & Image Cache'}
                   </button>
                 </div>
               </div>
@@ -2408,6 +2443,249 @@ export const AdminDeskPage: React.FC = () => {
                 />
               </div>
 
+              {/* Extended Product Details: Origin, Elevation, Potency, Ingredients, Quality, Benefits, Dosage, Safety */}
+              <div className="p-4 rounded-xs bg-[#F7F3E8]/60 border border-[#10110F]/15 space-y-4">
+                <div className="border-b border-[#10110F]/10 pb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#183D27] block">
+                    Complete Product Specifications, Dosage &amp; Details
+                  </span>
+                  <span className="text-[10px] text-[#66704B]">
+                    All fields below save directly to this product without fallback overrides. Clear any field to leave it blank on the storefront.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#10110F] mb-1">
+                      Origin
+                    </label>
+                    <input
+                      type="text"
+                      value={editingProduct.origin ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({ ...editingProduct, origin: e.target.value })
+                      }
+                      placeholder="e.g. Kashmir & Ladakh"
+                      className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#10110F] mb-1">
+                      Elevation
+                    </label>
+                    <input
+                      type="text"
+                      value={editingProduct.elevation ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({ ...editingProduct, elevation: e.target.value })
+                      }
+                      placeholder="e.g. 16,000 – 18,000 ft"
+                      className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#10110F] mb-1">
+                      Fulvic Acid / Active Potency
+                    </label>
+                    <input
+                      type="text"
+                      value={editingProduct.fulvicAcidContent ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({ ...editingProduct, fulvicAcidContent: e.target.value })
+                      }
+                      placeholder="e.g. > 75% Fulvic Acid"
+                      className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#10110F] mb-1">
+                      Ingredients (One per line)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={(editingProduct.ingredients || []).join('\n')}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          ingredients: e.target.value
+                            .split('\n')
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      placeholder="One ingredient per line..."
+                      className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#10110F] mb-1">
+                      Quality &amp; Lab Verification Notes (One per line)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={(editingProduct.qualityNotes || []).join('\n')}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          qualityNotes: e.target.value
+                            .split('\n')
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      placeholder="One quality point per line..."
+                      className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-[#10110F] mb-1">
+                    Storage &amp; Safety Notes
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editingProduct.safetyNotes ?? ''}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, safetyNotes: e.target.value })
+                    }
+                    placeholder="Storage & safety instructions..."
+                    className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                  />
+                </div>
+
+                {/* Dosage / How to Use Steps */}
+                <div className="space-y-2 pt-2 border-t border-[#10110F]/10">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-bold uppercase text-[#10110F]">
+                      How to Use / Dosage Steps ({(editingProduct.usage || []).length})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          usage: [
+                            ...(editingProduct.usage || []),
+                            { step: `Step ${(editingProduct.usage || []).length + 1}`, instruction: '' },
+                          ],
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add Dosage Step</span>
+                    </button>
+                  </div>
+                  {(editingProduct.usage || []).map((u, uIdx) => (
+                    <div key={uIdx} className="grid grid-cols-1 sm:grid-cols-[180px_1fr_auto] gap-2 items-start bg-white p-2 rounded-xs border border-[#10110F]/10">
+                      <input
+                        type="text"
+                        value={u.step}
+                        placeholder="Step Title"
+                        onChange={(e) => {
+                          const next = [...(editingProduct.usage || [])];
+                          next[uIdx] = { ...next[uIdx], step: e.target.value };
+                          setEditingProduct({ ...editingProduct, usage: next });
+                        }}
+                        className="px-2 py-1.5 rounded-xs border border-[#10110F]/20 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={u.instruction}
+                        placeholder="Dosage instruction..."
+                        onChange={(e) => {
+                          const next = [...(editingProduct.usage || [])];
+                          next[uIdx] = { ...next[uIdx], instruction: e.target.value };
+                          setEditingProduct({ ...editingProduct, usage: next });
+                        }}
+                        className="px-2 py-1.5 rounded-xs border border-[#10110F]/20 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            usage: (editingProduct.usage || []).filter((_, i) => i !== uIdx),
+                          })
+                        }
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-xs cursor-pointer"
+                        title="Remove step"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Key Bioactive Benefits */}
+                <div className="space-y-2 pt-2 border-t border-[#10110F]/10">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-bold uppercase text-[#10110F]">
+                      Key Bioactive Benefits ({(editingProduct.benefits || []).length})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          benefits: [...(editingProduct.benefits || []), { title: '', description: '' }],
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add Benefit</span>
+                    </button>
+                  </div>
+                  {(editingProduct.benefits || []).map((b, bIdx) => (
+                    <div key={bIdx} className="grid grid-cols-1 sm:grid-cols-[180px_1fr_auto] gap-2 items-start bg-white p-2 rounded-xs border border-[#10110F]/10">
+                      <input
+                        type="text"
+                        value={typeof b === 'string' ? '' : b.title || ''}
+                        placeholder="Benefit Title"
+                        onChange={(e) => {
+                          const next = [...(editingProduct.benefits || [])];
+                          const curr = typeof next[bIdx] === 'string' ? { title: '', description: String(next[bIdx]) } : next[bIdx];
+                          next[bIdx] = { ...curr, title: e.target.value };
+                          setEditingProduct({ ...editingProduct, benefits: next });
+                        }}
+                        className="px-2 py-1.5 rounded-xs border border-[#10110F]/20 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={typeof b === 'string' ? b : b.description || ''}
+                        placeholder="Benefit description..."
+                        onChange={(e) => {
+                          const next = [...(editingProduct.benefits || [])];
+                          const curr = typeof next[bIdx] === 'string' ? { title: '', description: '' } : next[bIdx];
+                          next[bIdx] = { ...curr, description: e.target.value };
+                          setEditingProduct({ ...editingProduct, benefits: next });
+                        }}
+                        className="px-2 py-1.5 rounded-xs border border-[#10110F]/20 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            benefits: (editingProduct.benefits || []).filter((_, i) => i !== bIdx),
+                          })
+                        }
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-xs cursor-pointer"
+                        title="Remove benefit"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#10110F]/10">
                 <div>
                   <label className="block text-xs font-bold uppercase text-[#10110F] mb-1">
@@ -2660,12 +2938,17 @@ export const AdminDeskPage: React.FC = () => {
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <div className="w-12 h-12 rounded-xs border border-black/20 overflow-hidden shrink-0 bg-black/10">
-                            <img
-                              src={pack.image || editingProduct.images[0]}
-                              alt={pack.name}
-                              className="w-full h-full object-cover"
-                            />
+                          <div className="w-12 h-12 rounded-xs border border-black/20 overflow-hidden shrink-0 bg-[#F7F3E8] flex items-center justify-center">
+                            {(pack.image || editingProduct.images[0]) ? (
+                              <img
+                                key={normalizeImageUrl(pack.image || editingProduct.images[0])}
+                                src={normalizeImageUrl(pack.image || editingProduct.images[0])}
+                                alt={pack.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-[8px] text-gray-400">No Img</span>
+                            )}
                           </div>
                           <input
                             type="url"
@@ -2765,7 +3048,7 @@ export const AdminDeskPage: React.FC = () => {
                                       : 'border-black/20 hover:border-black/50 opacity-70 hover:opacity-100'
                                   }`}
                                 >
-                                  <img src={img} alt="" className="w-full h-full object-contain" />
+                                  <img key={normalizeImageUrl(img)} src={normalizeImageUrl(img)} alt="" className="w-full h-full object-contain" />
                                   {isSelected && (
                                     <div className="absolute top-0 right-0 bg-[#183D27] text-[#D4B66A] p-0.5 rounded-bl-xs">
                                       <Check className="w-2 h-2" />
@@ -3076,6 +3359,127 @@ export const AdminDeskPage: React.FC = () => {
                   placeholder="Detailed description for the product page..."
                   className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs"
                 />
+              </div>
+
+              {/* Extended Product Details on Creation */}
+              <div className="p-4 rounded-xs bg-[#F7F3E8]/60 border border-[#10110F]/15 space-y-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#183D27] block">
+                  Origin, Potency, Ingredients &amp; Dosage
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    placeholder="Origin"
+                    value={newProductForm.origin ?? ''}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, origin: e.target.value })}
+                    className="px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Elevation"
+                    value={newProductForm.elevation ?? ''}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, elevation: e.target.value })}
+                    className="px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Fulvic Acid / Active Potency"
+                    value={newProductForm.fulvicAcidContent ?? ''}
+                    onChange={(e) => setNewProductForm({ ...newProductForm, fulvicAcidContent: e.target.value })}
+                    className="px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <textarea
+                    rows={2}
+                    placeholder="Ingredients (one per line)..."
+                    value={(newProductForm.ingredients || []).join('\n')}
+                    onChange={(e) =>
+                      setNewProductForm({
+                        ...newProductForm,
+                        ingredients: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
+                      })
+                    }
+                    className="px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Quality notes (one per line)..."
+                    value={(newProductForm.qualityNotes || []).join('\n')}
+                    onChange={(e) =>
+                      setNewProductForm({
+                        ...newProductForm,
+                        qualityNotes: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
+                      })
+                    }
+                    className="px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Safety & Storage Notes"
+                  value={newProductForm.safetyNotes ?? ''}
+                  onChange={(e) => setNewProductForm({ ...newProductForm, safetyNotes: e.target.value })}
+                  className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                />
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase text-[#10110F]">Usage / Dosage Steps</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewProductForm({
+                          ...newProductForm,
+                          usage: [
+                            ...(newProductForm.usage || []),
+                            { step: `Step ${(newProductForm.usage || []).length + 1}`, instruction: '' },
+                          ],
+                        })
+                      }
+                      className="px-2 py-1 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase cursor-pointer"
+                    >
+                      + Add Step
+                    </button>
+                  </div>
+                  {(newProductForm.usage || []).map((u, uIdx) => (
+                    <div key={uIdx} className="grid grid-cols-[150px_1fr_auto] gap-2">
+                      <input
+                        type="text"
+                        value={u.step}
+                        placeholder="Step"
+                        onChange={(e) => {
+                          const next = [...(newProductForm.usage || [])];
+                          next[uIdx] = { ...next[uIdx], step: e.target.value };
+                          setNewProductForm({ ...newProductForm, usage: next });
+                        }}
+                        className="px-2 py-1 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={u.instruction}
+                        placeholder="Instruction..."
+                        onChange={(e) => {
+                          const next = [...(newProductForm.usage || [])];
+                          next[uIdx] = { ...next[uIdx], instruction: e.target.value };
+                          setNewProductForm({ ...newProductForm, usage: next });
+                        }}
+                        className="px-2 py-1 rounded-xs border border-[#10110F]/20 text-xs bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewProductForm({
+                            ...newProductForm,
+                            usage: (newProductForm.usage || []).filter((_, i) => i !== uIdx),
+                          })
+                        }
+                        className="px-2 text-red-600 text-xs cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#10110F]/10">

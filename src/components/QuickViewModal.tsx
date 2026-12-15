@@ -215,20 +215,28 @@ const QuickViewModalContent: React.FC<QuickViewModalContentProps> = ({ product: 
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-[#E8E6DE] hidden sm:flex flex-col gap-1.5 text-xs text-[#292D29]">
-            <div className="flex items-center gap-2">
-              <Mountain className="w-3.5 h-3.5 text-[#B89A63]" />
-              <span>Harvested above 16,000 ft</span>
+          {(product.elevation || product.fulvicAcidContent || product.origin) && (
+            <div className="mt-4 pt-3 border-t border-[#E8E6DE] hidden sm:flex flex-col gap-1.5 text-xs text-[#292D29]">
+              {product.elevation && (
+                <div className="flex items-center gap-2">
+                  <Mountain className="w-3.5 h-3.5 text-[#B89A63]" />
+                  <span>{product.elevation}</span>
+                </div>
+              )}
+              {product.fulvicAcidContent && (
+                <div className="flex items-center gap-2">
+                  <FlaskConical className="w-3.5 h-3.5 text-[#254735]" />
+                  <span>{product.fulvicAcidContent}</span>
+                </div>
+              )}
+              {product.origin && (
+                <div className="flex items-center gap-2">
+                  <Droplet className="w-3.5 h-3.5 text-[#254735]" />
+                  <span>{product.origin}</span>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-2">
-              <FlaskConical className="w-3.5 h-3.5 text-[#254735]" />
-              <span>{product.fulvicAcidContent}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Droplet className="w-3.5 h-3.5 text-[#254735]" />
-              <span>Triphala Purification</span>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Right Side: Product Details & Buying Options */}
@@ -328,50 +336,34 @@ const QuickViewModalContent: React.FC<QuickViewModalContentProps> = ({ product: 
               </span>
             </div>
 
-            {/* How to Use Quick Ritual Guide */}
-            <div className="mb-4 rounded-lg bg-[#FFFFFF] border border-[#E8E6DE] p-3.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-[#254735] text-xs font-bold uppercase tracking-wider">
-                  <Droplet className="w-3.5 h-3.5 text-[#B89A63]" />
-                  <span>{product.category === 'resin' ? 'How to Use: Pure Resin Ritual' : 'How to Use: On-The-Go'}</span>
+            {/* How to Use Quick Guide — rendered strictly from product.usage */}
+            {Array.isArray(product.usage) && product.usage.length > 0 && (
+              <div className="mb-4 rounded-lg bg-[#FFFFFF] border border-[#E8E6DE] p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[#254735] text-xs font-bold uppercase tracking-wider">
+                    <Droplet className="w-3.5 h-3.5 text-[#B89A63]" />
+                    <span>How to Use &amp; Dosage</span>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#747970]">
+                    {product.usage.length} {product.usage.length === 1 ? 'Step' : 'Steps'}
+                  </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#747970]">
-                  3 Steps
-                </span>
-              </div>
 
-              {product.category === 'resin' ? (
                 <div className="space-y-1.5 text-xs text-[#292D29]">
-                  <div className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#254735] text-[#FFFFFF] flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">1</span>
-                    <p><strong className="text-[#254735]">Measure Dosage:</strong> Pea-sized amount (200mg to 250mg) with measuring spoon.</p>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#254735] text-[#FFFFFF] flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">2</span>
-                    <p><strong className="text-[#254735]">Mix in Warm Liquid:</strong> Stir into 200ml lukewarm water, tea, or milk for ~60s.</p>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#254735] text-[#FFFFFF] flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">3</span>
-                    <p><strong className="text-[#254735]">Morning Timing:</strong> Consume on empty stomach 20-30 min before breakfast.</p>
-                  </div>
+                  {product.usage.slice(0, 4).map((u, idx) => (
+                    <div key={idx} className="flex items-start gap-2">
+                      <span className="w-4 h-4 rounded-full bg-[#254735] text-[#FFFFFF] flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <p>
+                        {u.step && <strong className="text-[#254735]">{u.step}: </strong>}
+                        {u.instruction}
+                      </p>
+                    </div>
+                  ))}
                 </div>
-              ) : (
-                <div className="space-y-1.5 text-xs text-[#292D29]">
-                  <div className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#254735] text-[#FFFFFF] flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">1</span>
-                    <p><strong className="text-[#254735]">Direct Consumption:</strong> Tear open stick &amp; consume directly from pouch on-the-go.</p>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#254735] text-[#FFFFFF] flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">2</span>
-                    <p><strong className="text-[#254735]">Pre-Workout Booster:</strong> Take 30 mins before gym sessions or endurance runs.</p>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#254735] text-[#FFFFFF] flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">3</span>
-                    <p><strong className="text-[#254735]">Beverage Sweetener:</strong> Squeeze into herbal tea, lemon water, or morning oatmeal.</p>
-                  </div>
-                </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Quantity Stepper */}
             <div className="flex items-center justify-between mb-4">

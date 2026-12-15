@@ -250,9 +250,9 @@ export const NewYearSalePage: React.FC = () => {
 
   const resolvedSaleItems = useMemo(() => {
     return (saleConfig.products || []).map((saleItem) => {
-      const baseProduct =
-        products.find((p) => p.id === saleItem.productId || p.slug === saleItem.productId) ||
-        products[0];
+      const baseProduct = products.find(
+        (p) => p.id === saleItem.productId || p.slug === saleItem.productId
+      );
       const packs = baseProduct ? getProductPacks(baseProduct) : [];
       const basePack =
         packs.find((pk) => pk.id === saleItem.packId) ||
@@ -293,19 +293,31 @@ export const NewYearSalePage: React.FC = () => {
     const finalImg = normalizeImageUrl(
       resolvedImage || saleItem.image || baseProduct?.image || ''
     );
-    const displayQty = saleItem.qty || saleItem.packLabel || basePack?.quantityText || baseProduct?.size || 'Festive Pack';
+    const displayQty =
+      saleItem.qty !== undefined
+        ? saleItem.qty
+        : saleItem.packLabel ?? basePack?.quantityText ?? baseProduct?.size ?? '';
+    const displayDetails =
+      saleItem.details !== undefined
+        ? saleItem.details
+        : saleItem.subtitle ?? baseProduct?.shortDescription ?? '';
 
     const product: Product = baseProduct
       ? {
           ...baseProduct,
-          name: saleItem.name || baseProduct.name,
+          name: saleItem.name !== undefined ? saleItem.name : baseProduct.name,
           size: displayQty,
-          servings: saleItem.servings || baseProduct.servings,
-          shortDescription: saleItem.details || saleItem.subtitle || baseProduct.shortDescription,
-          description: saleItem.details || baseProduct.description,
-          origin: saleItem.origin || baseProduct.origin,
-          fulvicAcidContent: saleItem.fulvicContent || baseProduct.fulvicAcidContent,
-          safetyNotes: saleItem.safetyNote || baseProduct.safetyNotes,
+          servings: saleItem.servings !== undefined ? saleItem.servings : baseProduct.servings,
+          shortDescription: displayDetails,
+          description:
+            saleItem.details !== undefined ? saleItem.details : baseProduct.description,
+          origin: saleItem.origin !== undefined ? saleItem.origin : baseProduct.origin,
+          fulvicAcidContent:
+            saleItem.fulvicContent !== undefined
+              ? saleItem.fulvicContent
+              : baseProduct.fulvicAcidContent,
+          safetyNotes:
+            saleItem.safetyNote !== undefined ? saleItem.safetyNote : baseProduct.safetyNotes,
           price: saleItem.salePrice,
           mrp: saleItem.mrp,
           image: finalImg,
@@ -315,28 +327,28 @@ export const NewYearSalePage: React.FC = () => {
           name: saleItem.name,
           slug: saleItem.productId || saleItem.id,
           category: 'resin',
-          tagline: saleItem.subtitle || 'New Year Festive Release',
+          tagline: saleItem.subtitle ?? '',
           price: saleItem.salePrice,
           mrp: saleItem.mrp,
           size: displayQty,
-          servings: saleItem.servings || '30–60 Servings',
+          servings: saleItem.servings ?? '',
           rating: 4.9,
           reviewCount: 210,
           inStock: true,
-          images: [finalImg],
+          images: finalImg ? [finalImg] : [],
           image: finalImg,
-          shortDescription: saleItem.details || saleItem.subtitle || '',
-          description: saleItem.details || saleItem.subtitle || '',
-          origin: saleItem.origin || 'High Himalayas (16,000+ ft)',
-          elevation: '16,000+ ft',
-          fulvicAcidContent: saleItem.fulvicContent || '70%+ Active Fulvic Acid',
+          shortDescription: displayDetails,
+          description: saleItem.details ?? saleItem.subtitle ?? '',
+          origin: saleItem.origin ?? '',
+          elevation: '',
+          fulvicAcidContent: saleItem.fulvicContent ?? '',
           ingredients: saleItem.ingredients
             ? saleItem.ingredients.split(',').map((s) => s.trim()).filter(Boolean)
-            : ['Purified Himalayan Shilajit'],
+            : [],
           benefits: [],
           usage: saleItem.dosage ? [{ step: '1. Daily Dosage', instruction: saleItem.dosage }] : [],
           qualityNotes: [],
-          safetyNotes: saleItem.safetyNote || 'Store in a cool dry place.',
+          safetyNotes: saleItem.safetyNote ?? '',
         };
 
     const pack: ProductPack = {
@@ -644,12 +656,11 @@ export const NewYearSalePage: React.FC = () => {
               const canPurchase = countdown.status !== 'ended';
               const isDetailsOpen = Boolean(expandedCardIds[saleItem.id]);
               const displayQty =
-                saleItem.qty ||
-                saleItem.packLabel ||
-                basePack?.quantityText ||
-                baseProduct?.size ||
-                'Trial Pack';
-              const displayServings = saleItem.servings || baseProduct?.servings;
+                saleItem.qty !== undefined
+                  ? saleItem.qty
+                  : saleItem.packLabel ?? basePack?.quantityText ?? baseProduct?.size ?? '';
+              const displayServings =
+                saleItem.servings !== undefined ? saleItem.servings : baseProduct?.servings;
 
               return (
                 <article
@@ -657,19 +668,26 @@ export const NewYearSalePage: React.FC = () => {
                   className="bg-white rounded-2xl border border-[#E8E6DE] overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <div>
-                    <div className="aspect-[4/3] bg-[#F7F5EF] p-6 relative overflow-hidden">
-                      <img
-                        src={imgUrl}
-                        alt={saleItem.name}
-                        referrerPolicy="no-referrer"
-                        onError={(e) =>
-                          handleImageError(
-                            e,
-                            getProductFallbackImage(baseProduct?.slug || 'titan-shilajit-resin')
-                          )
-                        }
-                        className="w-full h-full object-contain"
-                      />
+                    <div className="aspect-[4/3] bg-[#F7F5EF] p-6 relative overflow-hidden flex items-center justify-center">
+                      {imgUrl ? (
+                        <img
+                          key={imgUrl}
+                          src={imgUrl}
+                          alt={saleItem.name}
+                          referrerPolicy="no-referrer"
+                          onError={(e) =>
+                            handleImageError(
+                              e,
+                              baseProduct?.slug ? getProductFallbackImage(baseProduct.slug) : ''
+                            )
+                          }
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <div className="text-center px-4 text-[#747970] text-xs font-medium">
+                          {saleItem.name}
+                        </div>
+                      )}
                     </div>
 
                     <div className="p-5 sm:p-6 space-y-3">
@@ -693,19 +711,23 @@ export const NewYearSalePage: React.FC = () => {
                       )}
 
                       {/* Unboxed Qty, Servings & Dosage Info */}
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#292D29]/85 border-y border-[#E8E6DE] py-2 tabular-nums">
-                        <span>
-                          <strong className="font-semibold text-[#183D27]">Qty:</strong> {displayQty}
-                        </span>
-                        {displayServings && (
-                          <>
+                      {(displayQty || displayServings) && (
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#292D29]/85 border-y border-[#E8E6DE] py-2 tabular-nums">
+                          {displayQty && (
+                            <span>
+                              <strong className="font-semibold text-[#183D27]">Qty:</strong> {displayQty}
+                            </span>
+                          )}
+                          {displayQty && displayServings && (
                             <span aria-hidden="true" className="text-[#747970]">·</span>
+                          )}
+                          {displayServings && (
                             <span>
                               <strong className="font-semibold text-[#183D27]">Servings:</strong> {displayServings}
                             </span>
-                          </>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      )}
 
                       {saleItem.dosage && (
                         <p className="text-xs text-[#292D29]/85 leading-relaxed">

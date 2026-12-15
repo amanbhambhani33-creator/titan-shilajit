@@ -377,6 +377,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                 <div className="relative aspect-4/3 bg-[#F7F3E8] border-b border-[#10110F]/10 flex items-center justify-center p-3 overflow-hidden">
                   {activeCoverPreview ? (
                     <img
+                      key={activeCoverPreview}
                       src={activeCoverPreview}
                       alt={product.name}
                       className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
@@ -591,6 +592,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                   <div className="sm:col-span-3 aspect-square rounded-xs bg-[#F7F3E8] border border-[#10110F]/15 overflow-hidden flex items-center justify-center p-2">
                     {coverPic ? (
                       <img
+                        key={normalizeImageUrl(coverPic)}
                         src={normalizeImageUrl(coverPic)}
                         alt="Cover pic preview"
                         className="w-full h-full object-contain"
@@ -706,6 +708,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                   <div className="sm:col-span-3 aspect-square rounded-xs bg-[#F7F3E8] border border-[#10110F]/15 overflow-hidden flex items-center justify-center p-2">
                     {trialPic ? (
                       <img
+                        key={normalizeImageUrl(trialPic)}
                         src={normalizeImageUrl(trialPic)}
                         alt="Trial pic preview"
                         className="w-full h-full object-contain"
@@ -809,6 +812,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                   <div className="sm:col-span-3 aspect-square rounded-xs bg-[#F7F3E8] border border-[#10110F]/15 overflow-hidden flex items-center justify-center p-2">
                     {popularPic ? (
                       <img
+                        key={normalizeImageUrl(popularPic)}
                         src={normalizeImageUrl(popularPic)}
                         alt="Popular pic preview"
                         className="w-full h-full object-contain"

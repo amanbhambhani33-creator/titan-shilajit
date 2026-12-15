@@ -1583,7 +1583,7 @@ export const CheckoutPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     confirmedOrder.items.forEach((it) => {
-                      const matchedProd = products.find((p) => p.id === it.productId) || products[0];
+                      const matchedProd = products.find((p) => p.id === it.productId);
                       if (matchedProd) {
                         const matchedPack = matchedProd.packs?.find((pk) => pk.name === it.packName);
                         addToCart(matchedProd, it.quantity || 1, matchedPack);

@@ -151,7 +151,7 @@ export const ProductDetailPage: React.FC = () => {
   const matchedReviews = (reviews || []).filter(
     (r) => r.productId === product.id || (r.productName && r.productName.toLowerCase().includes(product.name.toLowerCase()))
   );
-  const productReviews = matchedReviews.length > 0 ? matchedReviews : (reviews || []).slice(0, 3);
+  const productReviews = matchedReviews;
 
   const handleSelectPack = (idx: number) => {
     setSelectedPackIndex(idx);
@@ -533,25 +533,35 @@ export const ProductDetailPage: React.FC = () => {
                 <span>Delhivery Express</span>
               </div>
 
-              {/* Key Specs Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-xs text-[#292D29]">
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <Mountain className="w-4 h-4 text-[#B89A63] shrink-0" />
-                  <span>Harvested at {product.elevation}</span>
+              {/* Key Specs Grid — rendered strictly from product fields */}
+              {(product.elevation || product.fulvicAcidContent || product.origin || product.qualityNotes?.[0]) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-xs text-[#292D29]">
+                  {product.elevation && (
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <Mountain className="w-4 h-4 text-[#B89A63] shrink-0" />
+                      <span>{product.elevation}</span>
+                    </div>
+                  )}
+                  {product.fulvicAcidContent && (
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <FlaskConical className="w-4 h-4 text-[#254735] shrink-0" />
+                      <span>{product.fulvicAcidContent}</span>
+                    </div>
+                  )}
+                  {product.origin && (
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <Droplet className="w-4 h-4 text-[#254735] shrink-0" />
+                      <span>{product.origin}</span>
+                    </div>
+                  )}
+                  {product.qualityNotes?.[0] && (
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <ShieldCheck className="w-4 h-4 text-[#B89A63] shrink-0" />
+                      <span>{product.qualityNotes[0]}</span>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <FlaskConical className="w-4 h-4 text-[#254735] shrink-0" />
-                  <span>{product.fulvicAcidContent}</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <Droplet className="w-4 h-4 text-[#254735] shrink-0" />
-                  <span>Traditional Sun Purification</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <ShieldCheck className="w-4 h-4 text-[#B89A63] shrink-0" />
-                  <span>NABL Heavy Metal Certified</span>
-                </div>
-              </div>
+              )}
 
               {/* Quick anchor to Quality & Laboratory Verification */}
               <a
@@ -644,65 +654,46 @@ export const ProductDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Daily Ritual & How to Use Snapshot */}
-              <div className="mt-2 p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-[#254735] text-[#B89A63] flex items-center justify-center shrink-0">
-                      <Droplet className="w-3.5 h-3.5" />
+              {/* Daily Ritual & How to Use Snapshot — rendered strictly from product.usage */}
+              {Array.isArray(product.usage) && product.usage.length > 0 && (
+                <div className="mt-2 p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-md bg-[#254735] text-[#B89A63] flex items-center justify-center shrink-0">
+                        <Droplet className="w-3.5 h-3.5" />
+                      </div>
+                      <span className="font-serif font-normal text-sm text-[#292D29]">
+                        How to Use &amp; Dosage ({product.usage.length} {product.usage.length === 1 ? 'Step' : 'Steps'})
+                      </span>
                     </div>
-                    <span className="font-serif font-normal text-sm text-[#292D29]">
-                      {product.category === 'resin' ? 'Daily Resin Ritual (3 Steps)' : 'How to Use (On-The-Go)'}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('how-to-use');
+                        const tabElement = document.getElementById('product-in-depth-tabs');
+                        if (tabElement) tabElement.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="text-[10px] font-bold text-[#254735] hover:underline uppercase flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Full Guide</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('how-to-use');
-                      const tabElement = document.getElementById('product-in-depth-tabs');
-                      if (tabElement) tabElement.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="text-[10px] font-bold text-[#254735] hover:underline uppercase flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Full Guide</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
 
-                <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
-                  {product.category === 'resin' ? (
-                    <>
-                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
-                        <span className="font-bold text-[#254735] block">1. 200–250mg</span>
-                        <span className="text-[#747970] block leading-tight">Pea-sized portion</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-left sm:text-center text-[10px]">
+                    {product.usage.slice(0, 3).map((u, idx) => (
+                      <div key={idx} className="p-2.5 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
+                        <span className="font-bold text-[#254735] block">
+                          {u.step || `Step ${idx + 1}`}
+                        </span>
+                        <span className="text-[#747970] block leading-tight line-clamp-3">
+                          {u.instruction}
+                        </span>
                       </div>
-                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
-                        <span className="font-bold text-[#254735] block">2. 200ml Warm</span>
-                        <span className="text-[#747970] block leading-tight">Water/Milk/Tea</span>
-                      </div>
-                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
-                        <span className="font-bold text-[#254735] block">3. Morning</span>
-                        <span className="text-[#747970] block leading-tight">Empty stomach</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
-                        <span className="font-bold text-[#254735] block">1. Direct</span>
-                        <span className="text-[#747970] block leading-tight">Tear & squeeze</span>
-                      </div>
-                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
-                        <span className="font-bold text-[#254735] block">2. Pre-Workout</span>
-                        <span className="text-[#747970] block leading-tight">30 mins prior</span>
-                      </div>
-                      <div className="p-2 rounded-md bg-white border border-[#E8E6DE] space-y-0.5">
-                        <span className="font-bold text-[#254735] block">3. Sweetener</span>
-                        <span className="text-[#747970] block leading-tight">Tea, oats, bowls</span>
-                      </div>
-                    </>
-                  )}
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -735,25 +726,50 @@ export const ProductDetailPage: React.FC = () => {
           {/* Tab Content: Overview */}
           {activeTab === 'overview' && (
             <div className="space-y-6 text-sm text-[#292D29]/90 font-sans leading-relaxed">
-              <p>{product.description}</p>
+              {product.description ? (
+                <p className="whitespace-pre-line">{product.description}</p>
+              ) : (
+                <p className="text-xs text-[#747970]">No overview description set for this product yet.</p>
+              )}
 
-              <div>
-                <h4 className="font-serif text-lg font-normal text-[#292D29] mb-3">Key Bioactive Benefits</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {product.benefits.map((b, i) => (
-                    <div key={i} className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                      <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
-                      <span className="text-xs text-[#292D29]">
-                        {typeof b === 'string' ? b : `${(b as any).title}: ${(b as any).description}`}
-                      </span>
-                    </div>
-                  ))}
+              {Array.isArray(product.ingredients) && product.ingredients.length > 0 && (
+                <div>
+                  <h4 className="font-serif text-lg font-normal text-[#292D29] mb-3">Ingredients</h4>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {product.ingredients.map((ing, i) => (
+                      <li key={i} className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] text-xs text-[#292D29]">
+                        <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
+                        <span>{ing}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
+              )}
 
-              <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] text-xs text-[#747970] italic">
-                * Note: Titan Shilajit is a dietary botanical formulation. Statements are based on traditional Ayurvedic texts and client-approved documentation. Individual results may vary.
-              </div>
+              {Array.isArray(product.benefits) && product.benefits.length > 0 && (
+                <div>
+                  <h4 className="font-serif text-lg font-normal text-[#292D29] mb-3">Key Bioactive Benefits</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {product.benefits.map((b, i) => (
+                      <div key={i} className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                        <Check className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
+                        <span className="text-xs text-[#292D29]">
+                          {typeof b === 'string'
+                            ? b
+                            : [b.title, b.description].filter(Boolean).join(': ')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {product.safetyNotes && (
+                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] text-xs text-[#747970] whitespace-pre-line">
+                  <strong className="text-[#292D29]">Storage &amp; Safety Notes: </strong>
+                  {product.safetyNotes}
+                </div>
+              )}
             </div>
           )}
 
@@ -765,35 +781,50 @@ export const ProductDetailPage: React.FC = () => {
           {/* Tab Content: Lab Testing */}
           {activeTab === 'lab-testing' && (
             <div className="space-y-6 text-sm text-[#292D29]/90 font-sans leading-relaxed">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Fulvic Acid</span>
-                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">70%+ Purity</div>
-                  <p className="text-[11px] text-[#747970] mt-1">High bioactive transport capacity</p>
+              {(product.fulvicAcidContent || product.origin || product.elevation) && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {product.fulvicAcidContent && (
+                    <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Potency / Fulvic Acid</span>
+                      <div className="font-serif text-lg font-normal text-[#254735] mt-1">{product.fulvicAcidContent}</div>
+                    </div>
+                  )}
+                  {product.origin && (
+                    <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Origin</span>
+                      <div className="font-serif text-lg font-normal text-[#254735] mt-1">{product.origin}</div>
+                    </div>
+                  )}
+                  {product.elevation && (
+                    <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+                      <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Elevation</span>
+                      <div className="font-serif text-lg font-normal text-[#254735] mt-1">{product.elevation}</div>
+                    </div>
+                  )}
                 </div>
+              )}
 
-                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Heavy Metals</span>
-                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">Pass (ND)</div>
-                  <p className="text-[11px] text-[#747970] mt-1">Lead, Cadmium, Arsenic, Mercury tested</p>
+              {Array.isArray(product.qualityNotes) && product.qualityNotes.length > 0 ? (
+                <div className="space-y-2">
+                  <h4 className="font-serif text-lg font-normal text-[#292D29]">Quality &amp; Verification Notes</h4>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {product.qualityNotes.map((note, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] text-xs text-[#292D29]">
+                        <ShieldCheck className="w-4 h-4 text-[#254735] shrink-0 mt-0.5" />
+                        <span>{note}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-
-                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Microbial Purity</span>
-                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">Zero Pathogens</div>
-                  <p className="text-[11px] text-[#747970] mt-1">Purified with traditional Triphala & mountain sunlight</p>
-                </div>
-
-                <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
-                  <span className="text-[10px] text-[#747970] uppercase font-bold tracking-wider">Trace Minerals</span>
-                  <div className="font-serif text-2xl font-normal text-[#254735] mt-1">84+ Ionic</div>
-                  <p className="text-[11px] text-[#747970] mt-1">Naturally occurring electrolyte complex</p>
-                </div>
-              </div>
+              ) : (
+                !product.fulvicAcidContent && !product.origin && !product.elevation && (
+                  <p className="text-xs text-[#747970]">No quality or lab verification notes configured for this product yet.</p>
+                )
+              )}
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
                 <p className="text-xs text-[#747970]">
-                  Batch test certificates (COA) are verified through independent NABL-accredited testing laboratories in India. Inspect the genuine certificate preview and PDF download in the Quality &amp; Laboratory Verification section below.
+                  Inspect batch lab certificates in the Quality &amp; Laboratory Verification section below.
                 </p>
                 <a
                   href="#quality-lab-verification"

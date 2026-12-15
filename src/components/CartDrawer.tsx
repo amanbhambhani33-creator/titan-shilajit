@@ -70,6 +70,15 @@ export const CartDrawer: React.FC = () => {
     const rawCode = (codeToApply || couponCode).trim().toUpperCase();
     if (!rawCode) return;
 
+    if (hasNewYearSaleItems) {
+      updateCouponDraft(null);
+      setCouponMessage({
+        type: 'error',
+        text: 'Coupon codes and extra prepaid discounts do not apply on New Year & Christmas Sale items.',
+      });
+      return;
+    }
+
     setCouponMessage(null);
 
     if (customerPhone && customerPhone.length !== 10) {
@@ -91,6 +100,7 @@ export const CartDrawer: React.FC = () => {
           cartTotal: totalPrice,
           phone: customerPhone.trim(),
           email: customerEmail.trim(),
+          hasNewYearSaleItem: hasNewYearSaleItems,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -346,8 +356,8 @@ export const CartDrawer: React.FC = () => {
         {/* Customer Information & Coupon & Checkout Section */}
         {items.length > 0 && (
           <div className="pt-4 border-t border-[#E8E6DE] flex flex-col gap-3">
-            {/* Prepaid & First Order Discount Banner */}
-            <AnnouncementBar variant="checkout" />
+            {/* Prepaid & First Order Discount Banner (hidden on New Year Sale carts) */}
+            {!hasNewYearSaleItems && <AnnouncementBar variant="checkout" />}
 
             {/* Customer Details Form (Synced Live to Final Billing & Invoice) */}
             <div className="bg-white p-3.5 rounded-xl border border-[#E8E6DE] space-y-2">

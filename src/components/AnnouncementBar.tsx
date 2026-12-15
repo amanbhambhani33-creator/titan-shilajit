@@ -1,27 +1,47 @@
 import React from 'react';
+import { useLocation } from 'react-router-dom';
 import { Tag } from 'lucide-react';
 
 interface AnnouncementBarProps {
   className?: string;
   variant?: 'header' | 'checkout' | 'embedded';
+  hidePromos?: boolean;
 }
 
 export const AnnouncementBar: React.FC<AnnouncementBarProps> = ({
   className = '',
   variant = 'header',
+  hidePromos = false,
 }) => {
-  const marqueeItems = [
-    { text: 'EXTRA Rs.50 OFF ON PREPAID ORDERS', highlight: true },
-    { text: 'EXTRA Rs.50 OFF ON FIRST ORDER', highlight: true, code: 'FIRST50' },
-    { text: '100% PURE HIMALAYAN GOLD GRADE SHILAJIT', highlight: false },
-    { text: 'LAB TESTED FOR HEAVY METALS', highlight: false },
-    { text: 'EXTRA Rs.50 OFF ON PREPAID ORDERS', highlight: true },
-    { text: 'EXTRA Rs.50 OFF ON FIRST ORDER', highlight: true, code: 'FIRST50' },
-    { text: 'FREE EXPRESS PAN-INDIA DELIVERY', highlight: false },
-    { text: 'SAME DAY DELHIVERY EXPRESS DISPATCH', highlight: false },
-  ];
+  const location = useLocation();
+  const isSaleRoute = location.pathname.startsWith('/new-year-sale');
+
+  const marqueeItems = isSaleRoute
+    ? [
+        { text: 'NEW YEAR & CHRISTMAS FESTIVE SALE LIVE', highlight: true },
+        { text: 'EXCLUSIVE SEASONAL PRICING — NO COUPONS OR EXTRA PREPAID OFFERS APPLICABLE', highlight: true },
+        { text: '100% PURE HIMALAYAN GOLD GRADE SHILAJIT', highlight: false },
+        { text: 'LAB TESTED FOR HEAVY METALS', highlight: false },
+        { text: 'NEW YEAR & CHRISTMAS FESTIVE SALE LIVE', highlight: true },
+        { text: 'EXCLUSIVE SEASONAL PRICING — NO COUPONS OR EXTRA PREPAID OFFERS APPLICABLE', highlight: true },
+        { text: 'FREE EXPRESS PAN-INDIA DELIVERY', highlight: false },
+        { text: 'SAME DAY DELHIVERY EXPRESS DISPATCH', highlight: false },
+      ]
+    : [
+        { text: 'EXTRA Rs.50 OFF ON PREPAID ORDERS', highlight: true },
+        { text: 'EXTRA Rs.50 OFF ON FIRST ORDER', highlight: true, code: 'FIRST50' },
+        { text: '100% PURE HIMALAYAN GOLD GRADE SHILAJIT', highlight: false },
+        { text: 'LAB TESTED FOR HEAVY METALS', highlight: false },
+        { text: 'EXTRA Rs.50 OFF ON PREPAID ORDERS', highlight: true },
+        { text: 'EXTRA Rs.50 OFF ON FIRST ORDER', highlight: true, code: 'FIRST50' },
+        { text: 'FREE EXPRESS PAN-INDIA DELIVERY', highlight: false },
+        { text: 'SAME DAY DELHIVERY EXPRESS DISPATCH', highlight: false },
+      ];
 
   if (variant === 'checkout') {
+    if (hidePromos || isSaleRoute) {
+      return null;
+    }
     return (
       <div
         id="checkout-announcement-pill"
@@ -75,7 +95,7 @@ export const AnnouncementBar: React.FC<AnnouncementBarProps> = ({
     <div
       id="global-moving-announcement-bar"
       className={`w-full overflow-hidden bg-[#254735] text-[#F7F5EF] border-b border-[#B89A63]/30 py-1.5 relative z-40 select-none ${className}`}
-      title="Special Prepaid & First Order Discount Offers"
+      title={isSaleRoute ? 'New Year & Christmas Festive Sale' : 'Special Prepaid & First Order Discount Offers'}
     >
       <div className="animate-marquee-left flex items-center whitespace-nowrap">
         {renderMarqueeList('set-1')}

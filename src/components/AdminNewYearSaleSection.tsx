@@ -94,7 +94,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
   const [pushCtaLabel, setPushCtaLabel] = useState('Shop New Year Sale');
   const [pushProductId, setPushProductId] = useState('');
   const [pushImageUrl, setPushImageUrl] = useState(
-    '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261214'
+    '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215'
   );
   const [isSendingPush, setIsSendingPush] = useState(false);
 
@@ -164,7 +164,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
   };
 
   const handleAddProductToSale = () => {
-    const catalogProd = products.find((p) => p.id === selectedCatalogId) || products[0];
+    const catalogProd = products.find((p) => p.id === selectedCatalogId);
     if (!catalogProd) return;
 
     const packs = getProductPacks(catalogProd);
@@ -647,9 +647,8 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
         ) : (
           <div className="space-y-4">
             {(saleDraft.products || []).map((item) => {
-              const trialPicFallback =
-                resolveMainShopTrialImage(item.productId, products) ||
-                '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261214';
+              const trialPicFallback = resolveMainShopTrialImage(item.productId, products);
+              const resolvedThumb = normalizeImageUrl(item.image || trialPicFallback);
               const isExpanded = expandedItemIds[item.id] ?? true;
 
               return (
@@ -659,13 +658,20 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
                 >
                   <div className="grid grid-cols-1 lg:grid-cols-[110px_1fr_auto] gap-4 items-start">
                     <div className="space-y-1.5">
-                      <div className="w-24 h-24 rounded-sm border border-[#10110F]/15 bg-white p-1 overflow-hidden">
-                        <img
-                          src={normalizeImageUrl(item.image || trialPicFallback)}
-                          alt={item.name}
-                          onError={(e) => handleImageError(e, trialPicFallback)}
-                          className="w-full h-full object-contain"
-                        />
+                      <div className="w-24 h-24 rounded-sm border border-[#10110F]/15 bg-white p-1 overflow-hidden flex items-center justify-center">
+                        {resolvedThumb ? (
+                          <img
+                            key={resolvedThumb}
+                            src={resolvedThumb}
+                            alt={item.name}
+                            onError={(e) => handleImageError(e, trialPicFallback)}
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <span className="text-[10px] text-[#10110F]/45 text-center px-1">
+                            No Image
+                          </span>
+                        )}
                       </div>
                       <label className="w-24 px-2 py-1 rounded-sm border border-[#10110F]/20 bg-white hover:bg-[#F7F3E8] text-[10px] font-bold uppercase tracking-wider text-[#10110F] flex items-center justify-center gap-1 cursor-pointer">
                         <Upload className="w-3 h-3" />

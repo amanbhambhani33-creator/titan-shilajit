@@ -442,7 +442,7 @@ export const DEFAULT_CONTACT: ContactConfig = {
 };
 
 export const STRAWBERRY_NEW_YEAR_SALE_IMAGE =
-  '/assets/aistudio/846612785_122096826897513507_8894283307521825684_n__1__1dd8421e.jpg';
+  '/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c';
 
 export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
   enabled: true,
@@ -472,7 +472,7 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       fulvicContent: '70%+ Lab Certified Fulvic Acid · 84+ Trace Minerals',
       ingredients: '100% pure Himalayan Gold Grade Shilajit resin, 84+ ionic trace minerals',
       safetyNote: 'NABL lab certified with zero heavy metals. Store in a cool, dry place.',
-      image: '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261214',
+      image: '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215',
       customImage: false,
       salePrice: 499,
       mrp: 999,
@@ -495,7 +495,7 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       fulvicContent: '350mg Purified Himalayan Shilajit per stick',
       ingredients: 'Unprocessed raw wild forest honey, 350mg purified Himalayan Shilajit resin per stick',
       safetyNote: 'Zero refined sugars or artificial additives. Portable on-the-go format.',
-      image: '/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261214b',
+      image: '/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261215b',
       customImage: false,
       salePrice: 679,
       mrp: 1299,
@@ -518,7 +518,7 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       fulvicContent: '350mg Purified Himalayan Shilajit per stick',
       ingredients: '350mg purified Himalayan Shilajit resin, flavonoid-rich dark chocolate, raw forest honey',
       safetyNote: 'NABL lab verified for heavy metals and purity.',
-      image: '/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261214d',
+      image: '/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261215d',
       customImage: false,
       salePrice: 799,
       mrp: 1599,
@@ -541,8 +541,8 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       fulvicContent: '350mg Purified Himalayan Shilajit per stick',
       ingredients: '350mg purified Himalayan Shilajit resin, natural forest honey, light natural strawberry taste',
       safetyNote: 'Zero synthetic colors or fillers. NABL lab verified purity.',
-      image: STRAWBERRY_NEW_YEAR_SALE_IMAGE,
-      customImage: true,
+      image: '/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c',
+      customImage: false,
       salePrice: 799,
       mrp: 1599,
       badge: 'Winter Festive Pick',
@@ -587,24 +587,19 @@ export function normalizeNewYearSaleConfig(
     const defaultSaleItem = base.products.find((d) => d.productId === item.productId);
     const trialImg = resolveMainShopTrialImage(item.productId, catalogProducts);
 
-    // Always default to Trial Product image unless Admin explicitly uploaded/set a custom override
+    // Default to matching catalog Trial Product image unless Admin explicitly uploaded/set a custom override
     const legacyPopularUnchanged =
       !item.customImage && typeof item.image === 'string' && item.image.includes('/popular.jpg');
-    const isLegacyDefaultStrawberry =
-      item.productId === 'titan-honey-sticks-strawberry' &&
-      !item.customImage &&
-      (!item.image || item.image.includes('titan-honey-sticks-strawberry/trial.jpg'));
+    const isStaleLowResStrawberryThumb =
+      typeof item.image === 'string' && item.image.includes('846612785_122096826897513507_8894283307521825684_n__1__1dd8421e');
 
-    let resolvedImage =
-      !item.customImage || !item.image || legacyPopularUnchanged
+    const resolvedCustomImage = Boolean(
+      item.customImage && !legacyPopularUnchanged && !isStaleLowResStrawberryThumb
+    );
+    const resolvedImage =
+      !resolvedCustomImage || !item.image
         ? trialImg || normalizeImageUrl(item.image || '')
         : normalizeImageUrl(item.image);
-    let resolvedCustomImage = Boolean(item.customImage && !legacyPopularUnchanged);
-
-    if (isLegacyDefaultStrawberry) {
-      resolvedImage = STRAWBERRY_NEW_YEAR_SALE_IMAGE;
-      resolvedCustomImage = true;
-    }
 
     const catalogDosage =
       catalogProd?.usage?.map((u) => u.instruction).filter(Boolean).join(' ') || '';
@@ -754,6 +749,7 @@ interface StoreContentContextType {
   resetReviewsToDefault: () => Promise<boolean>;
   refreshReviews: () => Promise<boolean>;
   refreshStoreData: () => Promise<boolean>;
+  clearStoreCache: () => Promise<boolean>;
   saveAllToFirebase: () => Promise<boolean>;
   testFirestoreConnection: () => Promise<{ success: boolean; message: string }>;
   pullFromHostinger: (remoteUrl?: string) => Promise<{ success: boolean; message: string; details?: any }>;
@@ -762,14 +758,14 @@ interface StoreContentContextType {
 
 const StoreContentContext = createContext<StoreContentContextType | undefined>(undefined);
 
-const PRODUCTS_STORAGE_KEY = 'titan_store_products_v9';
-const CONTENT_STORAGE_KEY = 'titan_store_content_v6';
-const REVIEWS_STORAGE_KEY = 'titan_store_reviews_v5';
+const PRODUCTS_STORAGE_KEY = 'titan_store_products_v10';
+const CONTENT_STORAGE_KEY = 'titan_store_content_v7';
+const REVIEWS_STORAGE_KEY = 'titan_store_reviews_v6';
 const STORE_OFFERS_STORAGE_KEY = 'titan_store_offers_v1';
 const SPLASH_SEEN_KEY = 'titan_splash_seen_session';
 const LAST_SYNC_STORAGE_KEY = 'titan_last_mariadb_sync';
 
-// Immediately purge stale legacy storage keys on boot so live deployments reflect the latest images & fonts
+// Immediately purge stale legacy storage keys on boot so live deployments reflect the latest images & edits
 try {
   const legacyKeys = [
     'titan_store_products_v1',
@@ -780,11 +776,18 @@ try {
     'titan_store_products_v6',
     'titan_store_products_v7',
     'titan_store_products_v8',
+    'titan_store_products_v9',
     'titan_store_content_v1',
     'titan_store_content_v2',
     'titan_store_content_v3',
     'titan_store_content_v4',
     'titan_store_content_v5',
+    'titan_store_content_v6',
+    'titan_store_reviews_v1',
+    'titan_store_reviews_v2',
+    'titan_store_reviews_v3',
+    'titan_store_reviews_v4',
+    'titan_store_reviews_v5',
     'titan_firestore_write_quota_reached',
   ];
   legacyKeys.forEach((key) => localStorage.removeItem(key));
@@ -869,7 +872,7 @@ function sanitizeProductsImages(items: Product[]): Product[] {
       image: primaryImg,
       images: cleanImgs,
       packs: cleanPacks,
-      usage: def?.usage || p.usage,
+      usage: Array.isArray(p.usage) ? p.usage : (def?.usage || []),
     };
   });
 }
@@ -1320,7 +1323,7 @@ function addDeletedProductId(id: string) {
 
   const refreshStoreData = async (): Promise<boolean> => {
     try {
-      const res = await fetch('/api/store-content');
+      const res = await fetch('/api/store-content', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         applyServerStorePayload(data);
@@ -1328,6 +1331,35 @@ function addDeletedProductId(id: string) {
       }
     } catch {}
     return false;
+  };
+
+  const clearStoreCache = async (): Promise<boolean> => {
+    try {
+      [
+        PRODUCTS_STORAGE_KEY,
+        CONTENT_STORAGE_KEY,
+        REVIEWS_STORAGE_KEY,
+        STORE_OFFERS_STORAGE_KEY,
+        LAST_SYNC_STORAGE_KEY,
+      ].forEach((k) => localStorage.removeItem(k));
+    } catch {}
+
+    try {
+      if (typeof caches !== 'undefined' && caches.keys) {
+        const cacheNames = await caches.keys();
+        await Promise.all(cacheNames.map((name) => caches.delete(name)));
+      }
+    } catch {}
+
+    const refreshed = await refreshStoreData();
+    if (!refreshed) {
+      setProducts((prev) => sanitizeProductsImages(prev));
+      setContent((prev) => ({
+        ...prev,
+        newYearSale: normalizeNewYearSaleConfig(prev.newYearSale, products),
+      }));
+    }
+    return true;
   };
 
   const testFirestoreConnection = async (): Promise<{ success: boolean; message: string }> => {
@@ -1475,10 +1507,15 @@ function addDeletedProductId(id: string) {
             }
           : item.homepageImages;
 
+      const resolvedPrimaryImg =
+        updates.image !== undefined
+          ? explicitCover || cleanImages[0] || ''
+          : primaryImg || normalizeImageUrl(item.image) || '';
+
       return {
         ...item,
         ...updates,
-        image: primaryImg || normalizeImageUrl(item.image) || '',
+        image: resolvedPrimaryImg,
         images: cleanImages,
         packs: cleanPacks,
         homepageImages: resolvedHomepageImages,
@@ -1489,6 +1526,15 @@ function addDeletedProductId(id: string) {
 
     setProducts(updated);
     try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated)); } catch {}
+
+    // Keep any non-custom New Year Sale item photo aligned with updated trial picture
+    setContent((prev) => {
+      if (!prev.newYearSale) return prev;
+      const syncedSale = normalizeNewYearSaleConfig(prev.newYearSale, updated);
+      const nextContent = { ...prev, newYearSale: syncedSale };
+      try { localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(nextContent)); } catch {}
+      return nextContent;
+    });
 
     let success = false;
     try {
@@ -1903,9 +1949,17 @@ function addDeletedProductId(id: string) {
       ...(content.homepageProducts || {}),
       [productId]: mergedImages,
     };
+    const updatedProductsList = products.map((p) =>
+      p.id === productId
+        ? { ...p, ...productUpdates, homepageImages: mergedImages }
+        : p
+    );
     const newContent: PageContentConfig = {
       ...content,
       homepageProducts: newOverrides,
+      newYearSale: content.newYearSale
+        ? normalizeNewYearSaleConfig(content.newYearSale, updatedProductsList)
+        : content.newYearSale,
     };
     setContent(newContent);
     try {
@@ -2092,6 +2146,7 @@ function addDeletedProductId(id: string) {
         resetReviewsToDefault,
         refreshReviews,
         refreshStoreData,
+        clearStoreCache,
         saveAllToFirebase,
         testFirestoreConnection,
         pullFromHostinger,
