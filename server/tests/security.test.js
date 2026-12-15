@@ -489,10 +489,151 @@ test("Catalog product images are strictly scoped to their own product and cache-
     const saleRes = await fetch(`${baseUrl}/api/sale`);
     assert.equal(saleRes.status, 200);
     assert.match(saleRes.headers.get("cache-control") || "", /no-store/);
+    const saleJson = await saleRes.json();
+    const strawberrySale = (saleJson.sale?.products || []).find(
+      (p) => p.productId === "titan-honey-sticks-strawberry"
+    );
+    assert.ok(strawberrySale);
+    assert.equal(
+      strawberrySale.image,
+      "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c"
+    );
   } finally {
     server.close();
   }
 });
+
+test("Runtime store persists product edits (safetyNotes/details) and New Year Sale image/detail updates without reverting", async () => {
+  const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  process.env.ADMIN_BOOTSTRAP_PASSWORD = "test-admin-secret-2026";
+  const { server, baseUrl } = await startTestServer();
+
+  try {
+    const { token } = createEnvRootSessionToken();
+    const adminCookie = `titan_admin_session=${token}`;
+
+    // 1. Update Strawberry product details & safetyNotes (returnPolicy stale should NOT win)
+    const prodSaveRes = await fetch(`${baseUrl}/api/store-content/products`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        product: {
+          id: "titan-honey-sticks-strawberry",
+          name: "Titan Shilajit Honey Sticks — Strawberry",
+          slug: "titan-honey-sticks-strawberry",
+          category: "honey-sticks",
+          price: 949,
+          mrp: 1599,
+          shortDescription: "Fresh strawberry honey sticks batch description.",
+          description: "Complete edited description for strawberry sticks.",
+          safetyNotes: "Store in a cool dark cupboard below 25C.",
+          returnPolicy: "Legacy stale return policy text",
+          ingredients: ["Pure Himalayan Shilajit", "Wildflower Honey", "Natural Strawberry Extract"],
+          qualityNotes: ["NABL Lab Tested"],
+          usage: [{ step: "Step 1", instruction: "Take 1 stick daily after breakfast." }],
+        },
+      }),
+    });
+    assert.equal(prodSaveRes.status, 200);
+    const prodSaveJson = await prodSaveRes.json();
+    assert.equal(prodSaveJson.success, true);
+
+    const getProdRes = await fetch(`${baseUrl}/api/products/titan-honey-sticks-strawberry`);
+    assert.equal(getProdRes.status, 200);
+    const getProdJson = await getProdRes.json();
+    assert.equal(getProdJson.product.price, 949);
+    assert.equal(getProdJson.product.safetyNotes, "Store in a cool dark cupboard below 25C.");
+    assert.equal(getProdJson.product.description, "Complete edited description for strawberry sticks.");
+
+    // 2. Save >300KB sale payload & verify expired fbcdn.net URL self-heals to Strawberry trial pic
+    const longNote = "D".repeat(310 * 1024);
+    const saleRes1 = await fetch(`${baseUrl}/api/sale/save`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        sale: {
+          enabled: true,
+          isHidden: false,
+          products: [
+            {
+              id: "nys-strawberry",
+              productId: "titan-honey-sticks-strawberry",
+              packId: "trial",
+              name: "Titan Shilajit Honey Sticks — Strawberry",
+              qty: "30 Sticks Festive Tin",
+              dosage: "1 stick daily with warm water.",
+              details: longNote,
+              image: "https://scontent.fdel27-5.fna.fbcdn.net/v/t39.30808-6/expired_test.jpg",
+              customImage: true,
+              salePrice: 799,
+              mrp: 1599,
+              stockLimit: 40,
+              claimedCount: 8,
+            },
+          ],
+        },
+      }),
+    });
+    assert.equal(saleRes1.status, 200);
+    const saleJson1 = await saleRes1.json();
+    assert.equal(saleJson1.success, true);
+    assert.equal(
+      saleJson1.sale.products[0].image,
+      "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c"
+    );
+    assert.equal(saleJson1.sale.products[0].dosage, "1 stick daily with warm water.");
+
+    // 3. Valid custom /uploads/... URL persists with customImage: true
+    const saleRes2 = await fetch(`${baseUrl}/api/sale/save`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        sale: {
+          enabled: true,
+          isHidden: false,
+          products: [
+            {
+              id: "nys-strawberry",
+              productId: "titan-honey-sticks-strawberry",
+              packId: "trial",
+              name: "Titan Shilajit Honey Sticks — Strawberry",
+              qty: "30 Sticks Festive Pack",
+              dosage: "Take 1 stick post lunch.",
+              details: "Edited clean sale details.",
+              image: "/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=20261215c",
+              customImage: true,
+              salePrice: 829,
+              mrp: 1599,
+            },
+          ],
+        },
+      }),
+    });
+    assert.equal(saleRes2.status, 200);
+    const saleGet2 = await fetch(`${baseUrl}/api/sale`).then((r) => r.json());
+    assert.equal(
+      saleGet2.sale.products[0].image,
+      "/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=20261215c"
+    );
+    assert.equal(saleGet2.sale.products[0].customImage, true);
+    assert.equal(saleGet2.sale.products[0].dosage, "Take 1 stick post lunch.");
+    assert.equal(saleGet2.sale.products[0].qty, "30 Sticks Festive Pack");
+  } finally {
+    if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
+    server.close();
+  }
+});
+
 
 
 

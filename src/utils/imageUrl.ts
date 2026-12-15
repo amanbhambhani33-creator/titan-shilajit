@@ -29,9 +29,25 @@ export function getProductFallbackImage(slugOrId?: string): string {
   return '';
 }
 
+export function isExpiredSocialCdnUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const lower = url.toLowerCase();
+  return lower.includes('fbcdn.net') || lower.includes('scontent.');
+}
+
+export function hasBrokenLegacyThumb(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  return url.includes('846612785_122096826897513507_8894283307521825684_n__1__1dd8421e');
+}
+
+export function isBrokenOrExpiredImageUrl(url?: string | null): boolean {
+  return isExpiredSocialCdnUrl(url) || hasBrokenLegacyThumb(url);
+}
+
 /**
  * Normalizes user-entered image URLs:
  * - Trims whitespace and quotes
+ * - Rejects known expired Facebook CDN links & legacy broken thumbnails
  * - Converts Google Drive share/view links to direct high-res image stream URLs
  * - Converts Dropbox dl=0 preview links to raw=1 direct media
  * - Preserves local asset and upload paths
@@ -44,6 +60,7 @@ export function normalizeImageUrl(rawUrl: string | undefined | null): string {
     .replace(/^["']|["']$/g, '');
 
   if (!url) return '';
+  if (isBrokenOrExpiredImageUrl(url)) return '';
 
   // Protocol-relative URLs (//cdn.example.com/img.jpg)
   if (url.startsWith('//')) {

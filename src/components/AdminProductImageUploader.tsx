@@ -6,6 +6,7 @@ import {
   downloadAndCacheImageUrl,
   uploadImageDataUrlToHostinger,
   prepareCrispImageDataUrl,
+  isExpiredSocialCdnUrl,
 } from '../utils/imageUrl';
 import { GoogleDriveImagePickerModal } from './GoogleDriveImagePickerModal';
 
@@ -333,6 +334,11 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
               <Globe className="w-3 h-3 text-[#183D27] shrink-0" />
               <span>Supports Google Drive, Dropbox, Cloudinary, Imgur, Unsplash &amp; CDNs. Automatic proxy &amp; server caching active.</span>
             </p>
+            {isExpiredSocialCdnUrl(currentCover || safeImages[0] || '') && (
+              <p className="text-[10px] text-amber-800 font-semibold">
+                Facebook/Instagram CDN URLs expire and break quickly — please upload the image file instead.
+              </p>
+            )}
           </div>
         </div>
       </div>

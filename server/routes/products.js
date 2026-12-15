@@ -1,8 +1,19 @@
 import express from "express";
 import crypto from "crypto";
-import { db, isDbConfigured, withTransaction, isDbConnectionError, markDbUnreachable } from "../db.js";
+import { db, isDbConfigured, isDbInCooldown, withTransaction, isDbConnectionError, markDbUnreachable } from "../db.js";
 import { requireAdmin, resolveAdminAuth, rateLimit } from "../middleware/auth.js";
 import { countCustomerActiveOrders } from "./orders.js";
+import {
+  isUnusableImageUrl,
+  sanitizeSingleProductForStore,
+  getRuntimeProducts,
+  getRuntimeProductByIdOrSlug,
+  saveRuntimeProducts,
+  upsertRuntimeProduct,
+  deleteRuntimeProduct,
+  getRuntimeReviews,
+  addRuntimeReview,
+} from "../runtimeStore.js";
 
 const router = express.Router();
 
@@ -19,6 +30,7 @@ function safeJsonParse(str, fallback) {
 export function normalizeRelativeImagePath(url) {
   if (!url || typeof url !== "string") return "";
   const trimmed = url.trim();
+  if (isUnusableImageUrl(trimmed)) return "";
   const uploadsIdx = trimmed.indexOf("/uploads/");
   if (uploadsIdx !== -1) {
     return trimmed.slice(uploadsIdx);
@@ -97,8 +109,8 @@ export function mapDbProductRow(row, variants = [], images = []) {
     benefits: safeJsonParse(row.benefits_json, []),
     usage: safeJsonParse(row.usage_json, []),
     qualityNotes: safeJsonParse(row.quality_notes_json, []),
-    safetyNotes: row.return_policy || row.safety_notes || "",
-    returnPolicy: row.return_policy || "",
+    safetyNotes: row.safety_notes ?? row.return_policy ?? "",
+    returnPolicy: row.return_policy ?? row.safety_notes ?? "",
     isActive: Boolean(row.is_active),
   };
 }
@@ -162,15 +174,35 @@ export async function upsertSingleProductTx(conn, p, sortOrder = 0) {
   const inStock = p.inStock === false || stockQty <= 0 ? 0 : 1;
 
   const hp = p.homepageImages || {};
-  const normalizedHp = {
-    coverImage: normalizeRelativeImagePath(hp.coverImage || p.image || p.images?.[0] || ""),
-    trialImage: normalizeRelativeImagePath(hp.trialImage || p.packs?.[0]?.image || p.images?.[1] || ""),
-    popularImage: normalizeRelativeImagePath(hp.popularImage || p.packs?.[1]?.image || p.images?.[2] || ""),
-    galleryImages: Array.isArray(hp.galleryImages)
-      ? hp.galleryImages.map(normalizeRelativeImagePath).filter(Boolean)
+  const gallerySource =
+    hp.galleryImages !== undefined
+      ? hp.galleryImages
       : Array.isArray(p.images)
-      ? p.images.map(normalizeRelativeImagePath).filter(Boolean)
-      : [],
+      ? p.images
+      : [];
+  const normalizedGallery = Array.isArray(gallerySource)
+    ? gallerySource.map(normalizeRelativeImagePath).filter(Boolean)
+    : [];
+  const rawCover =
+    hp.coverImage !== undefined
+      ? hp.coverImage
+      : p.image !== undefined
+      ? p.image
+      : p.images?.[0] || "";
+  const rawTrial =
+    hp.trialImage !== undefined
+      ? hp.trialImage
+      : p.packs?.[0]?.image ?? p.images?.[1] ?? "";
+  const rawPopular =
+    hp.popularImage !== undefined
+      ? hp.popularImage
+      : p.packs?.[1]?.image ?? p.images?.[2] ?? "";
+
+  const normalizedHp = {
+    coverImage: normalizeRelativeImagePath(rawCover),
+    trialImage: normalizeRelativeImagePath(rawTrial),
+    popularImage: normalizeRelativeImagePath(rawPopular),
+    galleryImages: normalizedGallery,
     customBadge: hp.customBadge || undefined,
   };
 
@@ -234,8 +266,8 @@ export async function upsertSingleProductTx(conn, p, sortOrder = 0) {
       String(p.origin || ""),
       String(p.elevation || ""),
       String(p.fulvicAcidContent || ""),
-      String(p.returnPolicy || p.safetyNotes || ""),
-      String(p.safetyNotes || p.returnPolicy || ""),
+      String(p.safetyNotes !== undefined ? p.safetyNotes : p.returnPolicy || ""),
+      String(p.safetyNotes !== undefined ? p.safetyNotes : p.returnPolicy || ""),
       JSON.stringify(Array.isArray(p.ingredients) ? p.ingredients : []),
       JSON.stringify(Array.isArray(p.benefits) ? p.benefits : []),
       JSON.stringify(Array.isArray(p.usage) ? p.usage : []),
@@ -247,7 +279,7 @@ export async function upsertSingleProductTx(conn, p, sortOrder = 0) {
   );
 
   // Sync packs -> product_variants
-  if (Array.isArray(p.packs) && p.packs.length > 0) {
+  if (Array.isArray(p.packs)) {
     await conn.execute("DELETE FROM product_variants WHERE product_id = ?", [id]);
     for (let i = 0; i < p.packs.length; i++) {
       const pk = p.packs[i];
@@ -322,28 +354,26 @@ export async function upsertSingleProductTx(conn, p, sortOrder = 0) {
 
 // GET /api/products (Public storefront read)
 router.get("/", async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({
-      success: false,
-      code: "DB_UNAVAILABLE",
-      error: "Hostinger MariaDB connection is not configured.",
-    });
+  res.set("Cache-Control", "no-store, max-age=0");
+  const auth = await resolveAdminAuth(req);
+  const includeInactive = auth.authenticated && req.query.includeInactive === "true";
+  const category = typeof req.query.category === "string" ? req.query.category : null;
+
+  if (!isDbConfigured() || isDbInCooldown()) {
+    const products = getRuntimeProducts({ includeInactive, category });
+    return res.json({ success: true, products, source: "runtime_store" });
   }
   try {
-    const auth = await resolveAdminAuth(req);
-    const includeInactive = auth.authenticated && req.query.includeInactive === "true";
-    const category = typeof req.query.category === "string" ? req.query.category : null;
     const products = await fetchAllProductsFromDb({ includeInactive, category });
-    res.set("Cache-Control", "no-store, max-age=0");
-    return res.json({ success: true, products });
+    return res.json({
+      success: true,
+      products: products.map((p) => sanitizeSingleProductForStore(p)),
+    });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
-      return res.status(503).json({
-        success: false,
-        code: "DB_UNAVAILABLE",
-        error: "Hostinger MariaDB server is not reachable.",
-      });
+      markDbUnreachable(err);
+      const products = getRuntimeProducts({ includeInactive, category });
+      return res.json({ success: true, products, source: "runtime_store" });
     }
     console.error("[GET /api/products] Error:", err);
     return res.status(503).json({
@@ -356,8 +386,9 @@ router.get("/", async (req, res) => {
 
 // GET /api/products/reviews/all
 router.get("/reviews/all", async (_req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
+  res.set("Cache-Control", "no-store, max-age=0");
+  if (!isDbConfigured() || isDbInCooldown()) {
+    return res.json({ success: true, reviews: getRuntimeReviews(), source: "runtime_store" });
   }
   try {
     const [rows] = await db.execute(
@@ -377,8 +408,8 @@ router.get("/reviews/all", async (_req, res) => {
     return res.json({ success: true, reviews });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
-      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+      markDbUnreachable(err);
+      return res.json({ success: true, reviews: getRuntimeReviews(), source: "runtime_store" });
     }
     console.error("[GET /api/products/reviews/all] Error:", err);
     return res.status(500).json({ success: false, error: "Failed to load reviews." });
@@ -387,10 +418,18 @@ router.get("/reviews/all", async (_req, res) => {
 
 // GET /api/products/:id
 router.get("/:id", async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
-  }
+  res.set("Cache-Control", "no-store, max-age=0");
   const key = String(req.params.id || "").trim();
+  if (!isDbConfigured() || isDbInCooldown()) {
+    const prod = getRuntimeProductByIdOrSlug(key);
+    if (!prod) {
+      return res.status(404).json({ success: false, error: "Product not found." });
+    }
+    const revs = getRuntimeReviews().filter(
+      (r) => r.productId === prod.id || r.productName === prod.name
+    );
+    return res.json({ success: true, product: prod, reviews: revs, source: "runtime_store" });
+  }
   try {
     const [rows] = await db.execute(
       `SELECT p.*, COALESCE(inv.stock_qty, p.stock_qty) AS effective_stock_qty
@@ -422,17 +461,22 @@ router.get("/:id", async (req, res) => {
        ORDER BY review_date DESC`,
       [row.id, row.name]
     );
-    const product = mapDbProductRow(
-      { ...row, stock_qty: row.effective_stock_qty ?? row.stock_qty },
-      Array.isArray(variants) ? variants : [],
-      Array.isArray(images) ? images : []
+    const product = sanitizeSingleProductForStore(
+      mapDbProductRow(
+        { ...row, stock_qty: row.effective_stock_qty ?? row.stock_qty },
+        Array.isArray(variants) ? variants : [],
+        Array.isArray(images) ? images : []
+      )
     );
-    res.set("Cache-Control", "no-store, max-age=0");
     return res.json({ success: true, product, reviews: reviewRows || [] });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
-      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+      markDbUnreachable(err);
+      const prod = getRuntimeProductByIdOrSlug(key);
+      if (!prod) {
+        return res.status(404).json({ success: false, error: "Product not found." });
+      }
+      return res.json({ success: true, product: prod, reviews: [], source: "runtime_store" });
     }
     console.error("[GET /api/products/:id] Error:", err);
     return res.status(500).json({ success: false, error: "Failed to load product." });
@@ -441,21 +485,30 @@ router.get("/:id", async (req, res) => {
 
 // POST /api/products (Admin only)
 router.post("/", requireAdmin("canEditProducts"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
+  const body = req.body || {};
+  if (!body.name || typeof body.name !== "string") {
+    return res.status(400).json({ success: false, error: "Product name is required." });
+  }
+  if (!isDbConfigured() || isDbInCooldown()) {
+    const saved = upsertRuntimeProduct(body);
+    return res.status(201).json({ success: true, product: saved.product, products: saved.products, source: "runtime_store" });
   }
   try {
-    const body = req.body || {};
-    if (!body.name || typeof body.name !== "string") {
-      return res.status(400).json({ success: false, error: "Product name is required." });
-    }
     const productId = await withTransaction(async (conn) => {
       return await upsertSingleProductTx(conn, body, Number(body.sortOrder || 99));
     });
-    const products = await fetchAllProductsFromDb({ includeInactive: true });
+    const products = (await fetchAllProductsFromDb({ includeInactive: true })).map((p) =>
+      sanitizeSingleProductForStore(p)
+    );
     const created = products.find((p) => p.id === productId);
+    saveRuntimeProducts(products);
     return res.status(201).json({ success: true, product: created, products });
   } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable(err);
+      const saved = upsertRuntimeProduct(body);
+      return res.status(201).json({ success: true, product: saved.product, products: saved.products, source: "runtime_store" });
+    }
     console.error("[POST /api/products] Error:", err);
     return res.status(400).json({
       success: false,
@@ -466,12 +519,13 @@ router.post("/", requireAdmin("canEditProducts"), async (req, res) => {
 
 // PUT /api/products/bulk/sync (Admin bulk catalog sync)
 router.put("/bulk/sync", requireAdmin("canEditProducts"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
-  }
   const incoming = Array.isArray(req.body?.products) ? req.body.products : null;
   if (!incoming || incoming.length === 0) {
     return res.status(400).json({ success: false, error: "products array is required." });
+  }
+  if (!isDbConfigured() || isDbInCooldown()) {
+    const saved = saveRuntimeProducts(incoming);
+    return res.json({ success: true, products: saved, source: "runtime_store" });
   }
   try {
     await withTransaction(async (conn) => {
@@ -479,12 +533,16 @@ router.put("/bulk/sync", requireAdmin("canEditProducts"), async (req, res) => {
         await upsertSingleProductTx(conn, incoming[i], i + 1);
       }
     });
-    const products = await fetchAllProductsFromDb({ includeInactive: true });
+    const products = (await fetchAllProductsFromDb({ includeInactive: true })).map((p) =>
+      sanitizeSingleProductForStore(p)
+    );
+    saveRuntimeProducts(products);
     return res.json({ success: true, products });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
-      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+      markDbUnreachable(err);
+      const saved = saveRuntimeProducts(incoming);
+      return res.json({ success: true, products: saved, source: "runtime_store" });
     }
     console.error("[PUT /api/products/bulk/sync] Error:", err);
     return res.status(500).json({ success: false, error: "Bulk product sync failed." });
@@ -493,23 +551,30 @@ router.put("/bulk/sync", requireAdmin("canEditProducts"), async (req, res) => {
 
 // PUT /api/products/:id (Admin only)
 router.put("/:id", requireAdmin("canEditProducts"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
-  }
   const targetId = String(req.params.id || "").trim();
   const body = req.body || {};
+  const payload = { ...body, id: body.id || targetId, slug: body.slug || targetId };
+
+  if (!isDbConfigured() || isDbInCooldown()) {
+    const saved = upsertRuntimeProduct(payload);
+    return res.json({ success: true, product: saved.product, products: saved.products, source: "runtime_store" });
+  }
   try {
     const updatedId = await withTransaction(async (conn) => {
-      return await upsertSingleProductTx(
-        conn,
-        { ...body, id: body.id || targetId, slug: body.slug || targetId },
-        Number(body.sortOrder || 0)
-      );
+      return await upsertSingleProductTx(conn, payload, Number(body.sortOrder || 0));
     });
-    const products = await fetchAllProductsFromDb({ includeInactive: true });
+    const products = (await fetchAllProductsFromDb({ includeInactive: true })).map((p) =>
+      sanitizeSingleProductForStore(p)
+    );
     const updated = products.find((p) => p.id === updatedId);
+    saveRuntimeProducts(products);
     return res.json({ success: true, product: updated, products });
   } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable(err);
+      const saved = upsertRuntimeProduct(payload);
+      return res.json({ success: true, product: saved.product, products: saved.products, source: "runtime_store" });
+    }
     console.error("[PUT /api/products/:id] Error:", err);
     return res.status(400).json({
       success: false,
@@ -520,10 +585,14 @@ router.put("/:id", requireAdmin("canEditProducts"), async (req, res) => {
 
 // DELETE /api/products/:id (Admin only)
 router.delete("/:id", requireAdmin("canEditProducts"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
-  }
   const targetId = String(req.params.id || "").trim();
+  if (!isDbConfigured() || isDbInCooldown()) {
+    const deleted = deleteRuntimeProduct(targetId);
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: "Product not found." });
+    }
+    return res.json({ success: true, deletedId: targetId, source: "runtime_store" });
+  }
   try {
     const [result] = await db.execute("DELETE FROM products WHERE id = ? OR slug = ?", [
       targetId,
@@ -532,8 +601,17 @@ router.delete("/:id", requireAdmin("canEditProducts"), async (req, res) => {
     if (!result || result.affectedRows === 0) {
       return res.status(404).json({ success: false, error: "Product not found." });
     }
+    deleteRuntimeProduct(targetId);
     return res.json({ success: true, deletedId: targetId });
   } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable(err);
+      const deleted = deleteRuntimeProduct(targetId);
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: "Product not found." });
+      }
+      return res.json({ success: true, deletedId: targetId, source: "runtime_store" });
+    }
     console.error("[DELETE /api/products/:id] Error:", err);
     return res.status(500).json({ success: false, error: "Failed to delete product." });
   }
@@ -544,23 +622,37 @@ router.post(
   "/:id/reviews",
   rateLimit({ windowMs: 60_000 * 10, max: 10, keyPrefix: "rev" }),
   async (req, res) => {
-    if (!isDbConfigured()) {
-      return res.status(503).json({ success: false, error: "Database unavailable." });
+    const productKey = String(req.params.id || "").trim();
+    const { name, location, rating, review, productName, phone, email } = req.body || {};
+    const cleanName = String(name || "").trim().slice(0, 120);
+    const cleanReview = String(review || "").trim().slice(0, 2000);
+    const numRating = Math.min(5, Math.max(1, Number(rating || 5)));
+
+    if (!cleanName || cleanReview.length < 5) {
+      return res.status(400).json({
+        success: false,
+        error: "Name and review comment (min 5 characters) are required.",
+      });
     }
+
+    if (!isDbConfigured() || isDbInCooldown()) {
+      const matched = getRuntimeProductByIdOrSlug(productKey);
+      const revObj = {
+        id: `rev-${crypto.randomUUID()}`,
+        productId: matched?.id || undefined,
+        productName: String(productName || matched?.name || "Titan Shilajit").slice(0, 255),
+        name: cleanName,
+        location: String(location || "India").trim().slice(0, 120),
+        rating: numRating,
+        review: cleanReview,
+        verifiedPurchase: false,
+        date: new Date().toISOString().split("T")[0],
+      };
+      addRuntimeReview(revObj);
+      return res.status(201).json({ success: true, review: revObj, source: "runtime_store" });
+    }
+
     try {
-      const productKey = String(req.params.id || "").trim();
-      const { name, location, rating, review, productName, phone, email } = req.body || {};
-      const cleanName = String(name || "").trim().slice(0, 120);
-      const cleanReview = String(review || "").trim().slice(0, 2000);
-      const numRating = Math.min(5, Math.max(1, Number(rating || 5)));
-
-      if (!cleanName || cleanReview.length < 5) {
-        return res.status(400).json({
-          success: false,
-          error: "Name and review comment (min 5 characters) are required.",
-        });
-      }
-
       const [prodRows] = await db.execute(
         "SELECT id, name FROM products WHERE id = ? OR slug = ? LIMIT 1",
         [productKey, productKey]

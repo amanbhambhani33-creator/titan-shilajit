@@ -74,6 +74,7 @@ import {
   handleImageError,
   uploadImageDataUrlToHostinger,
   prepareCrispImageDataUrl,
+  isExpiredSocialCdnUrl,
 } from '../utils/imageUrl';
 import { authFetch } from '../utils/authSession';
 
@@ -151,7 +152,34 @@ export const AdminDeskPage: React.FC = () => {
   const [drivePickerPackIdx, setDrivePickerPackIdx] = useState<number | null>(null);
   const [drivePickerLaunchBanner, setDrivePickerLaunchBanner] = useState<boolean>(false);
 
+  // Raw textarea & numeric string drafts so typing newlines or clearing digits works naturally
+  const [editIngredientsText, setEditIngredientsText] = useState('');
+  const [editQualityNotesText, setEditQualityNotesText] = useState('');
+  const [newIngredientsText, setNewIngredientsText] = useState('');
+  const [newQualityNotesText, setNewQualityNotesText] = useState('');
+  const [editNumDrafts, setEditNumDrafts] = useState<Record<string, string>>({});
+  const [newNumDrafts, setNewNumDrafts] = useState<Record<string, string>>({});
+
   const [isClearingCache, setIsClearingCache] = useState(false);
+
+  const openEditProductModal = (p: Product) => {
+    const currentP: Product = {
+      ...p,
+      packs: p.packs && p.packs.length > 0 ? p.packs : getProductPacks(p),
+    };
+    setEditingProduct(currentP);
+    setEditIngredientsText((currentP.ingredients || []).join('\n'));
+    setEditQualityNotesText((currentP.qualityNotes || []).join('\n'));
+    setEditNumDrafts({});
+    setSelectedPackPhotoTab(0);
+  };
+
+  const openAddProductModal = () => {
+    setNewIngredientsText((newProductForm.ingredients || []).join('\n'));
+    setNewQualityNotesText((newProductForm.qualityNotes || []).join('\n'));
+    setNewNumDrafts({});
+    setIsAddingNew(true);
+  };
 
   const handleClearCacheAction = async () => {
     setIsClearingCache(true);
@@ -277,10 +305,22 @@ export const AdminDeskPage: React.FC = () => {
     const trialImg = cleanPacks[0]?.image || primaryImg;
     const popularImg = cleanPacks[1]?.image || primaryImg;
 
+    const parsedIngredients = editIngredientsText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsedQualityNotes = editQualityNotesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     const updatedProduct: Product = {
       ...editingProduct,
-      price: Number(editingProduct.price),
-      mrp: editingProduct.mrp ? Number(editingProduct.mrp) : undefined,
+      price: Math.max(1, Number(editingProduct.price) || 1),
+      mrp: editingProduct.mrp ? Math.max(1, Number(editingProduct.mrp)) : undefined,
+      ingredients: parsedIngredients,
+      qualityNotes: parsedQualityNotes,
+      returnPolicy: editingProduct.safetyNotes ?? '',
       image: primaryImg,
       images: cleanImgs,
       packs: cleanPacks,
@@ -295,10 +335,11 @@ export const AdminDeskPage: React.FC = () => {
 
     const ok = await updateProduct(updatedProduct.id, updatedProduct);
     setEditingProduct(null);
+    setEditNumDrafts({});
     if (ok) {
-      showToast('Product, images & pricing saved on Hostinger!');
+      showToast('Product, images & pricing saved!');
     } else {
-      showToast('Saved locally. Connect Hostinger MariaDB to persist catalog rows.');
+      showToast('Could not persist to server — verify admin session and try again.');
     }
   };
 
@@ -407,16 +448,24 @@ export const AdminDeskPage: React.FC = () => {
       origin: newProductForm.origin ?? '',
       elevation: newProductForm.elevation ?? '',
       fulvicAcidContent: newProductForm.fulvicAcidContent ?? '',
-      ingredients: Array.isArray(newProductForm.ingredients) ? newProductForm.ingredients : [],
+      ingredients: newIngredientsText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
       benefits: Array.isArray(newProductForm.benefits) ? newProductForm.benefits : [],
       usage: Array.isArray(newProductForm.usage) ? newProductForm.usage : [],
-      qualityNotes: Array.isArray(newProductForm.qualityNotes) ? newProductForm.qualityNotes : [],
+      qualityNotes: newQualityNotesText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
       safetyNotes: newProductForm.safetyNotes ?? '',
+      returnPolicy: newProductForm.safetyNotes ?? '',
     };
 
     const ok = await addProduct(productToAdd);
     setIsAddingNew(false);
-    showToast(ok ? 'New product & Hostinger images added to catalog!' : 'New product saved locally.');
+    setNewNumDrafts({});
+    showToast(ok ? 'New product & images added to catalog!' : 'New product saved locally.');
   };
 
   const handleSignOutDesk = () => {
@@ -719,7 +768,7 @@ export const AdminDeskPage: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => setIsAddingNew(true)}
+                  onClick={openAddProductModal}
                   className="px-5 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-sm transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-[#D4B66A]" />
@@ -938,14 +987,7 @@ export const AdminDeskPage: React.FC = () => {
                     {/* Actions */}
                     <div className="p-4 bg-[#F7F3E8]/60 border-t border-[#10110F]/10 flex items-center justify-between gap-2">
                       <button
-                        onClick={() => {
-                          const currentP = {
-                            ...p,
-                            packs: (p.packs && p.packs.length > 0) ? p.packs : getProductPacks(p),
-                          };
-                          setEditingProduct(currentP);
-                          setSelectedPackPhotoTab(0);
-                        }}
+                        onClick={() => openEditProductModal(p)}
                         className="px-3 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         title="Upload, change, or assign photos for this product and its pack sizes"
                       >
@@ -954,14 +996,7 @@ export const AdminDeskPage: React.FC = () => {
                       </button>
 
                       <button
-                        onClick={() => {
-                          const currentP = {
-                            ...p,
-                            packs: (p.packs && p.packs.length > 0) ? p.packs : getProductPacks(p),
-                          };
-                          setEditingProduct(currentP);
-                          setSelectedPackPhotoTab(0);
-                        }}
+                        onClick={() => openEditProductModal(p)}
                         className="flex-1 px-3 py-2 rounded-xs bg-[#10110F] hover:bg-[#183D27] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -1938,22 +1973,36 @@ export const AdminDeskPage: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    value={editingProduct.price}
+                    min={1}
+                    value={editNumDrafts['price'] ?? String(editingProduct.price)}
                     onChange={(e) => {
-                      const newPrice = Number(e.target.value);
-                      const current = (editingProduct.packs && editingProduct.packs.length > 0)
-                        ? [...editingProduct.packs]
-                        : getProductPacks(editingProduct);
-                      const targetIdx = current.findIndex((p) => p.isPopular) !== -1 ? current.findIndex((p) => p.isPopular) : 0;
-                      if (current[targetIdx]) {
-                        current[targetIdx] = { ...current[targetIdx], price: newPrice };
+                      const raw = e.target.value;
+                      setEditNumDrafts((d) => ({ ...d, price: raw }));
+                      if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                        const newPrice = Math.max(1, Math.round(Number(raw)));
+                        setEditingProduct((prev) => {
+                          if (!prev) return prev;
+                          const current =
+                            prev.packs && prev.packs.length > 0
+                              ? [...prev.packs]
+                              : getProductPacks(prev);
+                          const popIdx = current.findIndex((p) => p.isPopular);
+                          const targetIdx = popIdx !== -1 ? popIdx : 0;
+                          if (current[targetIdx]) {
+                            current[targetIdx] = { ...current[targetIdx], price: newPrice };
+                          }
+                          return { ...prev, price: newPrice, packs: current };
+                        });
                       }
-                      setEditingProduct({
-                        ...editingProduct,
-                        price: newPrice,
-                        packs: current,
-                      });
                     }}
+                    onBlur={() =>
+                      setEditNumDrafts((d) => {
+                        if (!('price' in d)) return d;
+                        const next = { ...d };
+                        delete next.price;
+                        return next;
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-bold font-mono text-[#183D27] bg-[#F7F3E8]"
                     required
                   />
@@ -1968,22 +2017,36 @@ export const AdminDeskPage: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    value={editingProduct.mrp || ''}
+                    min={1}
+                    value={editNumDrafts['mrp'] ?? String(editingProduct.mrp || '')}
                     onChange={(e) => {
-                      const newMrp = Number(e.target.value);
-                      const current = (editingProduct.packs && editingProduct.packs.length > 0)
-                        ? [...editingProduct.packs]
-                        : getProductPacks(editingProduct);
-                      const targetIdx = current.findIndex((p) => p.isPopular) !== -1 ? current.findIndex((p) => p.isPopular) : 0;
-                      if (current[targetIdx]) {
-                        current[targetIdx] = { ...current[targetIdx], mrp: newMrp };
+                      const raw = e.target.value;
+                      setEditNumDrafts((d) => ({ ...d, mrp: raw }));
+                      if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                        const newMrp = Math.max(1, Math.round(Number(raw)));
+                        setEditingProduct((prev) => {
+                          if (!prev) return prev;
+                          const current =
+                            prev.packs && prev.packs.length > 0
+                              ? [...prev.packs]
+                              : getProductPacks(prev);
+                          const popIdx = current.findIndex((p) => p.isPopular);
+                          const targetIdx = popIdx !== -1 ? popIdx : 0;
+                          if (current[targetIdx]) {
+                            current[targetIdx] = { ...current[targetIdx], mrp: newMrp };
+                          }
+                          return { ...prev, mrp: newMrp, packs: current };
+                        });
                       }
-                      setEditingProduct({
-                        ...editingProduct,
-                        mrp: newMrp,
-                        packs: current,
-                      });
                     }}
+                    onBlur={() =>
+                      setEditNumDrafts((d) => {
+                        if (!('mrp' in d)) return d;
+                        const next = { ...d };
+                        delete next.mrp;
+                        return next;
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono"
                     required
                   />
@@ -2000,7 +2063,9 @@ export const AdminDeskPage: React.FC = () => {
                     type="text"
                     value={editingProduct.discount || ''}
                     onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, discount: e.target.value })
+                      setEditingProduct((prev) =>
+                        prev ? { ...prev, discount: e.target.value } : prev
+                      )
                     }
                     placeholder="e.g. 25% OFF"
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-bold"
@@ -2014,42 +2079,46 @@ export const AdminDeskPage: React.FC = () => {
                   coverImage={editingProduct.image || editingProduct.images?.[0] || ''}
                   uploadFolder={`products/${editingProduct.slug || editingProduct.id || 'product'}`}
                   onCoverChange={(coverUrl) => {
-                    const cleanImgs = [...(editingProduct.images || [])];
-                    if (coverUrl) {
-                      if (cleanImgs.length > 0) {
-                        cleanImgs[0] = coverUrl;
-                      } else {
-                        cleanImgs.push(coverUrl);
+                    setEditingProduct((prev) => {
+                      if (!prev) return prev;
+                      const cleanImgs = [...(prev.images || [])];
+                      if (coverUrl) {
+                        if (cleanImgs.length > 0) {
+                          cleanImgs[0] = coverUrl;
+                        } else {
+                          cleanImgs.push(coverUrl);
+                        }
                       }
-                    }
-                    setEditingProduct({
-                      ...editingProduct,
-                      image: coverUrl,
-                      images: cleanImgs,
+                      return {
+                        ...prev,
+                        image: coverUrl,
+                        images: cleanImgs,
+                      };
                     });
                   }}
                   onChange={(imgs) => {
                     const cleanImgs = (imgs || []).filter(Boolean);
                     const newPrimary = cleanImgs[0] || '';
-                    const oldPrimary = editingProduct.images?.[0] || '';
-
-                    const currentPacks = (editingProduct.packs && editingProduct.packs.length > 0)
-                      ? editingProduct.packs
-                      : getProductPacks(editingProduct);
-
-                    const updatedPacks = currentPacks.map((pack) => {
-                      const wasUsingPrimary = !pack.image || pack.image === oldPrimary;
+                    setEditingProduct((prev) => {
+                      if (!prev) return prev;
+                      const oldPrimary = prev.images?.[0] || '';
+                      const currentPacks =
+                        prev.packs && prev.packs.length > 0
+                          ? prev.packs
+                          : getProductPacks(prev);
+                      const updatedPacks = currentPacks.map((pack) => {
+                        const wasUsingPrimary = !pack.image || pack.image === oldPrimary;
+                        return {
+                          ...pack,
+                          image: wasUsingPrimary ? newPrimary : pack.image,
+                        };
+                      });
                       return {
-                        ...pack,
-                        image: wasUsingPrimary ? newPrimary : pack.image,
+                        ...prev,
+                        image: newPrimary,
+                        images: cleanImgs,
+                        packs: updatedPacks,
                       };
-                    });
-
-                    setEditingProduct({
-                      ...editingProduct,
-                      image: newPrimary,
-                      images: cleanImgs,
-                      packs: updatedPacks,
                     });
                   }}
                   maxImages={6}
@@ -2252,28 +2321,39 @@ export const AdminDeskPage: React.FC = () => {
                                       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
                                       const packSlug = activePack.id || `pack-${safeActiveIdx + 1}`;
                                       const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
-                                      uploadImageDataUrlToHostinger(
-                                        dataUrl,
-                                        `${packSlug}-${file.name}`,
-                                        prodFolder
-                                      ).then((res) => {
-                                        if (res.success && res.storedOnHostinger && res.url) {
-                                          const updated = [...currentPacks];
-                                          updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: res.url };
-                                          setEditingProduct({ ...editingProduct, packs: updated });
-                                          showToast(`Pack picture held on Hostinger (${res.url})`);
-                                        } else {
-                                          showToast(res.error || 'Failed to upload pack picture to Hostinger.');
-                                        }
-                                      });
-                                    }
+                                        uploadImageDataUrlToHostinger(
+                                          dataUrl,
+                                          `${packSlug}-${file.name}`,
+                                          prodFolder
+                                        ).then((res) => {
+                                          if (res.success && res.storedOnHostinger && res.url) {
+                                            setEditingProduct((prev) => {
+                                              if (!prev) return prev;
+                                              const prevPacks =
+                                                prev.packs && prev.packs.length > 0
+                                                  ? [...prev.packs]
+                                                  : getProductPacks(prev);
+                                              if (prevPacks[safeActiveIdx]) {
+                                                prevPacks[safeActiveIdx] = {
+                                                  ...prevPacks[safeActiveIdx],
+                                                  image: res.url,
+                                                };
+                                              }
+                                              return { ...prev, packs: prevPacks };
+                                            });
+                                            showToast(`Pack picture held on Hostinger (${res.url})`);
+                                          } else {
+                                            showToast(res.error || 'Failed to upload pack picture to Hostinger.');
+                                          }
+                                        });
+                                      }
+                                    };
+                                    imgObj.src = ev.target?.result as string;
                                   };
-                                  imgObj.src = ev.target?.result as string;
-                                };
-                                reader.readAsDataURL(file);
-                              }}
-                            />
-                          </label>
+                                  reader.readAsDataURL(file);
+                                }}
+                              />
+                            </label>
 
                           <button
                             type="button"
@@ -2294,15 +2374,41 @@ export const AdminDeskPage: React.FC = () => {
                             </label>
                             <input
                               type="number"
-                              value={activePack.price}
+                              min={1}
+                              value={editNumDrafts[`pack:${safeActiveIdx}:price`] ?? String(activePack.price)}
                               onChange={(e) => {
-                                const val = Number(e.target.value);
-                                const updated = [...currentPacks];
-                                updated[safeActiveIdx] = { ...updated[safeActiveIdx], price: val };
-                                setEditingProduct({
-                                  ...editingProduct,
-                                  price: safeActiveIdx === 1 || currentPacks.length === 1 ? val : editingProduct.price,
-                                  packs: updated,
+                                const raw = e.target.value;
+                                const key = `pack:${safeActiveIdx}:price`;
+                                setEditNumDrafts((d) => ({ ...d, [key]: raw }));
+                                if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                                  const val = Math.max(1, Math.round(Number(raw)));
+                                  setEditingProduct((prev) => {
+                                    if (!prev) return prev;
+                                    const updated =
+                                      prev.packs && prev.packs.length > 0
+                                        ? [...prev.packs]
+                                        : getProductPacks(prev);
+                                    if (updated[safeActiveIdx]) {
+                                      updated[safeActiveIdx] = { ...updated[safeActiveIdx], price: val };
+                                    }
+                                    return {
+                                      ...prev,
+                                      price:
+                                        safeActiveIdx === 1 || updated.length === 1
+                                          ? val
+                                          : prev.price,
+                                      packs: updated,
+                                    };
+                                  });
+                                }
+                              }}
+                              onBlur={() => {
+                                const key = `pack:${safeActiveIdx}:price`;
+                                setEditNumDrafts((d) => {
+                                  if (!(key in d)) return d;
+                                  const next = { ...d };
+                                  delete next[key];
+                                  return next;
                                 });
                               }}
                               className="w-full px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs font-bold font-mono text-[#183D27] bg-[#F7F3E8]"
@@ -2316,15 +2422,41 @@ export const AdminDeskPage: React.FC = () => {
                             </label>
                             <input
                               type="number"
-                              value={activePack.mrp}
+                              min={1}
+                              value={editNumDrafts[`pack:${safeActiveIdx}:mrp`] ?? String(activePack.mrp)}
                               onChange={(e) => {
-                                const val = Number(e.target.value);
-                                const updated = [...currentPacks];
-                                updated[safeActiveIdx] = { ...updated[safeActiveIdx], mrp: val };
-                                setEditingProduct({
-                                  ...editingProduct,
-                                  mrp: safeActiveIdx === 1 || currentPacks.length === 1 ? val : editingProduct.mrp,
-                                  packs: updated,
+                                const raw = e.target.value;
+                                const key = `pack:${safeActiveIdx}:mrp`;
+                                setEditNumDrafts((d) => ({ ...d, [key]: raw }));
+                                if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                                  const val = Math.max(1, Math.round(Number(raw)));
+                                  setEditingProduct((prev) => {
+                                    if (!prev) return prev;
+                                    const updated =
+                                      prev.packs && prev.packs.length > 0
+                                        ? [...prev.packs]
+                                        : getProductPacks(prev);
+                                    if (updated[safeActiveIdx]) {
+                                      updated[safeActiveIdx] = { ...updated[safeActiveIdx], mrp: val };
+                                    }
+                                    return {
+                                      ...prev,
+                                      mrp:
+                                        safeActiveIdx === 1 || updated.length === 1
+                                          ? val
+                                          : prev.mrp,
+                                      packs: updated,
+                                    };
+                                  });
+                                }
+                              }}
+                              onBlur={() => {
+                                const key = `pack:${safeActiveIdx}:mrp`;
+                                setEditNumDrafts((d) => {
+                                  if (!(key in d)) return d;
+                                  const next = { ...d };
+                                  delete next[key];
+                                  return next;
                                 });
                               }}
                               className="w-full px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs font-mono bg-[#F7F3E8]"
@@ -2506,16 +2638,8 @@ export const AdminDeskPage: React.FC = () => {
                     </label>
                     <textarea
                       rows={3}
-                      value={(editingProduct.ingredients || []).join('\n')}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          ingredients: e.target.value
-                            .split('\n')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
+                      value={editIngredientsText}
+                      onChange={(e) => setEditIngredientsText(e.target.value)}
                       placeholder="One ingredient per line..."
                       className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
                     />
@@ -2527,16 +2651,8 @@ export const AdminDeskPage: React.FC = () => {
                     </label>
                     <textarea
                       rows={3}
-                      value={(editingProduct.qualityNotes || []).join('\n')}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          qualityNotes: e.target.value
-                            .split('\n')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
+                      value={editQualityNotesText}
+                      onChange={(e) => setEditQualityNotesText(e.target.value)}
                       placeholder="One quality point per line..."
                       className="w-full px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
                     />
@@ -2695,25 +2811,49 @@ export const AdminDeskPage: React.FC = () => {
                     <input
                       type="number"
                       min={0}
-                      value={editingProduct.stockQty ?? 50}
+                      value={editNumDrafts['stockQty'] ?? String(editingProduct.stockQty ?? 50)}
                       onChange={(e) => {
-                        const val = Math.max(0, Number(e.target.value));
-                        setEditingProduct({
-                          ...editingProduct,
-                          stockQty: val,
-                          inStock: val > 0 ? editingProduct.inStock : false,
-                        });
+                        const raw = e.target.value;
+                        setEditNumDrafts((d) => ({ ...d, stockQty: raw }));
+                        if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                          const val = Math.max(0, Math.round(Number(raw)));
+                          setEditingProduct((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  stockQty: val,
+                                  inStock: val > 0 ? prev.inStock : false,
+                                }
+                              : prev
+                          );
+                        }
                       }}
+                      onBlur={() =>
+                        setEditNumDrafts((d) => {
+                          if (!('stockQty' in d)) return d;
+                          const next = { ...d };
+                          delete next.stockQty;
+                          return next;
+                        })
+                      }
                       className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono font-bold"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        const current = editingProduct.stockQty ?? 50;
-                        setEditingProduct({
-                          ...editingProduct,
-                          stockQty: current + 20,
-                          inStock: true,
+                        setEditNumDrafts((d) => {
+                          const next = { ...d };
+                          delete next.stockQty;
+                          return next;
+                        });
+                        setEditingProduct((prev) => {
+                          if (!prev) return prev;
+                          const current = prev.stockQty ?? 50;
+                          return {
+                            ...prev,
+                            stockQty: current + 20,
+                            inStock: true,
+                          };
                         });
                       }}
                       className="px-3 py-2 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider shrink-0"
@@ -2865,16 +3005,40 @@ export const AdminDeskPage: React.FC = () => {
                           <label className="block text-[10px] font-bold uppercase text-[#66704B] mb-0.5">Price (₹)</label>
                           <input
                             type="number"
-                            value={pack.price}
+                            min={1}
+                            value={editNumDrafts[`pack:${pIdx}:price`] ?? String(pack.price)}
                             onChange={(e) => {
-                              const val = Number(e.target.value);
-                              const current = (editingProduct.packs && editingProduct.packs.length > 0) ? [...editingProduct.packs] : getProductPacks(editingProduct);
-                              current[pIdx] = { ...current[pIdx], price: val };
-                              const isTargetPopular = current[pIdx]?.isPopular || pIdx === 0 || current.length === 1;
-                              setEditingProduct({
-                                ...editingProduct,
-                                price: isTargetPopular ? val : editingProduct.price,
-                                packs: current,
+                              const raw = e.target.value;
+                              const key = `pack:${pIdx}:price`;
+                              setEditNumDrafts((d) => ({ ...d, [key]: raw }));
+                              if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                                const val = Math.max(1, Math.round(Number(raw)));
+                                setEditingProduct((prev) => {
+                                  if (!prev) return prev;
+                                  const current =
+                                    prev.packs && prev.packs.length > 0
+                                      ? [...prev.packs]
+                                      : getProductPacks(prev);
+                                  if (current[pIdx]) {
+                                    current[pIdx] = { ...current[pIdx], price: val };
+                                  }
+                                  const isTargetPopular =
+                                    current[pIdx]?.isPopular || pIdx === 0 || current.length === 1;
+                                  return {
+                                    ...prev,
+                                    price: isTargetPopular ? val : prev.price,
+                                    packs: current,
+                                  };
+                                });
+                              }
+                            }}
+                            onBlur={() => {
+                              const key = `pack:${pIdx}:price`;
+                              setEditNumDrafts((d) => {
+                                if (!(key in d)) return d;
+                                const next = { ...d };
+                                delete next[key];
+                                return next;
                               });
                             }}
                             className="w-full px-2 py-1.5 rounded-xs border border-[#10110F]/20 text-xs font-bold bg-white"
@@ -2884,16 +3048,40 @@ export const AdminDeskPage: React.FC = () => {
                           <label className="block text-[10px] font-bold uppercase text-[#66704B] mb-0.5">MRP (₹)</label>
                           <input
                             type="number"
-                            value={pack.mrp}
+                            min={1}
+                            value={editNumDrafts[`pack:${pIdx}:mrp`] ?? String(pack.mrp)}
                             onChange={(e) => {
-                              const val = Number(e.target.value);
-                              const current = (editingProduct.packs && editingProduct.packs.length > 0) ? [...editingProduct.packs] : getProductPacks(editingProduct);
-                              current[pIdx] = { ...current[pIdx], mrp: val };
-                              const isTargetPopular = current[pIdx]?.isPopular || pIdx === 0 || current.length === 1;
-                              setEditingProduct({
-                                ...editingProduct,
-                                mrp: isTargetPopular ? val : editingProduct.mrp,
-                                packs: current,
+                              const raw = e.target.value;
+                              const key = `pack:${pIdx}:mrp`;
+                              setEditNumDrafts((d) => ({ ...d, [key]: raw }));
+                              if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                                const val = Math.max(1, Math.round(Number(raw)));
+                                setEditingProduct((prev) => {
+                                  if (!prev) return prev;
+                                  const current =
+                                    prev.packs && prev.packs.length > 0
+                                      ? [...prev.packs]
+                                      : getProductPacks(prev);
+                                  if (current[pIdx]) {
+                                    current[pIdx] = { ...current[pIdx], mrp: val };
+                                  }
+                                  const isTargetPopular =
+                                    current[pIdx]?.isPopular || pIdx === 0 || current.length === 1;
+                                  return {
+                                    ...prev,
+                                    mrp: isTargetPopular ? val : prev.mrp,
+                                    packs: current,
+                                  };
+                                });
+                              }
+                            }}
+                            onBlur={() => {
+                              const key = `pack:${pIdx}:mrp`;
+                              setEditNumDrafts((d) => {
+                                if (!(key in d)) return d;
+                                const next = { ...d };
+                                delete next[key];
+                                return next;
                               });
                             }}
                             className="w-full px-2 py-1.5 rounded-xs border border-[#10110F]/20 text-xs bg-white"
@@ -2955,9 +3143,18 @@ export const AdminDeskPage: React.FC = () => {
                             placeholder="Paste direct image URL (https://...)"
                             value={pack.image}
                             onChange={(e) => {
-                              const current = (editingProduct.packs && editingProduct.packs.length > 0) ? [...editingProduct.packs] : getProductPacks(editingProduct);
-                              current[pIdx] = { ...current[pIdx], image: e.target.value };
-                              setEditingProduct({ ...editingProduct, packs: current });
+                              const val = e.target.value;
+                              setEditingProduct((prev) => {
+                                if (!prev) return prev;
+                                const current =
+                                  prev.packs && prev.packs.length > 0
+                                    ? [...prev.packs]
+                                    : getProductPacks(prev);
+                                if (current[pIdx]) {
+                                  current[pIdx] = { ...current[pIdx], image: val };
+                                }
+                                return { ...prev, packs: current };
+                              });
                             }}
                             className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs bg-white"
                           />
@@ -3002,11 +3199,17 @@ export const AdminDeskPage: React.FC = () => {
                                         prodFolder
                                       ).then((res) => {
                                         if (res.success && res.storedOnHostinger && res.url) {
-                                          const current = (editingProduct.packs && editingProduct.packs.length > 0)
-                                            ? [...editingProduct.packs]
-                                            : getProductPacks(editingProduct);
-                                          current[pIdx] = { ...current[pIdx], image: res.url };
-                                          setEditingProduct({ ...editingProduct, packs: current });
+                                          setEditingProduct((prev) => {
+                                            if (!prev) return prev;
+                                            const current =
+                                              prev.packs && prev.packs.length > 0
+                                                ? [...prev.packs]
+                                                : getProductPacks(prev);
+                                            if (current[pIdx]) {
+                                              current[pIdx] = { ...current[pIdx], image: res.url };
+                                            }
+                                            return { ...prev, packs: current };
+                                          });
                                           showToast(`Size picture held on Hostinger (${res.url})`);
                                         } else {
                                           showToast(res.error || 'Failed to upload pack picture to Hostinger.');
@@ -3210,9 +3413,25 @@ export const AdminDeskPage: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    value={newProductForm.price}
-                    onChange={(e) =>
-                      setNewProductForm({ ...newProductForm, price: Number(e.target.value) })
+                    min={1}
+                    value={newNumDrafts['price'] ?? String(newProductForm.price ?? 1499)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setNewNumDrafts((d) => ({ ...d, price: raw }));
+                      if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          price: Math.max(1, Math.round(Number(raw))),
+                        }));
+                      }
+                    }}
+                    onBlur={() =>
+                      setNewNumDrafts((d) => {
+                        if (!('price' in d)) return d;
+                        const next = { ...d };
+                        delete next.price;
+                        return next;
+                      })
                     }
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-bold"
                     required
@@ -3225,9 +3444,25 @@ export const AdminDeskPage: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    value={newProductForm.mrp}
-                    onChange={(e) =>
-                      setNewProductForm({ ...newProductForm, mrp: Number(e.target.value) })
+                    min={1}
+                    value={newNumDrafts['mrp'] ?? String(newProductForm.mrp ?? '')}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setNewNumDrafts((d) => ({ ...d, mrp: raw }));
+                      if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          mrp: Math.max(1, Math.round(Number(raw))),
+                        }));
+                      }
+                    }}
+                    onBlur={() =>
+                      setNewNumDrafts((d) => {
+                        if (!('mrp' in d)) return d;
+                        const next = { ...d };
+                        delete next.mrp;
+                        return next;
+                      })
                     }
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs"
                   />
@@ -3241,7 +3476,7 @@ export const AdminDeskPage: React.FC = () => {
                     type="text"
                     value={newProductForm.discount}
                     onChange={(e) =>
-                      setNewProductForm({ ...newProductForm, discount: e.target.value })
+                      setNewProductForm((prev) => ({ ...prev, discount: e.target.value }))
                     }
                     placeholder="25% OFF"
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs"
@@ -3258,27 +3493,29 @@ export const AdminDeskPage: React.FC = () => {
                     .replace(/[^a-z0-9]+/g, '-')
                     .replace(/(^-|-$)/g, '') || 'new-product'}`}
                   onCoverChange={(coverUrl) => {
-                    const currentImgs = [...(newProductForm.images || [])];
-                    if (coverUrl) {
-                      if (currentImgs.length > 0) {
-                        currentImgs[0] = coverUrl;
-                      } else {
-                        currentImgs.push(coverUrl);
+                    setNewProductForm((prev) => {
+                      const currentImgs = [...(prev.images || [])];
+                      if (coverUrl) {
+                        if (currentImgs.length > 0) {
+                          currentImgs[0] = coverUrl;
+                        } else {
+                          currentImgs.push(coverUrl);
+                        }
                       }
-                    }
-                    setNewProductForm({
-                      ...newProductForm,
-                      image: coverUrl,
-                      images: currentImgs,
+                      return {
+                        ...prev,
+                        image: coverUrl,
+                        images: currentImgs,
+                      };
                     });
                   }}
                   onChange={(imgs) => {
                     const cleanImgs = (imgs || []).filter(Boolean);
-                    setNewProductForm({
-                      ...newProductForm,
+                    setNewProductForm((prev) => ({
+                      ...prev,
                       image: cleanImgs[0] || '',
                       images: cleanImgs,
-                    });
+                    }));
                   }}
                   maxImages={6}
                 />
@@ -3393,25 +3630,15 @@ export const AdminDeskPage: React.FC = () => {
                   <textarea
                     rows={2}
                     placeholder="Ingredients (one per line)..."
-                    value={(newProductForm.ingredients || []).join('\n')}
-                    onChange={(e) =>
-                      setNewProductForm({
-                        ...newProductForm,
-                        ingredients: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
-                      })
-                    }
+                    value={newIngredientsText}
+                    onChange={(e) => setNewIngredientsText(e.target.value)}
                     className="px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
                   />
                   <textarea
                     rows={2}
                     placeholder="Quality notes (one per line)..."
-                    value={(newProductForm.qualityNotes || []).join('\n')}
-                    onChange={(e) =>
-                      setNewProductForm({
-                        ...newProductForm,
-                        qualityNotes: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
-                      })
-                    }
+                    value={newQualityNotesText}
+                    onChange={(e) => setNewQualityNotesText(e.target.value)}
                     className="px-2.5 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white"
                   />
                 </div>
@@ -3490,15 +3717,27 @@ export const AdminDeskPage: React.FC = () => {
                   <input
                     type="number"
                     min={0}
-                    value={newProductForm.stockQty ?? 50}
+                    value={newNumDrafts['stockQty'] ?? String(newProductForm.stockQty ?? 50)}
                     onChange={(e) => {
-                      const val = Math.max(0, Number(e.target.value));
-                      setNewProductForm({
-                        ...newProductForm,
-                        stockQty: val,
-                        inStock: val > 0,
-                      });
+                      const raw = e.target.value;
+                      setNewNumDrafts((d) => ({ ...d, stockQty: raw }));
+                      if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                        const val = Math.max(0, Math.round(Number(raw)));
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          stockQty: val,
+                          inStock: val > 0,
+                        }));
+                      }
                     }}
+                    onBlur={() =>
+                      setNewNumDrafts((d) => {
+                        if (!('stockQty' in d)) return d;
+                        const next = { ...d };
+                        delete next.stockQty;
+                        return next;
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono font-bold"
                   />
                   <span className="text-[10px] text-[#66704B] block mt-1">

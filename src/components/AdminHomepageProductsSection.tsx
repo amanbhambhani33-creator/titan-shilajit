@@ -29,6 +29,7 @@ import {
   uploadImageDataUrlToHostinger,
   downloadAndCacheImageUrl,
   prepareCrispImageDataUrl,
+  isExpiredSocialCdnUrl,
 } from '../utils/imageUrl';
 import { GoogleDriveImagePickerModal } from './GoogleDriveImagePickerModal';
 
@@ -122,7 +123,9 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
       else if (target === 'gallery') {
         setGalleryImages((prev) => [...prev, uploaded.url]);
       }
-      onSuccessToast?.(`Uploaded to Hostinger (${uploaded.url}). Click "Save Homepage Pictures" to apply!`);
+      onSuccessToast?.(`Uploaded to server (${uploaded.url}). Click "Save Homepage Pictures" to apply!`);
+    } catch {
+      onSuccessToast?.('Upload failed. Please try another image file.');
     } finally {
       setIsSaving(false);
     }
@@ -380,6 +383,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                       key={activeCoverPreview}
                       src={activeCoverPreview}
                       alt={product.name}
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
                       onError={(e) => handleImageError(e)}
                     />
@@ -595,6 +599,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                         key={normalizeImageUrl(coverPic)}
                         src={normalizeImageUrl(coverPic)}
                         alt="Cover pic preview"
+                        referrerPolicy="no-referrer"
                         className="w-full h-full object-contain"
                         onError={(e) => handleImageError(e)}
                       />
@@ -634,6 +639,11 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     {coverPic.startsWith('/uploads/') && (
                       <span className="inline-block text-[10px] font-semibold text-emerald-700">
                         ✓ Held on Hostinger: {coverPic}
+                      </span>
+                    )}
+                    {isExpiredSocialCdnUrl(coverPic) && (
+                      <span className="block text-[10px] font-semibold text-amber-800">
+                        Social CDN links expire quickly. Please upload the image file directly.
                       </span>
                     )}
 
@@ -752,6 +762,11 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                         ✓ Held on Hostinger: {trialPic}
                       </span>
                     )}
+                    {isExpiredSocialCdnUrl(trialPic) && (
+                      <span className="block text-[10px] font-semibold text-amber-800">
+                        Social CDN links expire quickly. Please upload the image file directly.
+                      </span>
+                    )}
                     {editingProduct.packs?.[0] && (
                       <button
                         type="button"
@@ -815,6 +830,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                         key={normalizeImageUrl(popularPic)}
                         src={normalizeImageUrl(popularPic)}
                         alt="Popular pic preview"
+                        referrerPolicy="no-referrer"
                         className="w-full h-full object-contain"
                         onError={(e) => handleImageError(e)}
                       />

@@ -25,6 +25,20 @@ import {
 import { MASTER_STORE_SETTINGS } from "../masterData.js";
 import { fetchAllProductsFromDb, upsertSingleProductTx } from "./products.js";
 import {
+  sanitizeSingleProductForStore,
+  sanitizeSaleConfigForStore,
+  getRuntimeContentBundle,
+  saveRuntimeContentBundle,
+  getRuntimeProducts,
+  saveRuntimeProducts,
+  deleteRuntimeProduct,
+  saveRuntimeReviews,
+  getRuntimeStoreOffers,
+  saveRuntimeStoreOffers,
+  getRuntimeSale,
+  saveRuntimeSale,
+} from "../runtimeStore.js";
+import {
   computeOrderPricing,
   countCustomerActiveOrders,
   fetchFormattedOrders,
@@ -152,17 +166,27 @@ async function setSetting(key, value, updatedBy = "admin") {
 // ============================================================================
 
 router.get("/store-content", async (_req, res) => {
+  res.set("Cache-Control", "no-store, max-age=0");
   if (!isDbConfigured() || isDbInCooldown()) {
+    const bundle = getRuntimeContentBundle();
     return res.json({
-      success: false,
-      code: "DB_UNAVAILABLE",
+      success: true,
+      source: "runtime_store",
       database: isDbConfigured() ? "unreachable" : "not_configured",
-      storeOffers: MASTER_STORE_SETTINGS,
+      products: bundle.products,
+      reviews: bundle.reviews,
+      storeOffers: bundle.storeOffers,
+      content: {
+        ...bundle.cmsContent,
+        products: bundle.products,
+        reviews: bundle.reviews,
+        storeOffers: bundle.storeOffers,
+      },
     });
   }
   try {
     await ensureDatabaseSchema();
-    const products = await fetchAllProductsFromDb();
+    const products = (await fetchAllProductsFromDb()).map((p) => sanitizeSingleProductForStore(p));
     const [revRows] = await db.execute(
       `SELECT id, product_id AS productId, product_name AS productName,
               reviewer_name AS name, location, rating, review_text AS review,
@@ -180,7 +204,8 @@ router.get("/store-content", async (_req, res) => {
     }));
     const cms = (await getSetting("cms_page_content", {})) || {};
     const storeOffers = { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
-    res.set("Cache-Control", "no-store, max-age=0");
+    const savedSale = (await getSetting("new_year_sale", null)) || cms.newYearSale;
+    const sanitizedSale = savedSale ? sanitizeSaleConfigForStore(savedSale, products) : undefined;
     return res.json({
       success: true,
       products,
@@ -188,6 +213,7 @@ router.get("/store-content", async (_req, res) => {
       storeOffers,
       content: {
         ...cms,
+        ...(sanitizedSale ? { newYearSale: sanitizedSale } : {}),
         products,
         reviews,
         storeOffers,
@@ -195,12 +221,21 @@ router.get("/store-content", async (_req, res) => {
     });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
+      markDbUnreachable(err);
+      const bundle = getRuntimeContentBundle();
       return res.json({
-        success: false,
-        code: "DB_UNAVAILABLE",
+        success: true,
+        source: "runtime_store",
         database: "unreachable",
-        storeOffers: MASTER_STORE_SETTINGS,
+        products: bundle.products,
+        reviews: bundle.reviews,
+        storeOffers: bundle.storeOffers,
+        content: {
+          ...bundle.cmsContent,
+          products: bundle.products,
+          reviews: bundle.reviews,
+          storeOffers: bundle.storeOffers,
+        },
       });
     }
     console.error("[GET /api/store-content] Error:", err);
@@ -209,16 +244,26 @@ router.get("/store-content", async (_req, res) => {
 });
 
 router.post("/store-content/save", requireAdmin("canEditContent"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
+  const payload =
+    req.body?.content && typeof req.body.content === "object"
+      ? req.body.content
+      : req.body || {};
+  const { products, reviews, storeOffers, ...cmsRest } = payload;
+
+  if (!isDbConfigured() || isDbInCooldown()) {
+    saveRuntimeContentBundle({ cmsContent: cmsRest, storeOffers, products, reviews });
+    return res.json({ success: true, source: "runtime_store" });
   }
   try {
-    const payload =
-      req.body?.content && typeof req.body.content === "object"
-        ? req.body.content
-        : req.body || {};
-    const { products, reviews, storeOffers, ...cmsRest } = payload;
-    await setSetting("cms_page_content", cmsRest, req.adminAuth.user.email);
+    const cleanSale = cmsRest.newYearSale
+      ? sanitizeSaleConfigForStore(cmsRest.newYearSale, Array.isArray(products) ? products : undefined)
+      : undefined;
+    const cmsToSave = cleanSale ? { ...cmsRest, newYearSale: cleanSale } : cmsRest;
+
+    await setSetting("cms_page_content", cmsToSave, req.adminAuth.user.email);
+    if (cleanSale) {
+      await setSetting("new_year_sale", cleanSale, req.adminAuth.user.email);
+    }
     if (storeOffers) {
       await setSetting(
         "store_offers",
@@ -260,11 +305,13 @@ router.post("/store-content/save", requireAdmin("canEditContent"), async (req, r
         );
       }
     }
+    saveRuntimeContentBundle({ cmsContent: cmsToSave, storeOffers, products, reviews });
     return res.json({ success: true });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
-      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+      markDbUnreachable(err);
+      saveRuntimeContentBundle({ cmsContent: cmsRest, storeOffers, products, reviews });
+      return res.json({ success: true, source: "runtime_store" });
     }
     console.error("[POST /api/store-content/save] Error:", err);
     return res.status(500).json({ success: false, error: "Failed to save store content." });
@@ -272,12 +319,13 @@ router.post("/store-content/save", requireAdmin("canEditContent"), async (req, r
 });
 
 router.post("/store-content/products", requireAdmin("canEditProducts"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
-  }
   const products = Array.isArray(req.body?.products) ? req.body.products : null;
   if (!products) {
     return res.status(400).json({ success: false, error: "products array is required." });
+  }
+  if (!isDbConfigured() || isDbInCooldown()) {
+    const saved = saveRuntimeProducts(products);
+    return res.json({ success: true, products: saved, source: "runtime_store" });
   }
   try {
     await withTransaction(async (conn) => {
@@ -285,12 +333,16 @@ router.post("/store-content/products", requireAdmin("canEditProducts"), async (r
         await upsertSingleProductTx(conn, products[i], i + 1);
       }
     });
-    const refreshed = await fetchAllProductsFromDb({ includeInactive: true });
+    const refreshed = (await fetchAllProductsFromDb({ includeInactive: true })).map((p) =>
+      sanitizeSingleProductForStore(p)
+    );
+    saveRuntimeProducts(refreshed);
     return res.json({ success: true, products: refreshed });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
-      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+      markDbUnreachable(err);
+      const saved = saveRuntimeProducts(products);
+      return res.json({ success: true, products: saved, source: "runtime_store" });
     }
     console.error("[POST /api/store-content/products] Error:", err);
     return res.status(500).json({ success: false, error: "Failed to persist products." });
@@ -298,25 +350,33 @@ router.post("/store-content/products", requireAdmin("canEditProducts"), async (r
 });
 
 router.delete("/store-content/products/:id", requireAdmin("canEditProducts"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
+  if (!isDbConfigured() || isDbInCooldown()) {
+    deleteRuntimeProduct(req.params.id);
+    return res.json({ success: true, source: "runtime_store" });
   }
   try {
     await db.execute("DELETE FROM products WHERE id = ? OR slug = ?", [
       req.params.id,
       req.params.id,
     ]);
+    deleteRuntimeProduct(req.params.id);
     return res.json({ success: true });
-  } catch {
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable(err);
+      deleteRuntimeProduct(req.params.id);
+      return res.json({ success: true, source: "runtime_store" });
+    }
     return res.status(500).json({ success: false, error: "Failed to delete product." });
   }
 });
 
 router.post("/store-content/reviews", requireAdmin("canEditContent"), async (req, res) => {
-  if (!isDbConfigured()) {
-    return res.status(503).json({ success: false, error: "Database unavailable." });
-  }
   const reviews = Array.isArray(req.body?.reviews) ? req.body.reviews : [];
+  if (!isDbConfigured() || isDbInCooldown()) {
+    saveRuntimeReviews(reviews);
+    return res.json({ success: true, source: "runtime_store" });
+  }
   try {
     await withTransaction(async (conn) => {
       await conn.execute("DELETE FROM product_reviews");
@@ -340,11 +400,13 @@ router.post("/store-content/reviews", requireAdmin("canEditContent"), async (req
         );
       }
     });
+    saveRuntimeReviews(reviews);
     return res.json({ success: true });
   } catch (err) {
     if (isDbConnectionError(err)) {
-      markDbUnreachable();
-      return res.status(503).json({ success: false, code: "DB_UNAVAILABLE", error: "Hostinger MariaDB is not reachable." });
+      markDbUnreachable(err);
+      saveRuntimeReviews(reviews);
+      return res.json({ success: true, source: "runtime_store" });
     }
     console.error("[POST /api/store-content/reviews] Error:", err);
     return res.status(500).json({ success: false, error: "Failed to save reviews." });
@@ -352,13 +414,20 @@ router.post("/store-content/reviews", requireAdmin("canEditContent"), async (req
 });
 
 router.get("/store-settings", async (_req, res) => {
+  res.set("Cache-Control", "no-store, max-age=0");
+  if (!isDbConfigured() || isDbInCooldown()) {
+    return res.json({ success: true, settings: getRuntimeStoreOffers(), source: "runtime_store" });
+  }
   const settings = { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
   return res.json({ success: true, settings });
 });
 
 router.put("/store-settings", requireAdmin("canEditContent"), async (req, res) => {
   try {
-    const current = { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
+    const current =
+      !isDbConfigured() || isDbInCooldown()
+        ? getRuntimeStoreOffers()
+        : { ...MASTER_STORE_SETTINGS, ...(await getSetting("store_offers", {})) };
     const next = {
       ...current,
       freeShippingEnabled:
@@ -388,9 +457,17 @@ router.put("/store-settings", requireAdmin("canEditContent"), async (req, res) =
       supportEmail: String(req.body?.supportEmail || current.supportEmail).trim(),
       announcementText: String(req.body?.announcementText || current.announcementText).trim(),
     };
-    await setSetting("store_offers", next, req.adminAuth.user.email);
+    saveRuntimeStoreOffers(next);
+    if (isDbConfigured() && !isDbInCooldown()) {
+      await setSetting("store_offers", next, req.adminAuth.user.email);
+    }
     return res.json({ success: true, settings: next });
   } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable(err);
+      const next = saveRuntimeStoreOffers(req.body || {});
+      return res.json({ success: true, settings: next, source: "runtime_store" });
+    }
     return res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -1653,30 +1730,29 @@ router.get("/hostinger/backup-download", requireAdmin("canExportData"), async (_
 });
 
 // ============================================================================
-// NEW YEAR & CHRISTMAS SALE CONFIG ENDPOINTS (MariaDB + Runtime Memory)
+// NEW YEAR & CHRISTMAS SALE CONFIG ENDPOINTS (MariaDB + Persistent Runtime Store)
 // ============================================================================
-
-let runtimeNewYearSale = null;
 
 router.get("/sale", async (_req, res) => {
   res.set("Cache-Control", "no-store, max-age=0");
   if (isDbConfigured() && !isDbInCooldown()) {
     try {
+      const products = (await fetchAllProductsFromDb()).map((p) => sanitizeSingleProductForStore(p));
       const savedSale = await getSetting("new_year_sale", null);
       if (savedSale) {
-        runtimeNewYearSale = savedSale;
-        return res.json({ success: true, sale: savedSale });
+        const sanitized = sanitizeSaleConfigForStore(savedSale, products);
+        return res.json({ success: true, sale: sanitized });
       }
       const cms = await getSetting("cms_page_content", {});
       if (cms?.newYearSale) {
-        runtimeNewYearSale = cms.newYearSale;
-        return res.json({ success: true, sale: cms.newYearSale });
+        const sanitized = sanitizeSaleConfigForStore(cms.newYearSale, products);
+        return res.json({ success: true, sale: sanitized });
       }
     } catch (err) {
       if (isDbConnectionError(err)) markDbUnreachable(err);
     }
   }
-  return res.json({ success: true, sale: runtimeNewYearSale });
+  return res.json({ success: true, sale: getRuntimeSale(), source: "runtime_store" });
 });
 
 router.post("/sale/save", requireAdmin("canEditContent"), async (req, res) => {
@@ -1684,17 +1760,21 @@ router.post("/sale/save", requireAdmin("canEditContent"), async (req, res) => {
   if (!salePayload || typeof salePayload !== "object") {
     return res.status(400).json({ success: false, error: "Invalid New Year Sale payload." });
   }
-  runtimeNewYearSale = salePayload;
+  const savedRuntime = saveRuntimeSale(salePayload);
   if (isDbConfigured() && !isDbInCooldown()) {
     try {
-      await setSetting("new_year_sale", salePayload, req.adminAuth.user.email);
+      const products = (await fetchAllProductsFromDb()).map((p) => sanitizeSingleProductForStore(p));
+      const sanitized = sanitizeSaleConfigForStore(salePayload, products);
+      await setSetting("new_year_sale", sanitized, req.adminAuth.user.email);
       const existingCms = (await getSetting("cms_page_content", {})) || {};
       await setSetting(
         "cms_page_content",
-        { ...existingCms, newYearSale: salePayload },
+        { ...existingCms, newYearSale: sanitized },
         req.adminAuth.user.email
       );
       markDbReachable();
+      saveRuntimeSale(sanitized);
+      return res.json({ success: true, sale: sanitized });
     } catch (err) {
       if (isDbConnectionError(err)) {
         markDbUnreachable(err);
@@ -1703,7 +1783,7 @@ router.post("/sale/save", requireAdmin("canEditContent"), async (req, res) => {
       }
     }
   }
-  return res.json({ success: true, sale: runtimeNewYearSale });
+  return res.json({ success: true, sale: savedRuntime, source: "runtime_store" });
 });
 
 export default router;

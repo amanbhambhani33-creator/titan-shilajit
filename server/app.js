@@ -124,6 +124,7 @@ export function createServerApp() {
   app.use("/api/lab-reports/upload", express.json({ limit: "15mb" }));
   app.use("/api/store-content/save", express.json({ limit: "2mb" }));
   app.use("/api/store-content/products", express.json({ limit: "2mb" }));
+  app.use("/api/sale/save", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "256kb" }));
   app.use(express.urlencoded({ extended: false, limit: "256kb" }));
 

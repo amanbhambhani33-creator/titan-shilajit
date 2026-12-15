@@ -20,7 +20,12 @@ import {
 import { useCart } from '../context/CartContext';
 import { Product, ProductPack, NewYearSaleProductItem } from '../types';
 import { getProductPacks } from '../utils/productPacks';
-import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
+import {
+  normalizeImageUrl,
+  handleImageError,
+  getProductFallbackImage,
+  isBrokenOrExpiredImageUrl,
+} from '../utils/imageUrl';
 
 interface CountdownParts {
   status: 'upcoming' | 'live' | 'ended';
@@ -259,15 +264,22 @@ export const NewYearSalePage: React.FC = () => {
         packs.find((pk) => pk.id === 'trial') ||
         packs[0];
       const trialImage = resolveMainShopTrialImage(saleItem.productId, products);
+      const validCustom =
+        saleItem.customImage && saleItem.image && !isBrokenOrExpiredImageUrl(saleItem.image)
+          ? normalizeImageUrl(saleItem.image)
+          : '';
+      const validItemImage =
+        saleItem.image && !isBrokenOrExpiredImageUrl(saleItem.image)
+          ? normalizeImageUrl(saleItem.image)
+          : '';
       const resolvedImage = normalizeImageUrl(
-        saleItem.customImage && saleItem.image
-          ? saleItem.image
-          : trialImage || saleItem.image || basePack?.image || baseProduct?.image || ''
+        validCustom || trialImage || validItemImage || basePack?.image || baseProduct?.image || ''
       );
       return {
         saleItem,
         baseProduct,
         basePack,
+        trialImage,
         resolvedImage,
       };
     });
@@ -642,7 +654,7 @@ export const NewYearSalePage: React.FC = () => {
                 : 'lg:grid-cols-2 max-w-5xl mx-auto'
             } gap-6 sm:gap-8 pt-8`}
           >
-            {resolvedSaleItems.map(({ saleItem, baseProduct, basePack, resolvedImage }) => {
+            {resolvedSaleItems.map(({ saleItem, baseProduct, basePack, trialImage, resolvedImage }) => {
               const discountPct =
                 saleItem.mrp > saleItem.salePrice
                   ? Math.round(((saleItem.mrp - saleItem.salePrice) / saleItem.mrp) * 100)
@@ -678,7 +690,8 @@ export const NewYearSalePage: React.FC = () => {
                           onError={(e) =>
                             handleImageError(
                               e,
-                              baseProduct?.slug ? getProductFallbackImage(baseProduct.slug) : ''
+                              trialImage ||
+                                (baseProduct?.slug ? getProductFallbackImage(baseProduct.slug) : '')
                             )
                           }
                           className="w-full h-full object-contain"

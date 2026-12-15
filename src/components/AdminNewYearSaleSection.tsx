@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   Gift,
   Eye,
@@ -17,6 +17,8 @@ import {
   RotateCcw,
   ChevronDown,
   ChevronUp,
+  Zap,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   useStoreContent,
@@ -37,6 +39,9 @@ import {
   handleImageError,
   prepareCrispImageDataUrl,
   uploadImageDataUrlToHostinger,
+  downloadAndCacheImageUrl,
+  isExpiredSocialCdnUrl,
+  isBrokenOrExpiredImageUrl,
 } from '../utils/imageUrl';
 
 interface AdminNewYearSaleSectionProps {
@@ -66,6 +71,9 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
     content.newYearSale || DEFAULT_NEW_YEAR_SALE
   );
   const [isSavingSale, setIsSavingSale] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const isDirtyRef = useRef(false);
+  const [numericDrafts, setNumericDrafts] = useState<Record<string, string>>({});
 
   const [selectedCatalogId, setSelectedCatalogId] = useState<string>(
     products[0]?.id || 'titan-shilajit-resin'
@@ -98,11 +106,17 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
   );
   const [isSendingPush, setIsSendingPush] = useState(false);
 
+  const markDirty = useCallback(() => {
+    isDirtyRef.current = true;
+    setHasUnsavedChanges(true);
+  }, []);
+
   useEffect(() => {
-    if (content.newYearSale) {
+    if (content.newYearSale && !isDirtyRef.current && !isSavingSale) {
       setSaleDraft(content.newYearSale);
+      setNumericDrafts({});
     }
-  }, [content.newYearSale]);
+  }, [content.newYearSale, isSavingSale]);
 
   const fetchPushStats = useCallback(async () => {
     setLoadingPushStats(true);
@@ -142,6 +156,9 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
       isHidden: nextHidden,
     };
     setSaleDraft(updated);
+    isDirtyRef.current = false;
+    setHasUnsavedChanges(false);
+    setNumericDrafts({});
     setIsSavingSale(true);
     await updateNewYearSale(updated);
     setIsSavingSale(false);
@@ -154,12 +171,46 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
 
   const handleSaveSaleConfig = async () => {
     setIsSavingSale(true);
-    const ok = await updateNewYearSale(saleDraft);
+    let cleanedExpiredCount = 0;
+    const sanitizedProducts = (saleDraft.products || []).map((item) => {
+      const imgStr = String(item.image || '').trim();
+      if (isBrokenOrExpiredImageUrl(imgStr)) {
+        cleanedExpiredCount += 1;
+        const trialImg = resolveMainShopTrialImage(item.productId, products);
+        return {
+          ...item,
+          image: trialImg || '',
+          customImage: false,
+        };
+      }
+      return {
+        ...item,
+        salePrice: Math.max(1, Number(item.salePrice) || 1),
+        mrp: Math.max(1, Number(item.mrp) || 1),
+        stockLimit: Math.max(1, Number(item.stockLimit) || 30),
+        claimedCount: Math.max(0, Number(item.claimedCount) || 0),
+      };
+    });
+
+    const payloadToSave: NewYearSaleConfig = {
+      ...saleDraft,
+      products: sanitizedProducts,
+    };
+    setSaleDraft(payloadToSave);
+
+    const ok = await updateNewYearSale(payloadToSave);
+    isDirtyRef.current = false;
+    setHasUnsavedChanges(false);
+    setNumericDrafts({});
     setIsSavingSale(false);
-    if (ok) {
+    if (cleanedExpiredCount > 0) {
+      onSuccessToast(
+        'Expired social-CDN image link replaced with Main Shop Trial Product image & saved!'
+      );
+    } else if (ok) {
       onSuccessToast('New Year & Christmas Sale schedule and products saved.');
     } else {
-      onSuccessToast('Sale settings saved locally. Check MariaDB connection if needed.');
+      onSuccessToast('Could not persist to server — verify admin session and try again.');
     }
   };
 
@@ -208,6 +259,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
       claimedCount: 12,
     };
 
+    markDirty();
     setSaleDraft((prev) => ({
       ...prev,
       products: [...(prev.products || []), newItem],
@@ -219,6 +271,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
     itemId: string,
     patch: Partial<NewYearSaleProductItem>
   ) => {
+    markDirty();
     setSaleDraft((prev) => ({
       ...prev,
       products: (prev.products || []).map((item) =>
@@ -227,7 +280,47 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
     }));
   };
 
+  const handleNumericFieldChange = (
+    itemId: string,
+    field: 'salePrice' | 'mrp' | 'stockLimit' | 'claimedCount',
+    rawVal: string,
+    minVal: number
+  ) => {
+    markDirty();
+    const key = `${itemId}:${field}`;
+    setNumericDrafts((prev) => ({ ...prev, [key]: rawVal }));
+    if (rawVal.trim() !== '' && Number.isFinite(Number(rawVal))) {
+      const clamped = Math.max(minVal, Math.round(Number(rawVal)));
+      setSaleDraft((prev) => ({
+        ...prev,
+        products: (prev.products || []).map((item) =>
+          item.id === itemId ? { ...item, [field]: clamped } : item
+        ),
+      }));
+    }
+  };
+
+  const handleNumericFieldBlur = (
+    itemId: string,
+    field: 'salePrice' | 'mrp' | 'stockLimit' | 'claimedCount',
+    minVal: number,
+    fallbackVal: number
+  ) => {
+    const key = `${itemId}:${field}`;
+    const raw = numericDrafts[key];
+    setNumericDrafts((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (raw !== undefined && (raw.trim() === '' || !Number.isFinite(Number(raw)))) {
+      handleUpdateSaleItem(itemId, { [field]: Math.max(minVal, fallbackVal) });
+    }
+  };
+
   const handleRemoveSaleItem = (itemId: string) => {
+    markDirty();
     setSaleDraft((prev) => ({
       ...prev,
       products: (prev.products || []).filter((item) => item.id !== itemId),
@@ -242,6 +335,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
   };
 
   const handleSyncAllImagesToTrial = () => {
+    markDirty();
     setSaleDraft((prev) => ({
       ...prev,
       products: (prev.products || []).map((item) => {
@@ -252,6 +346,24 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
       }),
     }));
     onSuccessToast('All sale items matched to Main Shop Trial Product images. Click Save to publish.');
+  };
+
+  const handleCacheItemImageUrl = async (item: NewYearSaleProductItem) => {
+    const rawUrl = String(item.image || '').trim();
+    if (!rawUrl || (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://'))) return;
+    setUploadingItemId(item.id);
+    try {
+      const folder = `products/${item.productId || 'sale'}`;
+      const res = await downloadAndCacheImageUrl(rawUrl, `${item.productId || 'sale'}-custom`, folder);
+      if (res.success && res.url) {
+        handleUpdateSaleItem(item.id, { image: res.url, customImage: true });
+        onSuccessToast(`Image saved permanently to server (${res.url}). Click Save to publish!`);
+      } else {
+        onSuccessToast(res.error || 'Could not download remote image URL. Try uploading the image file directly.');
+      }
+    } finally {
+      setUploadingItemId(null);
+    }
   };
 
   const handleUploadItemImage = async (
@@ -267,14 +379,16 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
         onSuccessToast('Could not read the selected image file.');
         return;
       }
-      const uploadRes = await uploadImageDataUrlToHostinger(dataUrl, file.name, 'products');
-      const finalUrl = uploadRes.url || dataUrl;
-      handleUpdateSaleItem(item.id, { image: finalUrl, customImage: true });
-      onSuccessToast(
-        uploadRes.storedOnHostinger
-          ? 'Custom image uploaded to Hostinger. Click Save to publish.'
-          : 'Custom image prepared. Click Save to publish.'
-      );
+      const folder = `products/${item.productId || 'sale'}`;
+      const uploadRes = await uploadImageDataUrlToHostinger(dataUrl, file.name, folder);
+      if (!uploadRes.success || !uploadRes.storedOnHostinger || !uploadRes.url) {
+        onSuccessToast(
+          uploadRes.error || 'Image upload failed. Please ensure you are signed in as admin and try again.'
+        );
+        return;
+      }
+      handleUpdateSaleItem(item.id, { image: uploadRes.url, customImage: true });
+      onSuccessToast('Custom image uploaded permanently to server. Click Save to publish.');
     } catch {
       onSuccessToast('Image upload failed. Please try another image or paste a URL.');
     } finally {
@@ -405,15 +519,22 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={isSavingSale}
-            onClick={handleSaveSaleConfig}
-            className="px-5 py-2.5 rounded-sm bg-[#183D27] hover:bg-[#112c1c] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer shrink-0"
-          >
-            <Save className="w-4 h-4 text-[#D4B66A]" />
-            <span>{isSavingSale ? 'Saving...' : 'Save Sale Page & Products'}</span>
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            {hasUnsavedChanges && (
+              <span className="px-2.5 py-1 rounded-sm bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold uppercase tracking-wider">
+                Unsaved Changes
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={isSavingSale}
+              onClick={handleSaveSaleConfig}
+              className="px-5 py-2.5 rounded-sm bg-[#183D27] hover:bg-[#112c1c] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+            >
+              <Save className="w-4 h-4 text-[#D4B66A]" />
+              <span>{isSavingSale ? 'Saving...' : 'Save Sale Page & Products'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -421,13 +542,14 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="checkbox"
               checked={isVisible}
-              onChange={(e) =>
+              onChange={(e) => {
+                markDirty();
                 setSaleDraft((prev) => ({
                   ...prev,
                   enabled: e.target.checked,
                   isHidden: !e.target.checked,
-                }))
-              }
+                }));
+              }}
               className="mt-1 accent-[#183D27] w-4 h-4"
             />
             <div>
@@ -444,12 +566,13 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="checkbox"
               checked={Boolean(saleDraft.autoOpenOnVisit)}
-              onChange={(e) =>
+              onChange={(e) => {
+                markDirty();
                 setSaleDraft((prev) => ({
                   ...prev,
                   autoOpenOnVisit: e.target.checked,
-                }))
-              }
+                }));
+              }}
               className="mt-1 accent-[#183D27] w-4 h-4"
             />
             <div>
@@ -469,12 +592,13 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="datetime-local"
               value={toDatetimeLocalValue(saleDraft.startTime)}
-              onChange={(e) =>
+              onChange={(e) => {
+                markDirty();
                 setSaleDraft((prev) => ({
                   ...prev,
                   startTime: fromDatetimeLocalValue(e.target.value, prev.startTime),
-                }))
-              }
+                }));
+              }}
               className="w-full px-3 py-2 text-xs border border-[#10110F]/20 rounded-sm bg-white"
             />
           </div>
@@ -486,12 +610,13 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="datetime-local"
               value={toDatetimeLocalValue(saleDraft.endTime)}
-              onChange={(e) =>
+              onChange={(e) => {
+                markDirty();
                 setSaleDraft((prev) => ({
                   ...prev,
                   endTime: fromDatetimeLocalValue(e.target.value, prev.endTime),
-                }))
-              }
+                }));
+              }}
               className="w-full px-3 py-2 text-xs border border-[#10110F]/20 rounded-sm bg-white"
             />
           </div>
@@ -505,9 +630,10 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="text"
               value={saleDraft.navLabel || ''}
-              onChange={(e) =>
-                setSaleDraft((prev) => ({ ...prev, navLabel: e.target.value }))
-              }
+              onChange={(e) => {
+                markDirty();
+                setSaleDraft((prev) => ({ ...prev, navLabel: e.target.value }));
+              }}
               placeholder="New Year Sale"
               className="w-full px-3 py-2 text-sm border border-[#10110F]/20 rounded-sm"
             />
@@ -519,9 +645,10 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="text"
               value={saleDraft.badgeText || ''}
-              onChange={(e) =>
-                setSaleDraft((prev) => ({ ...prev, badgeText: e.target.value }))
-              }
+              onChange={(e) => {
+                markDirty();
+                setSaleDraft((prev) => ({ ...prev, badgeText: e.target.value }));
+              }}
               placeholder="Christmas & New Year Limited Release"
               className="w-full px-3 py-2 text-sm border border-[#10110F]/20 rounded-sm"
             />
@@ -533,9 +660,10 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="text"
               value={saleDraft.headline || ''}
-              onChange={(e) =>
-                setSaleDraft((prev) => ({ ...prev, headline: e.target.value }))
-              }
+              onChange={(e) => {
+                markDirty();
+                setSaleDraft((prev) => ({ ...prev, headline: e.target.value }));
+              }}
               className="w-full px-3 py-2 text-sm border border-[#10110F]/20 rounded-sm"
             />
           </div>
@@ -546,9 +674,10 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <input
               type="text"
               value={saleDraft.promoCodeNote || ''}
-              onChange={(e) =>
-                setSaleDraft((prev) => ({ ...prev, promoCodeNote: e.target.value }))
-              }
+              onChange={(e) => {
+                markDirty();
+                setSaleDraft((prev) => ({ ...prev, promoCodeNote: e.target.value }));
+              }}
               className="w-full px-3 py-2 text-sm border border-[#10110F]/20 rounded-sm"
             />
           </div>
@@ -562,9 +691,10 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <textarea
               rows={2}
               value={saleDraft.subheadline || ''}
-              onChange={(e) =>
-                setSaleDraft((prev) => ({ ...prev, subheadline: e.target.value }))
-              }
+              onChange={(e) => {
+                markDirty();
+                setSaleDraft((prev) => ({ ...prev, subheadline: e.target.value }));
+              }}
               className="w-full px-3 py-2 text-xs border border-[#10110F]/20 rounded-sm"
             />
           </div>
@@ -575,9 +705,10 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
             <textarea
               rows={2}
               value={saleDraft.curiosityTeaser || ''}
-              onChange={(e) =>
-                setSaleDraft((prev) => ({ ...prev, curiosityTeaser: e.target.value }))
-              }
+              onChange={(e) => {
+                markDirty();
+                setSaleDraft((prev) => ({ ...prev, curiosityTeaser: e.target.value }));
+              }}
               className="w-full px-3 py-2 text-xs border border-[#10110F]/20 rounded-sm"
             />
           </div>
@@ -664,6 +795,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
                             key={resolvedThumb}
                             src={resolvedThumb}
                             alt={item.name}
+                            referrerPolicy="no-referrer"
                             onError={(e) => handleImageError(e, trialPicFallback)}
                             className="w-full h-full object-contain"
                           />
@@ -778,11 +910,12 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
                         <input
                           type="number"
                           min={1}
-                          value={item.salePrice}
+                          value={numericDrafts[`${item.id}:salePrice`] ?? String(item.salePrice)}
                           onChange={(e) =>
-                            handleUpdateSaleItem(item.id, {
-                              salePrice: Math.max(1, Number(e.target.value) || 1),
-                            })
+                            handleNumericFieldChange(item.id, 'salePrice', e.target.value, 1)
+                          }
+                          onBlur={() =>
+                            handleNumericFieldBlur(item.id, 'salePrice', 1, item.salePrice || 1)
                           }
                           className="w-full px-2.5 py-1.5 text-xs font-bold border border-[#10110F]/20 rounded-sm bg-white"
                         />
@@ -795,11 +928,12 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
                         <input
                           type="number"
                           min={1}
-                          value={item.mrp}
+                          value={numericDrafts[`${item.id}:mrp`] ?? String(item.mrp)}
                           onChange={(e) =>
-                            handleUpdateSaleItem(item.id, {
-                              mrp: Math.max(1, Number(e.target.value) || 1),
-                            })
+                            handleNumericFieldChange(item.id, 'mrp', e.target.value, 1)
+                          }
+                          onBlur={() =>
+                            handleNumericFieldBlur(item.id, 'mrp', 1, item.mrp || 1)
                           }
                           className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
                         />
@@ -827,11 +961,12 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
                           <input
                             type="number"
                             min={1}
-                            value={item.stockLimit || 30}
+                            value={numericDrafts[`${item.id}:stockLimit`] ?? String(item.stockLimit || 30)}
                             onChange={(e) =>
-                              handleUpdateSaleItem(item.id, {
-                                stockLimit: Math.max(1, Number(e.target.value) || 1),
-                              })
+                              handleNumericFieldChange(item.id, 'stockLimit', e.target.value, 1)
+                            }
+                            onBlur={() =>
+                              handleNumericFieldBlur(item.id, 'stockLimit', 1, item.stockLimit || 30)
                             }
                             title="Total Stock Limit"
                             className="w-1/2 px-2 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
@@ -839,11 +974,12 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
                           <input
                             type="number"
                             min={0}
-                            value={item.claimedCount || 0}
+                            value={numericDrafts[`${item.id}:claimedCount`] ?? String(item.claimedCount ?? 0)}
                             onChange={(e) =>
-                              handleUpdateSaleItem(item.id, {
-                                claimedCount: Math.max(0, Number(e.target.value) || 0),
-                              })
+                              handleNumericFieldChange(item.id, 'claimedCount', e.target.value, 0)
+                            }
+                            onBlur={() =>
+                              handleNumericFieldBlur(item.id, 'claimedCount', 0, item.claimedCount ?? 0)
                             }
                             title="Already Claimed"
                             className="w-1/2 px-2 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
@@ -851,21 +987,43 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
                         </div>
                       </div>
 
-                      <div className="sm:col-span-2">
+                      <div className="sm:col-span-2 space-y-1">
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
                           Image Path / URL (defaults to Main Shop Trial Pic)
                         </label>
-                        <input
-                          type="text"
-                          value={item.image}
-                          onChange={(e) =>
-                            handleUpdateSaleItem(item.id, {
-                              image: e.target.value,
-                              customImage: true,
-                            })
-                          }
-                          className="w-full px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={item.image}
+                            onChange={(e) =>
+                              handleUpdateSaleItem(item.id, {
+                                image: e.target.value,
+                                customImage: true,
+                              })
+                            }
+                            className="flex-1 px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
+                          />
+                          {(item.image.startsWith('http://') || item.image.startsWith('https://')) && (
+                            <button
+                              type="button"
+                              disabled={uploadingItemId === item.id}
+                              onClick={() => handleCacheItemImageUrl(item)}
+                              className="px-2.5 py-1.5 rounded-sm bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
+                              title="Download remote URL permanently onto server storage"
+                            >
+                              <Zap className="w-3 h-3" />
+                              <span>Save URL</span>
+                            </button>
+                          )}
+                        </div>
+                        {isExpiredSocialCdnUrl(item.image) && (
+                          <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-sm flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            <span>
+                              Facebook/Instagram CDN links expire quickly. Click &ldquo;Trial Pic&rdquo; or upload the image file directly.
+                            </span>
+                          </p>
+                        )}
                       </div>
                     </div>
 
