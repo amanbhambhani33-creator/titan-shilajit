@@ -432,7 +432,7 @@ export const DEFAULT_CONTACT: ContactConfig = {
   whatsappDisplay: BRAND_CONTACT.phone,
   whatsappDefaultMessage: 'Hello Titan Shilajit Team, I would like to inquire about your pure Himalayan Shilajit products.',
   email: BRAND_CONTACT.email,
-  address: BRAND_CONTACT.address || 'Shiv Ram Traders, Delhi, India - 110006',
+  address: BRAND_CONTACT.address || 'Shri Ram Traders, Delhi, India - 110006',
   location: BRAND_CONTACT.location,
   instagram: BRAND_CONTACT.instagram,
   instagramUrl: BRAND_CONTACT.instagramUrl,
@@ -440,6 +440,9 @@ export const DEFAULT_CONTACT: ContactConfig = {
   hours: BRAND_CONTACT.hours,
   ctaWhatsappLink: '',
 };
+
+export const STRAWBERRY_NEW_YEAR_SALE_IMAGE =
+  '/assets/aistudio/846612785_122096826897513507_8894283307521825684_n__1__1dd8421e.jpg';
 
 export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
   enabled: true,
@@ -450,7 +453,7 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
   headline: 'New Year & Christmas Vitality Sale',
   subheadline: 'Celebrate the season with pure 16,000+ ft Himalayan Shilajit Resin and Forest Honey Sticks at exclusive festive vault pricing.',
   curiosityTeaser: 'Limited festive allocation — once the countdown closes or vault stock is claimed, standard MRP resumes automatically.',
-  promoCodeNote: 'No coupon codes (including FIRST50) are applicable on New Year & Christmas Sale items.',
+  promoCodeNote: 'No coupon codes (including FIRST50) or extra prepaid discounts are applicable on New Year & Christmas Sale items.',
   startTime: '2026-12-14T00:00:00+05:30',
   endTime: '2027-01-05T23:59:59+05:30',
   products: [
@@ -538,8 +541,8 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       fulvicContent: '350mg Purified Himalayan Shilajit per stick',
       ingredients: '350mg purified Himalayan Shilajit resin, natural forest honey, light natural strawberry taste',
       safetyNote: 'Zero synthetic colors or fillers. NABL lab verified purity.',
-      image: '/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261214c',
-      customImage: false,
+      image: STRAWBERRY_NEW_YEAR_SALE_IMAGE,
+      customImage: true,
       salePrice: 799,
       mrp: 1599,
       badge: 'Winter Festive Pick',
@@ -587,10 +590,21 @@ export function normalizeNewYearSaleConfig(
     // Always default to Trial Product image unless Admin explicitly uploaded/set a custom override
     const legacyPopularUnchanged =
       !item.customImage && typeof item.image === 'string' && item.image.includes('/popular.jpg');
-    const resolvedImage =
+    const isLegacyDefaultStrawberry =
+      item.productId === 'titan-honey-sticks-strawberry' &&
+      !item.customImage &&
+      (!item.image || item.image.includes('titan-honey-sticks-strawberry/trial.jpg'));
+
+    let resolvedImage =
       !item.customImage || !item.image || legacyPopularUnchanged
         ? trialImg || normalizeImageUrl(item.image || '')
         : normalizeImageUrl(item.image);
+    let resolvedCustomImage = Boolean(item.customImage && !legacyPopularUnchanged);
+
+    if (isLegacyDefaultStrawberry) {
+      resolvedImage = STRAWBERRY_NEW_YEAR_SALE_IMAGE;
+      resolvedCustomImage = true;
+    }
 
     const catalogDosage =
       catalogProd?.usage?.map((u) => u.instruction).filter(Boolean).join(' ') || '';
@@ -598,7 +612,7 @@ export function normalizeNewYearSaleConfig(
     return {
       ...item,
       image: resolvedImage,
-      customImage: Boolean(item.customImage && !legacyPopularUnchanged),
+      customImage: resolvedCustomImage,
       qty: item.qty ?? defaultSaleItem?.qty ?? catalogProd?.size ?? item.packLabel ?? '',
       servings: item.servings ?? defaultSaleItem?.servings ?? catalogProd?.servings ?? '',
       dosage: item.dosage ?? defaultSaleItem?.dosage ?? catalogDosage,
@@ -620,9 +634,17 @@ export function normalizeNewYearSaleConfig(
     };
   });
 
+  const rawPromoNote = rawSale?.promoCodeNote;
+  const normalizedPromoNote =
+    !rawPromoNote ||
+    rawPromoNote === 'No coupon codes (including FIRST50) are applicable on New Year & Christmas Sale items.'
+      ? base.promoCodeNote
+      : rawPromoNote;
+
   return {
     ...base,
     ...(rawSale || {}),
+    promoCodeNote: normalizedPromoNote,
     products: normalizedProducts,
   };
 }
@@ -655,7 +677,7 @@ const DEFAULT_PAGE_CONTENT: PageContentConfig = {
     designedBy: 'Designed by Supreme Ads',
     tagline: 'Titan Shilajit brings the ancient strength of pure Himalayan Shilajit into the rhythm of modern life. Naturally rich, traditionally purified, and lab-tested for uncompromising daily vitality.',
     location: BRAND_CONTACT.location,
-    address: BRAND_CONTACT.address || 'Shiv Ram Traders, Delhi, India - 110006',
+    address: BRAND_CONTACT.address || 'Shri Ram Traders, Delhi, India - 110006',
     phoneDisplay: BRAND_CONTACT.phoneDisplay,
     email: BRAND_CONTACT.email,
     instagramUrl: BRAND_CONTACT.instagramUrl,
@@ -973,8 +995,20 @@ function addDeletedProductId(id: string) {
           brandStory: { ...DEFAULT_PAGE_CONTENT.brandStory, ...parsed.brandStory },
           productBenefits: productBenefitsData,
           qualityTrust: qualityTrustData,
-          footer: { ...DEFAULT_PAGE_CONTENT.footer, ...parsed.footer, creditText: 'Designed by Supreme Ads', designedBy: 'Designed by Supreme Ads' },
-          contact: parsed.contact ? { ...DEFAULT_CONTACT, ...parsed.contact } : DEFAULT_CONTACT,
+          footer: {
+            ...DEFAULT_PAGE_CONTENT.footer,
+            ...parsed.footer,
+            address: (parsed.footer?.address || DEFAULT_PAGE_CONTENT.footer.address || '').replace(/Shiv Ram Traders/gi, 'Shri Ram Traders'),
+            creditText: 'Designed by Supreme Ads',
+            designedBy: 'Designed by Supreme Ads',
+          },
+          contact: parsed.contact
+            ? {
+                ...DEFAULT_CONTACT,
+                ...parsed.contact,
+                address: (parsed.contact.address || DEFAULT_CONTACT.address || '').replace(/Shiv Ram Traders/gi, 'Shri Ram Traders'),
+              }
+            : DEFAULT_CONTACT,
           faqs: Array.isArray(parsed.faqs) && parsed.faqs.length > 0 ? parsed.faqs : DEFAULT_FAQS,
           themeFont: parsed.themeFont ? { ...DEFAULT_THEME_FONT, ...parsed.themeFont } : DEFAULT_THEME_FONT,
           newYearSale: normalizeNewYearSaleConfig(parsed.newYearSale, DEFAULT_PRODUCTS),
@@ -1022,10 +1056,16 @@ function addDeletedProductId(id: string) {
         if (!incomingContact.instagram || incomingContact.instagram === '@titan_shilajit') {
           incomingContact.instagram = BRAND_CONTACT.instagram;
         }
+        if (incomingContact.address) {
+          incomingContact.address = incomingContact.address.replace(/Shiv Ram Traders/gi, 'Shri Ram Traders');
+        }
       }
       const incomingFooter = data.content.footer ? { ...data.content.footer } : undefined;
       if (incomingFooter && (!incomingFooter.instagramUrl || incomingFooter.instagramUrl === 'https://instagram.com/titan_shilajit')) {
         incomingFooter.instagramUrl = BRAND_CONTACT.instagramUrl;
+      }
+      if (incomingFooter?.address) {
+        incomingFooter.address = incomingFooter.address.replace(/Shiv Ram Traders/gi, 'Shri Ram Traders');
       }
       const incomingFont = data.content.themeFont;
       const isUntouchedLegacyDefaultFont =

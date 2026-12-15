@@ -564,7 +564,7 @@ export const NewYearSalePage: React.FC = () => {
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#D4B66A] shrink-0" />
                       <span>
                         {saleConfig.promoCodeNote ||
-                          'No coupon codes (including FIRST50) are applicable on New Year & Christmas Sale items.'}
+                          'No coupon codes (including FIRST50) or extra prepaid discounts are applicable on New Year & Christmas Sale items.'}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -867,8 +867,8 @@ export const NewYearSalePage: React.FC = () => {
           </div>
           <ul className="text-xs text-[#747970] space-y-1.5 list-disc pl-4 leading-relaxed">
             <li>
-              <strong className="text-[#292D29]">No Coupon Codes Applicable:</strong>{' '}
-              New Year &amp; Christmas Sale products are already offered at special festive vault pricing. No additional coupon codes (including FIRST50 or any promotional discount code) are applicable on New Year Sale items.
+              <strong className="text-[#292D29]">No Coupon Codes or Prepaid Discounts Applicable:</strong>{' '}
+              New Year &amp; Christmas Sale products are already offered at special festive vault pricing. No coupon codes (including FIRST50 or any promotional discount code) and no extra prepaid discounts are applicable on New Year Sale items.
             </li>
             <li>
               <strong className="text-[#292D29]">Limited Timing &amp; Batch Stock:</strong>{' '}
@@ -886,7 +886,7 @@ export const NewYearSalePage: React.FC = () => {
           <div className="flex items-center gap-3 text-xs sm:text-sm text-[#292D29]">
             <ShieldCheck className="w-5 h-5 text-[#183D27] shrink-0" />
             <span>
-              All New Year Sale orders include NABL Purity Certification, GST Invoice, Extra ₹50 OFF Prepaid, and Free Delhivery Express Delivery (no coupon codes apply).
+              All New Year Sale orders include NABL Purity Certification, GST Invoice, and Free Delhivery Express Delivery (no coupon codes or extra prepaid discounts apply).
             </span>
           </div>
           <Link

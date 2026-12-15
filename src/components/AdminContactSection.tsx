@@ -36,7 +36,7 @@ export const AdminContactSection: React.FC<AdminContactSectionProps> = ({ onSucc
       currentContact.whatsappDefaultMessage ||
       'Hello Titan Shilajit Team, I would like to inquire about your pure Himalayan Shilajit products.',
     email: currentContact.email || 'concierge@titanshilajit.com',
-    address: currentContact.address || 'Shiv Ram Traders, Delhi, India - 110006',
+    address: (currentContact.address || 'Shri Ram Traders, Delhi, India - 110006').replace(/Shiv Ram Traders/gi, 'Shri Ram Traders'),
     location: currentContact.location || 'Delhi, India',
     instagram: currentContact.instagram || '@srtwellbeing.official',
     instagramUrl:
@@ -425,7 +425,7 @@ export const AdminContactSection: React.FC<AdminContactSectionProps> = ({ onSucc
                 required
                 value={form.address}
                 onChange={(e) => handleChange('address', e.target.value)}
-                placeholder="e.g. Shiv Ram Traders, Delhi, India - 110006"
+                placeholder="e.g. Shri Ram Traders, Delhi, India - 110006"
                 className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm"
               />
               <span className="text-[11px] text-[#66704B] block mt-0.5">

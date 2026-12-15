@@ -13,7 +13,7 @@ import {
   createEnvRootSessionToken,
   verifyEnvRootSessionToken,
 } from "../middleware/auth.js";
-import { countCustomerActiveOrders } from "../routes/orders.js";
+import { countCustomerActiveOrders, computeOrderPricing } from "../routes/orders.js";
 import { detectImageFormatFromBytes, isValidPdfBuffer } from "../routes/store.js";
 
 process.env.NODE_ENV = "test";
@@ -410,6 +410,48 @@ test("Visitor push cookies, sale endpoint, and admin auth guards work as expecte
     server.close();
   }
 });
+
+test("computeOrderPricing disables prepaid discount and coupon codes for New Year Sale items", async () => {
+  const mockConn = {
+    async execute(sql) {
+      if (sql.includes("store_offers")) return [[]];
+      if (sql.includes("new_year_sale")) return [[]];
+      if (sql.includes("FROM products")) {
+        return [[{ id: "titan-honey-sticks-strawberry", name: "Strawberry", slug: "titan-honey-sticks-strawberry", price: 899, mrp: 1599, in_stock: 1, stock_qty: 20 }]];
+      }
+      if (sql.includes("FROM inventory")) return [[{ id: 1, stock_qty: 20 }]];
+      if (sql.includes("FROM product_variants")) {
+        return [[{ id: 1, pack_key: "trial", name: "Trial Pack", price: 899, mrp: 1599, is_popular: 0, image_path: "/uploads/products/titan-honey-sticks-strawberry/trial.jpg" }]];
+      }
+      if (sql.includes("FROM product_images")) return [[]];
+      return [[]];
+    },
+  };
+
+  const standardOnline = await computeOrderPricing(mockConn, {
+    items: [{ productId: "titan-honey-sticks-strawberry", packId: "trial", quantity: 1, isNewYearSale: false }],
+    paymentMethod: "online",
+  });
+  assert.equal(standardOnline.prepaidDiscount, 50);
+  assert.equal(standardOnline.total, 849);
+
+  const saleOnline = await computeOrderPricing(mockConn, {
+    items: [{ productId: "titan-honey-sticks-strawberry", packId: "trial", quantity: 1, isNewYearSale: true }],
+    paymentMethod: "online",
+  });
+  assert.equal(saleOnline.prepaidDiscount, 0);
+  assert.equal(saleOnline.total, 899);
+
+  await assert.rejects(
+    computeOrderPricing(mockConn, {
+      items: [{ productId: "titan-honey-sticks-strawberry", packId: "trial", quantity: 1, isNewYearSale: true }],
+      paymentMethod: "online",
+      couponCode: "FIRST50",
+    }),
+    /New Year/i
+  );
+});
+
 
 
 

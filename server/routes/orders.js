@@ -332,10 +332,10 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
 
   subtotal = Number(subtotal.toFixed(2));
 
-  // Prepaid discount (Section 7: Extra ₹50 off on prepaid orders, never duplicated)
+  // Prepaid discount (Section 7: Extra ₹50 off on prepaid standard-catalog orders; disabled for New Year Sale items)
   const isPrepaid = paymentMethod === "online" || paymentMethod === "whatsapp_prepaid";
   let prepaidDiscount = 0;
-  if (isPrepaid && offers.prepaidDiscountEnabled !== false) {
+  if (isPrepaid && !hasNewYearSaleItem && offers.prepaidDiscountEnabled !== false) {
     prepaidDiscount = Math.min(subtotal, Number(offers.prepaidDiscountAmount ?? 50));
   }
 

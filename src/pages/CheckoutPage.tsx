@@ -409,9 +409,11 @@ export const CheckoutPage: React.FC = () => {
     }
   }, [billingPincode, billingSameAsShipping]);
 
-  // Section 7: Extra ₹50 OFF automatically applied on Prepaid orders (never duplicated), free shipping configurable in admin
+  // Section 7: Extra ₹50 OFF automatically applied on Prepaid standard-catalog orders (disabled on New Year Sale items)
   const prepaidDiscount =
-    paymentMethod === 'online' && storeOffers?.prepaidDiscountEnabled !== false
+    !hasNewYearSaleItems &&
+    paymentMethod === 'online' &&
+    storeOffers?.prepaidDiscountEnabled !== false
       ? Math.min(totalPrice, Number(storeOffers?.prepaidDiscountAmount ?? 50))
       : 0;
   const shippingFee = storeOffers?.freeShippingEnabled !== false ? 0 : Number(storeOffers?.shippingFee || 0);
@@ -2137,12 +2139,18 @@ export const CheckoutPage: React.FC = () => {
                         Pay securely with UPI (Google Pay, PhonePe, Paytm, CRED), Credit/Debit Cards (Visa, Mastercard, RuPay, Amex), or Net Banking across 50+ banks.
                       </p>
 
-                      {storeOffers?.prepaidDiscountEnabled !== false && Number(storeOffers?.prepaidDiscountAmount ?? 50) > 0 && (
-                        <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#254735]/10 text-[#254735] border border-[#254735]/20 text-[10.5px] font-semibold uppercase tracking-wide">
-                          <span>⚡</span>
-                          <span>Extra ₹{Number(storeOffers?.prepaidDiscountAmount ?? 50)} OFF Automatically Deducted on Prepaid!</span>
-                        </div>
-                      )}
+                      {storeOffers?.prepaidDiscountEnabled !== false &&
+                        Number(storeOffers?.prepaidDiscountAmount ?? 50) > 0 &&
+                        (!hasNewYearSaleItems ? (
+                          <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#254735]/10 text-[#254735] border border-[#254735]/20 text-[10.5px] font-semibold uppercase tracking-wide">
+                            <span>⚡</span>
+                            <span>Extra ₹{Number(storeOffers?.prepaidDiscountAmount ?? 50)} OFF Automatically Deducted on Prepaid!</span>
+                          </div>
+                        ) : (
+                          <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#9B1C2E]/8 text-[#9B1C2E] border border-[#9B1C2E]/25 text-[10.5px] font-semibold leading-snug">
+                            <span>Prepaid ₹{Number(storeOffers?.prepaidDiscountAmount ?? 50)} OFF &amp; coupon discounts do not apply on New Year &amp; Christmas Sale items.</span>
+                          </div>
+                        ))}
 
                       {/* Payment Badges Strip */}
                       <div className="flex flex-wrap items-center gap-2 mt-3 pt-2.5 border-t border-[#E8E6DE] text-[10px] font-semibold text-[#292D29]">
@@ -2326,7 +2334,7 @@ export const CheckoutPage: React.FC = () => {
 
                 {hasNewYearSaleItems ? (
                   <div className="p-2.5 rounded-lg bg-[#9B1C2E]/8 border border-[#9B1C2E]/25 text-[11px] text-[#9B1C2E] leading-snug">
-                    <strong>No Coupon Applicable:</strong> New Year &amp; Christmas Sale items are already at special festive pricing. Promotional coupons (including FIRST50) do not apply.
+                    <strong>No Coupon or Prepaid Discount Applicable:</strong> New Year &amp; Christmas Sale items are already at special festive pricing. Promotional coupons (including FIRST50) and extra prepaid discounts do not apply.
                   </div>
                 ) : effectiveAppliedCoupon ? (
                   <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#254735]/8 border border-[#254735]/20 text-xs text-[#254735]">

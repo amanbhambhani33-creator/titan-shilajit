@@ -425,7 +425,7 @@ export const CartDrawer: React.FC = () => {
 
               {hasNewYearSaleItems ? (
                 <div className="p-2.5 rounded-lg bg-[#9B1C2E]/8 border border-[#9B1C2E]/25 text-[11px] text-[#9B1C2E] leading-snug">
-                  <strong>No Coupon Applicable:</strong> New Year &amp; Christmas Sale items already carry exclusive festive pricing. Additional coupon codes (including FIRST50) do not apply.
+                  <strong>No Coupon or Prepaid Discount Applicable:</strong> New Year &amp; Christmas Sale items already carry exclusive festive pricing. Additional coupon codes (including FIRST50) and extra prepaid discounts do not apply.
                 </div>
               ) : appliedCoupon ? (
                 <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#254735]/8 border border-[#254735]/20 text-xs text-[#254735]">

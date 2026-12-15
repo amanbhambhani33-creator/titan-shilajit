@@ -10,7 +10,7 @@ export const BRAND_CONTACT = {
   instagramUrl: 'https://www.instagram.com/srtwellbeing.official?gwpx=NGV3OWgxOHVybnJy',
   facebookUrl: 'https://facebook.com/titanshilajit',
   location: 'Delhi, India',
-  address: 'Shiv Ram Traders, Delhi, India - 110006',
+  address: 'Shri Ram Traders, Delhi, India - 110006',
   hours: 'Monday – Saturday: 9:00 AM – 8:00 PM IST',
   shippingTime: 'Dispatched within 24 hours across India (2–4 business days delivery)'
 };
@@ -34,7 +34,7 @@ export function getStoredBrandContact() {
           ...parsed.contact,
           phoneRaw: parsed.contact.phoneRaw || parsed.contact.whatsappNumber || BRAND_CONTACT.phoneRaw,
           phoneDisplay: parsed.contact.phoneDisplay || parsed.contact.phone || BRAND_CONTACT.phoneDisplay,
-          address: parsed.contact.address || parsed.contact.location || BRAND_CONTACT.address,
+          address: (parsed.contact.address || parsed.contact.location || BRAND_CONTACT.address).replace(/Shiv Ram Traders/gi, 'Shri Ram Traders'),
           instagram:
             !parsed.contact.instagram || parsed.contact.instagram === '@titan_shilajit'
               ? BRAND_CONTACT.instagram

@@ -50,7 +50,7 @@ export const HomePage: React.FC = () => {
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#747970]">
             <p>
               <strong className="text-[#292D29]">Terms &amp; Conditions (New Year Sale):</strong>{' '}
-              Festive sale items are already offered at discounted seasonal pricing; no coupon codes (including FIRST50) are applicable on New Year Sale orders.
+              Festive sale items are already offered at discounted seasonal pricing; no coupon codes (including FIRST50) or extra prepaid discounts are applicable on New Year Sale orders.
             </p>
             <Link
               to="/terms-and-conditions"

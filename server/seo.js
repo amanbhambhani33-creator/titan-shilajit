@@ -403,8 +403,8 @@ export function buildMarkdownForPath(rawPath) {
   if (p === "/about") {
     return (
       `# About Titan Shilajit (SRT Wellbeing)\n\n` +
-      `Titan Shilajit (operated by Shiv Ram Traders, Delhi, India - 110006) sources authentic Himalayan Shilajit above 16,000 ft in Ladakh & Kashmir, purified via classical 40-day Surya Tapi Triphala Shodhana and verified at NABL-accredited laboratories for 70%+ Fulvic Acid and zero heavy metals.\n\n` +
-      `- Headquarters: Shiv Ram Traders, Delhi, India - 110006\n` +
+      `Titan Shilajit (operated by Shri Ram Traders, Delhi, India - 110006) sources authentic Himalayan Shilajit above 16,000 ft in Ladakh & Kashmir, purified via classical 40-day Surya Tapi Triphala Shodhana and verified at NABL-accredited laboratories for 70%+ Fulvic Acid and zero heavy metals.\n\n` +
+      `- Headquarters: Shri Ram Traders, Delhi, India - 110006\n` +
       `- Customer Care: ${MASTER_STORE_SETTINGS.supportPhone}\n` +
       `- Email: ${MASTER_STORE_SETTINGS.supportEmail}\n`
     );
@@ -415,7 +415,7 @@ export function buildMarkdownForPath(rawPath) {
       `# Contact Titan Shilajit\n\n` +
       `- **Customer Care & WhatsApp**: ${MASTER_STORE_SETTINGS.supportPhone} (https://wa.me/919958474229)\n` +
       `- **Email**: ${MASTER_STORE_SETTINGS.supportEmail}\n` +
-      `- **Address**: Shiv Ram Traders, Delhi, India - 110006\n` +
+      `- **Address**: Shri Ram Traders, Delhi, India - 110006\n` +
       `- **Business Hours**: Monday – Saturday: 9:00 AM – 8:00 PM IST\n` +
       `- **Instagram**: ${INSTAGRAM_OFFICIAL_URL}\n`
     );
@@ -424,7 +424,7 @@ export function buildMarkdownForPath(rawPath) {
   if (p === "/terms-and-conditions") {
     return (
       `# Terms & Conditions — Titan Shilajit (SRT Wellbeing)\n\n` +
-      `Orders placed on srtwellbeing.com are fulfilled by Shiv Ram Traders (Delhi, India). Customers receive a 6-hour instant cancellation window after order placement and a 24-hour post-delivery return guarantee for transit damage or broken seals.\n`
+      `Orders placed on srtwellbeing.com are fulfilled by Shri Ram Traders (Delhi, India). Customers receive a 6-hour instant cancellation window after order placement and a 24-hour post-delivery return guarantee for transit damage or broken seals.\n`
     );
   }
 
