@@ -587,8 +587,14 @@ export const NewYearSalePage: React.FC = () => {
                     <div className="flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#D4B66A] shrink-0" />
                       <span>
-                        {saleConfig.promoCodeNote ||
-                          'No coupon codes (including FIRST50) or extra prepaid discounts are applicable on New Year & Christmas Sale items.'}
+                        {saleConfig.promoCodeNote &&
+                        !(
+                          /combine festive savings|extra\s*₹?\s*50\s*off\s*prepaid|code\s*first50\s*on\s*your\s*first\s*order/i.test(
+                            saleConfig.promoCodeNote
+                          ) && !/no\s+coupon/i.test(saleConfig.promoCodeNote)
+                        )
+                          ? saleConfig.promoCodeNote
+                          : 'No coupon codes (including FIRST50) or extra prepaid discounts are applicable on New Year & Christmas Sale items.'}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">

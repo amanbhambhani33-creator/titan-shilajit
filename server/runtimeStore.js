@@ -309,9 +309,23 @@ export function sanitizeSaleConfigForStore(rawSale, catalogProducts = MASTER_PRO
     };
   });
 
+  const rawPromo = String(rawSale.promoCodeNote || "").trim();
+  const hasStalePromoCopy =
+    /combine festive savings|extra\s*₹?\s*50\s*off\s*prepaid|code\s*first50\s*on\s*your\s*first\s*order/i.test(
+      rawPromo
+    ) && !/no\s+coupon/i.test(rawPromo);
+  const normalizedPromoNote =
+    !rawPromo ||
+    hasStalePromoCopy ||
+    rawPromo ===
+      "No coupon codes (including FIRST50) are applicable on New Year & Christmas Sale items."
+      ? base.promoCodeNote
+      : rawPromo;
+
   return {
     ...base,
     ...rawSale,
+    promoCodeNote: normalizedPromoNote,
     products: normalizedProducts,
   };
 }

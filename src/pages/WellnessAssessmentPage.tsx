@@ -82,7 +82,7 @@ export const WellnessAssessmentPage: React.FC = () => {
       setResult({
         primaryGoal: formData.wellnessGoals[0] || 'Daily Vitality',
         lifestyleSummary: `${formData.lifestyle} profile focused on energy and consistent daily performance`,
-        suggestedProduct: 'Titan Pure Himalayan Shilajit Resin (20g)',
+        suggestedProduct: 'Titan Pure Himalayan Shilajit Resin (10g)',
         productSlug: 'titan-shilajit-resin',
         whyThisFits: 'Titan Pure Himalayan Shilajit delivers fulvic acid (70%+) and 84+ ionic trace minerals to support cellular energy and routine stamina.',
         suggestedRoutine: [

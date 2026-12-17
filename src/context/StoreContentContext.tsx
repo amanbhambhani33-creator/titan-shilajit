@@ -193,7 +193,7 @@ export const DEFAULT_HERO_PICTURES: HeroSlideImage[] = [
   {
     id: 'pic-1',
     imageUrl: 'https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?auto=format&fit=crop&w=1920&q=85',
-    title: 'Titan Pure Himalayan Shilajit Resin (20g Jar)',
+    title: 'Titan Pure Himalayan Shilajit Resin (10g Jar)',
     linkUrl: '/product/titan-shilajit-resin',
     altText: 'Titan Pure Himalayan Shilajit Resin Jar',
   },
@@ -641,9 +641,14 @@ export function normalizeNewYearSaleConfig(
     };
   });
 
-  const rawPromoNote = rawSale?.promoCodeNote;
+  const rawPromoNote = String(rawSale?.promoCodeNote || '').trim();
+  const hasStaleDiscountStackText =
+    /combine festive savings|extra\s*₹?\s*50\s*off\s*prepaid|code\s*first50\s*on\s*your\s*first\s*order/i.test(
+      rawPromoNote
+    ) && !/no\s+coupon/i.test(rawPromoNote);
   const normalizedPromoNote =
     !rawPromoNote ||
+    hasStaleDiscountStackText ||
     rawPromoNote === 'No coupon codes (including FIRST50) are applicable on New Year & Christmas Sale items.'
       ? base.promoCodeNote
       : rawPromoNote;

@@ -82,6 +82,7 @@ export interface Product {
   }[];
   qualityNotes: string[];
   safetyNotes: string;
+  returnPolicy?: string;
   homepageImages?: HomepageProductImageConfig;
 }
 

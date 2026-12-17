@@ -150,7 +150,7 @@ export const Footer: React.FC = () => {
               <ul className="flex flex-col gap-2.5 text-xs text-[#F7F5EF]/85">
                 <li>
                   <Link to="/product/titan-shilajit-resin" className="hover:text-[#B89A63] transition-colors">
-                    Shilajit Pure Resin (20g)
+                    Shilajit Pure Resin (10g)
                   </Link>
                 </li>
                 <li>

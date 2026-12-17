@@ -511,30 +511,30 @@ test("Runtime store persists product edits (safetyNotes/details) and New Year Sa
   try {
     const { token } = createEnvRootSessionToken();
     const adminCookie = `titan_admin_session=${token}`;
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: adminCookie,
+      "X-Requested-With": "XMLHttpRequest",
+    };
 
     // 1. Update Strawberry product details & safetyNotes (returnPolicy stale should NOT win)
-    const prodSaveRes = await fetch(`${baseUrl}/api/store-content/products`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Cookie: adminCookie,
-      },
+    const prodSaveRes = await fetch(`${baseUrl}/api/products/titan-honey-sticks-strawberry`, {
+      method: "PUT",
+      headers: adminHeaders,
       body: JSON.stringify({
-        product: {
-          id: "titan-honey-sticks-strawberry",
-          name: "Titan Shilajit Honey Sticks — Strawberry",
-          slug: "titan-honey-sticks-strawberry",
-          category: "honey-sticks",
-          price: 949,
-          mrp: 1599,
-          shortDescription: "Fresh strawberry honey sticks batch description.",
-          description: "Complete edited description for strawberry sticks.",
-          safetyNotes: "Store in a cool dark cupboard below 25C.",
-          returnPolicy: "Legacy stale return policy text",
-          ingredients: ["Pure Himalayan Shilajit", "Wildflower Honey", "Natural Strawberry Extract"],
-          qualityNotes: ["NABL Lab Tested"],
-          usage: [{ step: "Step 1", instruction: "Take 1 stick daily after breakfast." }],
-        },
+        id: "titan-honey-sticks-strawberry",
+        name: "Titan Shilajit Honey Sticks — Strawberry",
+        slug: "titan-honey-sticks-strawberry",
+        category: "honey-sticks",
+        price: 949,
+        mrp: 1599,
+        shortDescription: "Fresh strawberry honey sticks batch description.",
+        description: "Complete edited description for strawberry sticks.",
+        safetyNotes: "Store in a cool dark cupboard below 25C.",
+        returnPolicy: "Legacy stale return policy text",
+        ingredients: ["Pure Himalayan Shilajit", "Wildflower Honey", "Natural Strawberry Extract"],
+        qualityNotes: ["NABL Lab Tested"],
+        usage: [{ step: "Step 1", instruction: "Take 1 stick daily after breakfast." }],
       }),
     });
     assert.equal(prodSaveRes.status, 200);
@@ -548,18 +548,17 @@ test("Runtime store persists product edits (safetyNotes/details) and New Year Sa
     assert.equal(getProdJson.product.safetyNotes, "Store in a cool dark cupboard below 25C.");
     assert.equal(getProdJson.product.description, "Complete edited description for strawberry sticks.");
 
-    // 2. Save >300KB sale payload & verify expired fbcdn.net URL self-heals to Strawberry trial pic
+    // 2. Save >300KB sale payload, verify expired fbcdn.net URL self-heals & legacy promoCodeNote rewrites
     const longNote = "D".repeat(310 * 1024);
     const saleRes1 = await fetch(`${baseUrl}/api/sale/save`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Cookie: adminCookie,
-      },
+      headers: adminHeaders,
       body: JSON.stringify({
         sale: {
           enabled: true,
           isHidden: false,
+          promoCodeNote:
+            "Combine festive savings with Extra ₹50 OFF Prepaid & Code FIRST50 on your first order.",
           products: [
             {
               id: "nys-strawberry",
@@ -588,14 +587,12 @@ test("Runtime store persists product edits (safetyNotes/details) and New Year Sa
       "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c"
     );
     assert.equal(saleJson1.sale.products[0].dosage, "1 stick daily with warm water.");
+    assert.match(saleJson1.sale.promoCodeNote, /No coupon codes/i);
 
     // 3. Valid custom /uploads/... URL persists with customImage: true
     const saleRes2 = await fetch(`${baseUrl}/api/sale/save`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Cookie: adminCookie,
-      },
+      headers: adminHeaders,
       body: JSON.stringify({
         sale: {
           enabled: true,

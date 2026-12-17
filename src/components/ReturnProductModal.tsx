@@ -42,7 +42,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
   initialCustomerName = '',
   initialCustomerPhone = '',
   initialCustomerEmail = '',
-  initialProductName = 'Titan Pure Himalayan Shilajit Resin (20g)',
+  initialProductName = 'Titan Pure Himalayan Shilajit Resin (10g)',
   initialRequestType = 'cancellation_6h',
   orderCreatedAt,
   orderDeliveredAt,

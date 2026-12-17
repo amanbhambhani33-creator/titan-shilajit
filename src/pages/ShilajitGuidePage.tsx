@@ -165,7 +165,7 @@ export const ShilajitGuidePage: React.FC = () => {
                   to="/product/titan-shilajit-resin"
                   className="text-xs font-bold uppercase tracking-widest text-[#254735] hover:underline flex items-center gap-1"
                 >
-                  <span>View Pure Resin 20g</span>
+                  <span>View Pure Resin 10g</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
