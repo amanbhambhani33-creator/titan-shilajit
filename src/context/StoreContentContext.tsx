@@ -1218,8 +1218,12 @@ function addDeletedProductId(id: string) {
     syncStoreContentFromServer(true, 'mount');
     const pollInterval = setInterval(() => syncStoreContentFromServer(false, 'poll'), 15000);
 
+    let lastFocusSyncAt = Date.now();
     const handleWindowFocus = () => {
       if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastFocusSyncAt < 5000) return;
+      lastFocusSyncAt = now;
       syncStoreContentFromServer(false, 'focus');
     };
     window.addEventListener('focus', handleWindowFocus);

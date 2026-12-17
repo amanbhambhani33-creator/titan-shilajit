@@ -17,6 +17,22 @@ import {
 
 const router = express.Router();
 
+export const PRODUCT_ID_ALIASES = {
+  "titan-resin-20g": "titan-shilajit-resin",
+  "titan-resin-10g": "titan-shilajit-resin",
+  "titan-honey-classic": "titan-honey-sticks-classic",
+  "titan-honey-chocolate": "titan-honey-sticks-dark-chocolate",
+  "titan-honey-dark-chocolate": "titan-honey-sticks-dark-chocolate",
+  "titan-honey-strawberry": "titan-honey-sticks-strawberry",
+  "titan-bundle-ritual": "titan-vitality-ritual-box",
+};
+
+export function resolveCanonicalProductIdAlias(rawId) {
+  const clean = String(rawId || "").trim();
+  if (!clean) return "";
+  return PRODUCT_ID_ALIASES[clean.toLowerCase()] || clean;
+}
+
 function safeJsonParse(str, fallback) {
   if (!str) return fallback;
   if (typeof str !== "string") return str;
@@ -622,7 +638,8 @@ router.post(
   "/:id/reviews",
   rateLimit({ windowMs: 60_000 * 10, max: 10, keyPrefix: "rev" }),
   async (req, res) => {
-    const productKey = String(req.params.id || "").trim();
+    const rawProductKey = String(req.params.id || "").trim();
+    const productKey = resolveCanonicalProductIdAlias(rawProductKey);
     const { name, location, rating, review, productName, phone, email } = req.body || {};
     const cleanName = String(name || "").trim().slice(0, 120);
     const cleanReview = String(review || "").trim().slice(0, 2000);
@@ -636,7 +653,8 @@ router.post(
     }
 
     if (!isDbConfigured() || isDbInCooldown()) {
-      const matched = getRuntimeProductByIdOrSlug(productKey);
+      const matched =
+        getRuntimeProductByIdOrSlug(productKey) || getRuntimeProductByIdOrSlug(rawProductKey);
       const revObj = {
         id: `rev-${crypto.randomUUID()}`,
         productId: matched?.id || undefined,
@@ -654,8 +672,8 @@ router.post(
 
     try {
       const [prodRows] = await db.execute(
-        "SELECT id, name FROM products WHERE id = ? OR slug = ? LIMIT 1",
-        [productKey, productKey]
+        "SELECT id, name FROM products WHERE id = ? OR slug = ? OR id = ? OR slug = ? LIMIT 1",
+        [productKey, productKey, rawProductKey, rawProductKey]
       );
       const matchedProd = Array.isArray(prodRows) && prodRows[0] ? prodRows[0] : null;
       const finalProductName = String(productName || matchedProd?.name || "Titan Shilajit").slice(0, 255);

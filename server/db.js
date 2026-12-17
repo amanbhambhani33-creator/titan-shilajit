@@ -1,4 +1,5 @@
 import mysql from "mysql2/promise";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import "dotenv/config";
@@ -240,6 +241,50 @@ export async function ensureDatabaseSchema() {
           if (!existingCols.has(colName)) {
             await conn.query(`ALTER TABLE products ADD COLUMN ${colName} ${colDef}`);
           }
+        }
+
+        // Backfill shipped/existing local upload files into MariaDB uploaded_media once per boot (idempotent)
+        try {
+          const publicUploadsDir = path.resolve(process.cwd(), "public", "uploads");
+          if (fs.existsSync(publicUploadsDir)) {
+            const mimeMap = {
+              ".jpg": "image/jpeg",
+              ".jpeg": "image/jpeg",
+              ".png": "image/png",
+              ".webp": "image/webp",
+              ".gif": "image/gif",
+              ".avif": "image/avif",
+            };
+            const collectFiles = (dir) => {
+              const list = [];
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (entry.name.startsWith(".")) continue;
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  list.push(...collectFiles(full));
+                } else if (entry.isFile()) {
+                  const ext = path.extname(entry.name).toLowerCase();
+                  if (mimeMap[ext]) list.push({ full, mimeType: mimeMap[ext] });
+                }
+              }
+              return list;
+            };
+            const files = collectFiles(publicUploadsDir);
+            for (const item of files) {
+              const relPosix = path.relative(publicUploadsDir, item.full).split(path.sep).join("/");
+              const stat = fs.statSync(item.full);
+              if (stat.size <= 0 || stat.size > 16 * 1024 * 1024) continue;
+              const buf = fs.readFileSync(item.full);
+              const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+              await conn.query(
+                `INSERT IGNORE INTO uploaded_media (relative_path, mime_type, size_bytes, sha256, data_blob, uploaded_by)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [relPosix, item.mimeType, buf.length, sha256, buf, "system-seed"]
+              );
+            }
+          }
+        } catch (seedErr) {
+          console.warn("[MariaDB] uploads backfill notice:", seedErr?.message || seedErr);
         }
 
         schemaConfirmedReady = true;

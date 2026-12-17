@@ -67,6 +67,7 @@ import { AdminSeoMasterSection } from '../components/AdminSeoMasterSection';
 import { AdminContactSection } from '../components/AdminContactSection';
 import { AdminHomepageProductsSection } from '../components/AdminHomepageProductsSection';
 import { AdminNewYearSaleSection } from '../components/AdminNewYearSaleSection';
+import { AdminGallerySection } from '../components/AdminGallerySection';
 import {
   normalizeImageUrl,
   handleImageError,
@@ -130,7 +131,7 @@ export const AdminDeskPage: React.FC = () => {
     clearStoreCache,
   } = useStoreContent();
 
-  const [activeTab, setActiveTab] = useState<'products' | 'homepage-products' | 'new-year-sale' | 'banners' | 'contact' | 'quality' | 'developer' | 'rbac' | 'settings' | 'orders' | 'reviews' | 'coupons' | 'hostinger' | 'faq' | 'seo' | 'fonts'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'homepage-products' | 'new-year-sale' | 'banners' | 'gallery' | 'contact' | 'quality' | 'developer' | 'rbac' | 'settings' | 'orders' | 'reviews' | 'coupons' | 'hostinger' | 'faq' | 'seo' | 'fonts'>('products');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const [offersForm, setOffersForm] = useState(storeOffers);
@@ -612,6 +613,7 @@ export const AdminDeskPage: React.FC = () => {
               icon: Gift,
             },
             { id: 'banners', label: 'Brand Logo & Banners', icon: ImageIcon },
+            { id: 'gallery', label: 'Gallery (All Images)', icon: Layers },
             {
               id: 'contact',
               label: 'Contact, WhatsApp & Social Links',
@@ -1313,6 +1315,18 @@ export const AdminDeskPage: React.FC = () => {
               showToast={showToast}
             />
           </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB: WEBSITE GALLERY (ALL IMAGES) */}
+        {/* ========================================================================= */}
+        {activeTab === 'gallery' && (
+          <AdminGallerySection
+            products={products}
+            content={content}
+            showToast={showToast}
+            onRefreshStore={refreshStoreData}
+          />
         )}
 
         {/* ========================================================================= */}

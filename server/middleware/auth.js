@@ -257,7 +257,11 @@ export function buildCorsMiddleware() {
       try {
         const originUrl = new URL(origin);
         const hostOnly = host.split(":")[0];
-        if (configured.includes(originUrl.origin)) {
+        if (
+          configured.includes(originUrl.origin) ||
+          normalizeHostname(originUrl.hostname) === "srtwellbeing.com" ||
+          originUrl.hostname.toLowerCase().endsWith(".srtwellbeing.com")
+        ) {
           isAllowed = true;
         } else if (
           host &&
@@ -306,10 +310,12 @@ export function buildCorsMiddleware() {
 const rateBuckets = new Map();
 export function rateLimit({ windowMs = 60_000, max = 30, keyPrefix = "rl" } = {}) {
   return (req, res, next) => {
-    const ip =
+    const rawIp =
+      req.ip ||
       String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown")
         .split(",")[0]
         .trim();
+    const ip = String(rawIp || "unknown").trim();
     const key = `${keyPrefix}:${ip}`;
     const now = Date.now();
     let entry = rateBuckets.get(key);

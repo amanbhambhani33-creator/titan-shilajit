@@ -23,7 +23,11 @@ import {
   fetchWithSsrfGuard,
 } from "../middleware/auth.js";
 import { MASTER_STORE_SETTINGS } from "../masterData.js";
-import { fetchAllProductsFromDb, upsertSingleProductTx } from "./products.js";
+import {
+  fetchAllProductsFromDb,
+  upsertSingleProductTx,
+  resolveCanonicalProductIdAlias,
+} from "./products.js";
 import {
   sanitizeSingleProductForStore,
   sanitizeSaleConfigForStore,
@@ -165,6 +169,129 @@ async function setSetting(key, value, updatedBy = "admin") {
 // STORE CONTENT & SETTINGS (MariaDB Primary)
 // ============================================================================
 
+export function normalizeReviewDateSql(rawDate) {
+  const str = String(rawDate || "").trim();
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const [, y, m, d] = isoMatch;
+    const yearNum = Number(y);
+    const monthNum = Number(m);
+    const dayNum = Number(d);
+    if (yearNum >= 1970 && yearNum <= 2100 && monthNum >= 1 && monthNum <= 12 && dayNum >= 1 && dayNum <= 31) {
+      return `${y}-${m}-${d}`;
+    }
+  }
+  if (str && !/^recently$/i.test(str)) {
+    const parsed = new Date(str);
+    if (!Number.isNaN(parsed.getTime())) {
+      const year = parsed.getUTCFullYear();
+      if (year >= 1970 && year <= 2100) {
+        return parsed.toISOString().split("T")[0];
+      }
+    }
+  }
+  return new Date().toISOString().split("T")[0];
+}
+
+export function resolveReviewProductId(validProductLookup, rawProductId) {
+  const clean = String(rawProductId || "").trim();
+  if (!clean) return null;
+  const canonical = resolveCanonicalProductIdAlias(clean);
+  if (validProductLookup instanceof Map) {
+    return (
+      validProductLookup.get(canonical.toLowerCase()) ||
+      validProductLookup.get(clean.toLowerCase()) ||
+      null
+    );
+  }
+  if (validProductLookup instanceof Set) {
+    if (validProductLookup.has(canonical)) return canonical;
+    if (validProductLookup.has(clean)) return clean;
+    return null;
+  }
+  return null;
+}
+
+async function buildDbProductLookup(conn) {
+  const [rows] = await conn.execute("SELECT id, slug FROM products");
+  const lookup = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (row?.id) lookup.set(String(row.id).toLowerCase(), String(row.id));
+    if (row?.slug) lookup.set(String(row.slug).toLowerCase(), String(row.id));
+  }
+  return lookup;
+}
+
+function buildRuntimeProductLookup() {
+  const lookup = new Map();
+  for (const p of getRuntimeProducts({ includeInactive: true })) {
+    if (p?.id) lookup.set(String(p.id).toLowerCase(), String(p.id));
+    if (p?.slug) lookup.set(String(p.slug).toLowerCase(), String(p.id));
+  }
+  return lookup;
+}
+
+function sanitizeReviewsList(reviews, productLookup) {
+  const byId = new Map();
+  for (const r of Array.isArray(reviews) ? reviews : []) {
+    if (!r || typeof r !== "object") continue;
+    const revId = String(r.id || `rev-${crypto.randomUUID()}`).trim().slice(0, 120);
+    if (!revId) continue;
+    const resolvedProductId = resolveReviewProductId(productLookup, r.productId);
+    const normalizedDate = normalizeReviewDateSql(r.date);
+    const normalizedRating = Math.min(5, Math.max(1, Math.round(Number(r.rating || 5)) || 5));
+    byId.set(revId, {
+      id: revId,
+      productId: resolvedProductId || undefined,
+      productIdDb: resolvedProductId,
+      productName: String(r.productName || "Titan Shilajit").trim().slice(0, 255) || "Titan Shilajit",
+      name: String(r.name || "Customer").trim().slice(0, 120) || "Customer",
+      location: String(r.location || "India").trim().slice(0, 120) || "India",
+      rating: normalizedRating,
+      review: String(r.review || "").trim(),
+      verifiedPurchase: r.verifiedPurchase === false ? false : true,
+      date: normalizedDate,
+    });
+  }
+  return Array.from(byId.values());
+}
+
+async function persistReviewsTx(conn, reviews, { replaceAll = false } = {}) {
+  const productLookup = await buildDbProductLookup(conn);
+  const sanitized = sanitizeReviewsList(reviews, productLookup);
+  if (replaceAll) {
+    await conn.execute("DELETE FROM product_reviews");
+  }
+  for (const r of sanitized) {
+    await conn.execute(
+      `INSERT INTO product_reviews (
+        id, product_id, product_name, reviewer_name, location, rating, review_text, verified_purchase, review_date, is_approved
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ON DUPLICATE KEY UPDATE
+        product_id = VALUES(product_id),
+        product_name = VALUES(product_name),
+        reviewer_name = VALUES(reviewer_name),
+        location = VALUES(location),
+        rating = VALUES(rating),
+        review_text = VALUES(review_text),
+        verified_purchase = VALUES(verified_purchase),
+        review_date = VALUES(review_date)`,
+      [
+        r.id,
+        r.productIdDb,
+        r.productName,
+        r.name,
+        r.location,
+        r.rating,
+        r.review,
+        r.verifiedPurchase ? 1 : 0,
+        r.date,
+      ]
+    );
+  }
+  return sanitized.map(({ productIdDb: _unused, ...publicRev }) => publicRev);
+}
+
 router.get("/store-content", async (_req, res) => {
   res.set("Cache-Control", "no-store, max-age=0");
   if (!isDbConfigured() || isDbInCooldown()) {
@@ -278,34 +405,18 @@ router.post("/store-content/save", requireAdmin("canEditContent"), async (req, r
         }
       });
     }
+    let persistedReviews = reviews;
     if (Array.isArray(reviews)) {
-      for (const r of reviews) {
-        const revId = String(r.id || `rev-${crypto.randomUUID()}`).slice(0, 120);
-        await db.execute(
-          `INSERT INTO product_reviews (
-            id, product_id, product_name, reviewer_name, location, rating, review_text, verified_purchase, review_date, is_approved
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-          ON DUPLICATE KEY UPDATE
-            reviewer_name = VALUES(reviewer_name),
-            location = VALUES(location),
-            rating = VALUES(rating),
-            review_text = VALUES(review_text),
-            verified_purchase = VALUES(verified_purchase)`,
-          [
-            revId,
-            r.productId || null,
-            String(r.productName || "Titan Shilajit").slice(0, 255),
-            String(r.name || "Customer").slice(0, 120),
-            String(r.location || "India").slice(0, 120),
-            Number(r.rating || 5),
-            String(r.review || ""),
-            r.verifiedPurchase === false ? 0 : 1,
-            String(r.date || new Date().toISOString().split("T")[0]).slice(0, 10),
-          ]
-        );
-      }
+      persistedReviews = await withTransaction(async (conn) =>
+        persistReviewsTx(conn, reviews, { replaceAll: false })
+      );
     }
-    saveRuntimeContentBundle({ cmsContent: cmsToSave, storeOffers, products, reviews });
+    saveRuntimeContentBundle({
+      cmsContent: cmsToSave,
+      storeOffers,
+      products,
+      reviews: persistedReviews,
+    });
     return res.json({ success: true });
   } catch (err) {
     if (isDbConnectionError(err)) {
@@ -373,40 +484,26 @@ router.delete("/store-content/products/:id", requireAdmin("canEditProducts"), as
 
 router.post("/store-content/reviews", requireAdmin("canEditContent"), async (req, res) => {
   const reviews = Array.isArray(req.body?.reviews) ? req.body.reviews : [];
+  const runtimeNormalized = sanitizeReviewsList(reviews, buildRuntimeProductLookup()).map(
+    ({ productIdDb: _unused, ...r }) => r
+  );
   if (!isDbConfigured() || isDbInCooldown()) {
-    saveRuntimeReviews(reviews);
-    return res.json({ success: true, source: "runtime_store" });
+    saveRuntimeReviews(runtimeNormalized);
+    return res.json({ success: true, reviews: runtimeNormalized, source: "runtime_store" });
   }
   try {
-    await withTransaction(async (conn) => {
-      await conn.execute("DELETE FROM product_reviews");
-      for (const r of reviews) {
-        const revId = String(r.id || `rev-${crypto.randomUUID()}`).slice(0, 120);
-        await conn.execute(
-          `INSERT INTO product_reviews (
-            id, product_id, product_name, reviewer_name, location, rating, review_text, verified_purchase, review_date, is_approved
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-          [
-            revId,
-            r.productId || null,
-            String(r.productName || "Titan Shilajit").slice(0, 255),
-            String(r.name || "Customer").slice(0, 120),
-            String(r.location || "India").slice(0, 120),
-            Number(r.rating || 5),
-            String(r.review || ""),
-            r.verifiedPurchase === false ? 0 : 1,
-            String(r.date || new Date().toISOString().split("T")[0]).slice(0, 10),
-          ]
-        );
-      }
-    });
-    saveRuntimeReviews(reviews);
-    return res.json({ success: true });
+    await ensureDatabaseSchema();
+    const saved = await withTransaction(async (conn) =>
+      persistReviewsTx(conn, reviews, { replaceAll: true })
+    );
+    markDbReachable();
+    saveRuntimeReviews(saved);
+    return res.json({ success: true, reviews: saved });
   } catch (err) {
     if (isDbConnectionError(err)) {
       markDbUnreachable(err);
-      saveRuntimeReviews(reviews);
-      return res.json({ success: true, source: "runtime_store" });
+      saveRuntimeReviews(runtimeNormalized);
+      return res.json({ success: true, reviews: runtimeNormalized, source: "runtime_store" });
     }
     console.error("[POST /api/store-content/reviews] Error:", err);
     return res.status(500).json({ success: false, error: "Failed to save reviews." });
@@ -1410,22 +1507,75 @@ router.post("/cache-image-url", requireAdmin(), async (req, res) => {
   }
 });
 
-// List images currently held on Hostinger /uploads disk + MariaDB uploaded_media
+const GALLERY_IMAGE_REGEX = /\.(jpg|jpeg|png|webp|gif|avif|ico)$/i;
+
+function getUploadSearchRoots() {
+  return Array.from(
+    new Set([
+      getUploadsDir(),
+      path.resolve(process.cwd(), "public/uploads"),
+      path.resolve(process.cwd(), "dist/uploads"),
+      path.resolve(process.cwd(), "uploads"),
+    ])
+  );
+}
+
+// List images currently held on Hostinger /uploads disk + MariaDB uploaded_media + built-in /assets
 function walkUploadFiles(rootDir, currentDir = rootDir) {
   const results = [];
   if (!fs.existsSync(currentDir)) return results;
   for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
     const full = path.join(currentDir, entry.name);
     if (entry.isDirectory()) {
       results.push(...walkUploadFiles(rootDir, full));
-    } else if (entry.isFile() && /\.(jpg|jpeg|png|webp|gif|avif)$/i.test(entry.name)) {
+    } else if (entry.isFile() && GALLERY_IMAGE_REGEX.test(entry.name)) {
       const stat = fs.statSync(full);
       const rel = path.relative(rootDir, full).split(path.sep).join("/");
+      const folder = rel.includes("/") ? rel.split("/")[0] : "general";
       results.push({
         url: `/uploads/${rel}`,
+        relativePath: rel,
+        fileName: entry.name,
+        folder,
         sizeBytes: stat.size,
         updatedAt: stat.mtime.toISOString(),
-        source: "disk",
+        onDisk: true,
+        persistedInDatabase: false,
+        deletable: true,
+        sourceType: "upload",
+      });
+    }
+  }
+  return results;
+}
+
+function listSiteAssetImages() {
+  const results = [];
+  const seenUrls = new Set();
+  for (const assetsDir of [
+    path.resolve(process.cwd(), "public/assets"),
+    path.resolve(process.cwd(), "dist/assets"),
+  ]) {
+    if (!fs.existsSync(assetsDir)) continue;
+    for (const entry of fs.readdirSync(assetsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(entry.name)) continue;
+      const url = `/assets/${entry.name}`;
+      if (seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      const full = path.join(assetsDir, entry.name);
+      const stat = fs.statSync(full);
+      results.push({
+        url,
+        relativePath: `assets/${entry.name}`,
+        fileName: entry.name,
+        folder: "site-assets",
+        sizeBytes: stat.size,
+        updatedAt: stat.mtime.toISOString(),
+        onDisk: true,
+        persistedInDatabase: false,
+        deletable: false,
+        sourceType: "asset",
       });
     }
   }
@@ -1434,33 +1584,52 @@ function walkUploadFiles(rootDir, currentDir = rootDir) {
 
 router.get("/uploads/list", requireAdmin(), async (_req, res) => {
   try {
-    const uploadsRoot = getUploadsDir();
     const byUrl = new Map();
-    for (const item of walkUploadFiles(uploadsRoot)) {
-      byUrl.set(item.url, item);
+    for (const root of getUploadSearchRoots()) {
+      for (const item of walkUploadFiles(root)) {
+        const prev = byUrl.get(item.url);
+        if (!prev) {
+          byUrl.set(item.url, item);
+        } else {
+          byUrl.set(item.url, {
+            ...prev,
+            sizeBytes: Math.max(prev.sizeBytes || 0, item.sizeBytes || 0),
+            onDisk: true,
+          });
+        }
+      }
     }
+
     if (isDbConfigured() && !isDbInCooldown()) {
       try {
         const ready = await ensureDatabaseSchema();
         if (ready) {
           const [rows] = await db.execute(
-            "SELECT relative_path, mime_type, size_bytes, updated_at FROM uploaded_media ORDER BY updated_at DESC LIMIT 300"
+            "SELECT relative_path, mime_type, size_bytes, updated_at FROM uploaded_media ORDER BY updated_at DESC LIMIT 500"
           );
           markDbReachable();
           for (const row of Array.isArray(rows) ? rows : []) {
             const rel = String(row.relative_path || "").replace(/^\/+/, "");
-            if (!rel || !/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(rel)) continue;
+            if (!rel || !GALLERY_IMAGE_REGEX.test(rel)) continue;
             const url = `/uploads/${rel}`;
             const updatedIso =
               row.updated_at instanceof Date
                 ? row.updated_at.toISOString()
                 : String(row.updated_at || new Date().toISOString());
             const existing = byUrl.get(url);
+            const fileName = rel.split("/").pop() || rel;
+            const folder = rel.includes("/") ? rel.split("/")[0] : "general";
             byUrl.set(url, {
               url,
+              relativePath: rel,
+              fileName,
+              folder,
               sizeBytes: Number(row.size_bytes || existing?.sizeBytes || 0),
               updatedAt: existing?.updatedAt || updatedIso,
+              onDisk: Boolean(existing?.onDisk),
               persistedInDatabase: true,
+              deletable: true,
+              sourceType: "upload",
             });
           }
         }
@@ -1468,6 +1637,13 @@ router.get("/uploads/list", requireAdmin(), async (_req, res) => {
         if (isDbConnectionError(err)) markDbUnreachable(err);
       }
     }
+
+    for (const assetItem of listSiteAssetImages()) {
+      if (!byUrl.has(assetItem.url)) {
+        byUrl.set(assetItem.url, assetItem);
+      }
+    }
+
     const files = Array.from(byUrl.values()).sort(
       (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     );
@@ -1475,12 +1651,90 @@ router.get("/uploads/list", requireAdmin(), async (_req, res) => {
       success: true,
       count: files.length,
       uploadsDir: "/uploads",
-      files: files.slice(0, 200),
+      files: files.slice(0, 500),
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
+
+async function handleDeleteUploadedMedia(req, res) {
+  const user = req.adminAuth?.user;
+  const canDeleteMedia =
+    user?.role === "super_admin" ||
+    Boolean(user?.permissions?.canEditContent) ||
+    Boolean(user?.permissions?.canEditProducts) ||
+    Boolean(user?.permissions?.canEditBanners);
+  if (!canDeleteMedia) {
+    return res.status(403).json({
+      success: false,
+      error: "Insufficient permissions to delete website gallery images.",
+    });
+  }
+
+  const rawTarget = String(
+    req.body?.url || req.body?.relativePath || req.query?.url || req.query?.relativePath || ""
+  ).trim();
+  const withoutQuery = rawTarget.split("?")[0].split("#")[0].trim();
+
+  if (!withoutQuery) {
+    return res.status(400).json({ success: false, error: "Image url or relativePath is required." });
+  }
+  if (/^\/?assets\//i.test(withoutQuery)) {
+    return res.status(400).json({
+      success: false,
+      error: "Built-in static brand assets cannot be deleted.",
+    });
+  }
+
+  const strippedUploads = withoutQuery.replace(/^\/?uploads\//i, "");
+  const relPathPosix = normalizeUploadRelativePosix(strippedUploads);
+  if (!relPathPosix) {
+    return res.status(400).json({ success: false, error: "Invalid upload image path." });
+  }
+
+  let diskDeletedCount = 0;
+  for (const root of getUploadSearchRoots()) {
+    try {
+      const targetPath = resolveSafeUploadPath(root, relPathPosix);
+      if (fs.existsSync(targetPath) && fs.statSync(targetPath).isFile()) {
+        fs.unlinkSync(targetPath);
+        diskDeletedCount += 1;
+      }
+    } catch {
+      // ignore out-of-bounds or missing root
+    }
+  }
+
+  let dbDeletedCount = 0;
+  if (isDbConfigured() && !isDbInCooldown()) {
+    try {
+      const ready = await ensureDatabaseSchema();
+      if (ready) {
+        const [result] = await db.execute(
+          "DELETE FROM uploaded_media WHERE relative_path = ?",
+          [relPathPosix]
+        );
+        markDbReachable();
+        dbDeletedCount = Number(result?.affectedRows || 0);
+      }
+    } catch (err) {
+      if (isDbConnectionError(err)) markDbUnreachable(err);
+    }
+  }
+
+  return res.json({
+    success: true,
+    deletedUrl: `/uploads/${relPathPosix}`,
+    deletedRelativePath: relPathPosix,
+    diskDeletedCount,
+    dbDeletedCount,
+  });
+}
+
+router.post("/uploads/delete", requireAdmin(), handleDeleteUploadedMedia);
+router.delete("/uploads/item", requireAdmin(), handleDeleteUploadedMedia);
+
 
 // ============================================================================
 // GENUINE LABORATORY VERIFICATION PDF REPORTS (/uploads/lab-reports)

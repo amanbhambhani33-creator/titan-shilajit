@@ -15,7 +15,12 @@ import {
   verifyEnvRootSessionToken,
 } from "../middleware/auth.js";
 import { countCustomerActiveOrders, computeOrderPricing } from "../routes/orders.js";
-import { detectImageFormatFromBytes, isValidPdfBuffer } from "../routes/store.js";
+import {
+  detectImageFormatFromBytes,
+  isValidPdfBuffer,
+  normalizeReviewDateSql,
+  resolveReviewProductId,
+} from "../routes/store.js";
 import { MASTER_PRODUCTS } from "../masterData.js";
 
 process.env.NODE_ENV = "test";
@@ -878,6 +883,191 @@ test("Store content product and CMS picture endpoints preserve distinct gallery/
     server.close();
   }
 });
+
+test("Review FK productId mapping and date normalization prevent 500 errors", async () => {
+  assert.equal(normalizeReviewDateSql("August 14, 2026"), "2026-08-14");
+  assert.equal(normalizeReviewDateSql("2026-07-19"), "2026-07-19");
+  assert.match(normalizeReviewDateSql("Recently"), /^\d{4}-\d{2}-\d{2}$/);
+
+  const validLookup = new Map([
+    ["titan-shilajit-resin", "titan-shilajit-resin"],
+    ["titan-honey-sticks-dark-chocolate", "titan-honey-sticks-dark-chocolate"],
+  ]);
+  assert.equal(resolveReviewProductId(validLookup, "titan-resin-20g"), "titan-shilajit-resin");
+  assert.equal(
+    resolveReviewProductId(validLookup, "titan-honey-chocolate"),
+    "titan-honey-sticks-dark-chocolate"
+  );
+  assert.equal(resolveReviewProductId(validLookup, "nonexistent-legacy-id"), null);
+
+  const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  process.env.ADMIN_BOOTSTRAP_PASSWORD = "TestAdminPassword_Reviews_123!";
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const { token } = createEnvRootSessionToken();
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `titan_admin_session=${token}`,
+      "X-Requested-With": "XMLHttpRequest",
+    };
+
+    const res = await fetch(`${baseUrl}/api/store-content/reviews`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        reviews: [
+          {
+            id: "rev-qa-1",
+            productId: "titan-resin-20g",
+            productName: "Titan Resin",
+            name: "Vikram",
+            location: "Delhi",
+            rating: 5,
+            review: "Excellent pure resin.",
+            verifiedPurchase: true,
+            date: "August 14, 2026",
+          },
+          {
+            id: "rev-qa-2",
+            productId: "titan-missing-deleted-id",
+            productName: "Ritual Box",
+            name: "Sameer",
+            location: "Mumbai",
+            rating: 5,
+            review: "Great quality.",
+            verifiedPurchase: true,
+            date: "Recently",
+          },
+        ],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.success, true);
+    assert.equal(body.reviews[0].productId, "titan-shilajit-resin");
+    assert.equal(body.reviews[0].date, "2026-08-14");
+    assert.equal(body.reviews[1].productId, undefined);
+    assert.match(body.reviews[1].date, /^\d{4}-\d{2}-\d{2}$/);
+  } finally {
+    if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
+    server.close();
+  }
+});
+
+test("Missing static routes (/favicon.ico, /meta.json, /assets/hero_resin_stone.png, /sitemap.xml, /a) resolve cleanly", async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const faviconRes = await fetch(`${baseUrl}/favicon.ico`);
+    assert.equal(faviconRes.status, 200);
+
+    const metaRes = await fetch(`${baseUrl}/meta.json`);
+    assert.equal(metaRes.status, 200);
+    const metaJson = await metaRes.json();
+    assert.ok(metaJson.name);
+
+    const heroRes = await fetch(`${baseUrl}/assets/hero_resin_stone.png`);
+    assert.equal(heroRes.status, 200);
+    assert.match(heroRes.headers.get("content-type") || "", /^image\/png/i);
+
+    const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200);
+    assert.match(sitemapRes.headers.get("content-type") || "", /xml/i);
+
+    const shortARes = await fetch(`${baseUrl}/a`, { redirect: "manual" });
+    assert.equal(shortARes.status, 301);
+    assert.equal(shortARes.headers.get("location"), "/");
+  } finally {
+    server.close();
+  }
+});
+
+test("Website Gallery enforces admin auth, blocks path traversal/assets deletion, and deletes uploaded files", async () => {
+  const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  process.env.ADMIN_BOOTSTRAP_PASSWORD = "TestAdminPassword_Gallery_123!";
+  const { server, baseUrl } = await startTestServer();
+  const createdUrls = [];
+  const tempFolder = `qa-gallery-${Date.now().toString(36)}`;
+  try {
+    const unauthDel = await fetch(`${baseUrl}/api/uploads/delete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "/uploads/sample.png" }),
+    });
+    assert.equal(unauthDel.status, 401);
+
+    const { token } = createEnvRootSessionToken();
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `titan_admin_session=${token}`,
+      "X-Requested-With": "XMLHttpRequest",
+    };
+
+    const traversalRes = await fetch(`${baseUrl}/api/uploads/delete`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ url: "/uploads/../../.env" }),
+    });
+    assert.equal(traversalRes.status, 400);
+
+    const assetBlockRes = await fetch(`${baseUrl}/api/uploads/delete`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ url: "/assets/hero_resin_stone.png" }),
+    });
+    assert.equal(assetBlockRes.status, 400);
+
+    const tinyPngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+    const uploadRes = await fetch(`${baseUrl}/api/upload-image`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        dataUrl: `data:image/png;base64,${tinyPngBase64}`,
+        filename: "gallery-item.png",
+        folder: tempFolder,
+      }),
+    });
+    assert.equal(uploadRes.status, 200);
+    const uploadJson = await uploadRes.json();
+    assert.ok(uploadJson.url.startsWith(`/uploads/${tempFolder}/`));
+    createdUrls.push(uploadJson.url);
+
+    const listRes = await fetch(`${baseUrl}/api/uploads/list`, { headers: adminHeaders });
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.ok(listJson.files.some((f) => f.url === uploadJson.url && f.deletable === true));
+    assert.ok(listJson.files.some((f) => f.url === "/assets/hero_resin_stone.png" && f.deletable === false));
+
+    const delRes = await fetch(`${baseUrl}/api/uploads/delete`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ url: uploadJson.url }),
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.success, true);
+    assert.ok(delJson.diskDeletedCount >= 1);
+
+    const afterGetRes = await fetch(`${baseUrl}${uploadJson.url}`);
+    assert.equal(afterGetRes.status, 404);
+  } finally {
+    if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
+    for (const dirRoot of [
+      path.resolve(process.cwd(), "public/uploads", tempFolder),
+      path.resolve(process.cwd(), "dist/uploads", tempFolder),
+    ]) {
+      try {
+        if (fs.existsSync(dirRoot)) fs.rmSync(dirRoot, { recursive: true, force: true });
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    server.close();
+  }
+});
+
 
 
 

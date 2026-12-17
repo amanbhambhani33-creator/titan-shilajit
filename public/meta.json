@@ -1,0 +1,22 @@
+{
+  "name": "Titan Shilajit",
+  "short_name": "Titan Shilajit",
+  "description": "100% Pure 16,000+ ft Himalayan Gold Grade Shilajit Resin & Honey Sticks — NABL Lab Certified (70%+ Fulvic Acid).",
+  "url": "https://srtwellbeing.com/",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#254735",
+  "background_color": "#F7F5EF",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "32x32",
+      "type": "image/x-icon"
+    },
+    {
+      "src": "/assets/titan_official_logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

@@ -47,7 +47,7 @@ export const AdminReviewsSection: React.FC<AdminReviewsSectionProps> = ({
   const [authorName, setAuthorName] = useState('');
   const [rating, setRating] = useState<number>(5);
   const [selectedProductId, setSelectedProductId] = useState<string>(
-    products[0]?.id || 'titan-resin-20g'
+    products[0]?.id || 'titan-shilajit-resin'
   );
   const [productName, setProductName] = useState<string>(
     products[0]?.name || 'Titan Pure Himalayan Shilajit Resin'
@@ -55,14 +55,7 @@ export const AdminReviewsSection: React.FC<AdminReviewsSectionProps> = ({
   const [location, setLocation] = useState('New Delhi');
   const [reviewText, setReviewText] = useState('');
   const [verifiedPurchase, setVerifiedPurchase] = useState(true);
-  const [reviewDate, setReviewDate] = useState(() => {
-    const now = new Date();
-    return now.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  });
+  const [reviewDate, setReviewDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   const handleProductSelect = (prodId: string) => {
     setSelectedProductId(prodId);

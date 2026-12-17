@@ -116,8 +116,23 @@ export function createServerApp() {
   // Restricted CORS allowlist + preflight handling
   app.use(buildCorsMiddleware());
 
-  // Global baseline API rate limit (200 requests/min/IP)
-  app.use("/api", rateLimit({ windowMs: 60_000, max: 200, keyPrefix: "global_api" }));
+  // Global API rate limit: generous headroom for legitimate traffic while protecting mutations & auth endpoints
+  const globalApiLimiter = rateLimit({ windowMs: 60_000, max: 1200, keyPrefix: "global_api" });
+  const PUBLIC_CACHEABLE_API_GETS = new Set([
+    "/health",
+    "/store-content",
+    "/store-settings",
+    "/products",
+    "/sale",
+    "/lab-reports",
+    "/push/latest",
+  ]);
+  app.use("/api", (req, res, next) => {
+    if (req.method === "GET" && PUBLIC_CACHEABLE_API_GETS.has(req.path)) {
+      return next();
+    }
+    return globalApiLimiter(req, res, next);
+  });
 
   // Route-scoped body size limits: large limit ONLY for image/lab-report upload & CMS sync, strict 256kb default elsewhere
   app.use("/api/upload-image", express.json({ limit: "25mb" }));
@@ -160,6 +175,15 @@ export function createServerApp() {
   }
   // Hydrate missing /uploads files from Hostinger MariaDB uploaded_media before 404 (never fall through to SPA HTML)
   app.use("/uploads", serveUploadedMediaFallback);
+
+  // Also ensure /assets (logos, hero_resin_stone.png, static illustrations) always resolve cleanly
+  const publicAssetsDir = path.resolve(process.cwd(), "public/assets");
+  const distAssetsDir = path.resolve(process.cwd(), "dist/assets");
+  for (const assetDir of [distAssetsDir, publicAssetsDir]) {
+    if (fs.existsSync(assetDir)) {
+      app.use("/assets", express.static(assetDir, staticUploadOpts));
+    }
+  }
 
   // Health endpoint — strictly checks Hostinger MariaDB connectivity without exposing credentials
   app.get("/api/health", async (_req, res) => {
@@ -235,6 +259,40 @@ export function createServerApp() {
     res.setHeader("Vary", "Accept");
     res.setHeader("Link", LINK_HEADER_VALUE);
     return res.status(200).send(md);
+  });
+
+  // Serve favicon.ico and meta.json cleanly across dev and production
+  app.get("/favicon.ico", (_req, res, next) => {
+    for (const candidate of [
+      path.resolve(process.cwd(), "dist/favicon.ico"),
+      path.resolve(process.cwd(), "public/favicon.ico"),
+    ]) {
+      if (fs.existsSync(candidate)) {
+        res.setHeader("Content-Type", "image/x-icon");
+        res.setHeader("Cache-Control", "public, max-age=604800");
+        return res.sendFile(candidate);
+      }
+    }
+    return next();
+  });
+
+  app.get("/meta.json", (_req, res, next) => {
+    for (const candidate of [
+      path.resolve(process.cwd(), "dist/meta.json"),
+      path.resolve(process.cwd(), "public/meta.json"),
+    ]) {
+      if (fs.existsSync(candidate)) {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        return res.sendFile(candidate);
+      }
+    }
+    return next();
+  });
+
+  // Redirect legacy short path /a cleanly to homepage (prevents 404 spikes in access logs)
+  app.get("/a", (_req, res) => {
+    return res.redirect(301, "/");
   });
 
   // Enforce RFC 8288 Link header, Accept: text/markdown negotiation, and real HTTP 404 on unknown routes
