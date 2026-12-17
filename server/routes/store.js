@@ -41,6 +41,10 @@ import {
   saveRuntimeStoreOffers,
   getRuntimeSale,
   saveRuntimeSale,
+  stripImageUrlQuery,
+  scrubImageUrlFromCmsObject,
+  scrubImageUrlFromProduct,
+  purgeImageUrlFromRuntimeStore,
 } from "../runtimeStore.js";
 import {
   computeOrderPricing,
@@ -371,17 +375,28 @@ router.get("/store-content", async (_req, res) => {
 });
 
 router.post("/store-content/save", requireAdmin("canEditContent"), async (req, res) => {
+  const rawBody = req.body && typeof req.body === "object" ? req.body : {};
   const payload =
-    req.body?.content && typeof req.body.content === "object"
-      ? req.body.content
-      : req.body || {};
-  const { products, reviews, storeOffers, ...cmsRest } = payload;
+    rawBody.content && typeof rawBody.content === "object"
+      ? rawBody.content
+      : rawBody;
+  const { products: _nestedProducts, reviews: _nestedReviews, storeOffers: nestedOffers, ...cmsRest } = payload;
+  const explicitProducts = Array.isArray(rawBody.products) ? rawBody.products : undefined;
+  const explicitReviews = Array.isArray(rawBody.reviews) ? rawBody.reviews : undefined;
+  const explicitOffers =
+    rawBody.storeOffers && typeof rawBody.storeOffers === "object"
+      ? rawBody.storeOffers
+      : nestedOffers;
+  const products = explicitProducts;
+  const reviews = explicitReviews;
+  const storeOffers = explicitOffers;
 
   if (!isDbConfigured() || isDbInCooldown()) {
     saveRuntimeContentBundle({ cmsContent: cmsRest, storeOffers, products, reviews });
     return res.json({ success: true, source: "runtime_store" });
   }
   try {
+    await ensureDatabaseSchema();
     const cleanSale = cmsRest.newYearSale
       ? sanitizeSaleConfigForStore(cmsRest.newYearSale, Array.isArray(products) ? products : undefined)
       : undefined;
@@ -439,6 +454,7 @@ router.post("/store-content/products", requireAdmin("canEditProducts"), async (r
     return res.json({ success: true, products: saved, source: "runtime_store" });
   }
   try {
+    await ensureDatabaseSchema();
     await withTransaction(async (conn) => {
       for (let i = 0; i < products.length; i++) {
         await upsertSingleProductTx(conn, products[i], i + 1);
@@ -1262,14 +1278,18 @@ async function persistUploadedMedia({ relPathPosix, mimeType, buffer, uploadedBy
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
   fs.writeFileSync(destPath, buffer);
 
-  // Also mirror into dist/uploads when production build directory exists
+  // Also mirror into public/uploads (if distinct) and dist/uploads when production build directory exists
+  const extraRoots = [path.resolve(process.cwd(), "public/uploads")];
   const distDir = path.resolve(process.cwd(), "dist");
   if (fs.existsSync(distDir)) {
+    extraRoots.push(path.resolve(distDir, "uploads"));
+  }
+  for (const extraRoot of extraRoots) {
+    if (extraRoot === uploadsRoot) continue;
     try {
-      const distUploadsRoot = path.resolve(distDir, "uploads");
-      const distDest = resolveSafeUploadPath(distUploadsRoot, relPathPosix);
-      fs.mkdirSync(path.dirname(distDest), { recursive: true });
-      fs.writeFileSync(distDest, buffer);
+      const mirrorDest = resolveSafeUploadPath(extraRoot, relPathPosix);
+      fs.mkdirSync(path.dirname(mirrorDest), { recursive: true });
+      fs.writeFileSync(mirrorDest, buffer);
     } catch {
       // non-fatal mirror error
     }
@@ -1277,23 +1297,54 @@ async function persistUploadedMedia({ relPathPosix, mimeType, buffer, uploadedBy
 
   let persistedInDatabase = false;
   if (isDbConfigured() && !isDbInCooldown()) {
+    const upsertMediaRow = async (blobBuf, blobMime) => {
+      const sha256 = crypto.createHash("sha256").update(blobBuf).digest("hex");
+      await db.execute(
+        `INSERT INTO uploaded_media (relative_path, mime_type, size_bytes, sha256, data_blob, uploaded_by)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           mime_type = VALUES(mime_type),
+           size_bytes = VALUES(size_bytes),
+           sha256 = VALUES(sha256),
+           data_blob = VALUES(data_blob),
+           uploaded_by = VALUES(uploaded_by)`,
+        [relPathPosix, blobMime, blobBuf.length, sha256, blobBuf, String(uploadedBy || "admin").slice(0, 191)]
+      );
+    };
+
     try {
       const ready = await ensureDatabaseSchema();
       if (ready) {
-        const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
-        await db.execute(
-          `INSERT INTO uploaded_media (relative_path, mime_type, size_bytes, sha256, data_blob, uploaded_by)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             mime_type = VALUES(mime_type),
-             size_bytes = VALUES(size_bytes),
-             sha256 = VALUES(sha256),
-             data_blob = VALUES(data_blob),
-             uploaded_by = VALUES(uploaded_by)`,
-          [relPathPosix, mimeType, buffer.length, sha256, buffer, String(uploadedBy || "admin").slice(0, 191)]
-        );
-        markDbReachable();
-        persistedInDatabase = true;
+        try {
+          await upsertMediaRow(buffer, mimeType);
+          markDbReachable();
+          persistedInDatabase = true;
+        } catch (insertErr) {
+          const isPacketTooLarge =
+            insertErr?.code === "ER_NET_PACKET_TOO_LARGE" ||
+            insertErr?.errno === 1153 ||
+            /max_allowed_packet|packet.*too.*large/i.test(insertErr?.message || "");
+          if (isPacketTooLarge) {
+            // Disk keeps the 100% untouched original file; DB stores a high-res backup within packet limits
+            const sharpFn = await getSharp();
+            if (sharpFn) {
+              const isPngLike = mimeType === "image/png" || mimeType === "image/webp" || mimeType === "image/avif";
+              const pipeline = sharpFn(buffer)
+                .rotate()
+                .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true });
+              const compactBuf = isPngLike
+                ? await pipeline.webp({ quality: 92 }).toBuffer()
+                : await pipeline.jpeg({ quality: 92, mozjpeg: true }).toBuffer();
+              if (compactBuf && compactBuf.length > 0 && compactBuf.length < buffer.length) {
+                await upsertMediaRow(compactBuf, isPngLike ? "image/webp" : "image/jpeg");
+                markDbReachable();
+                persistedInDatabase = true;
+              }
+            }
+          } else {
+            throw insertErr;
+          }
+        }
       }
     } catch (err) {
       if (isDbConnectionError(err)) {
@@ -1574,7 +1625,7 @@ function listSiteAssetImages() {
         updatedAt: stat.mtime.toISOString(),
         onDisk: true,
         persistedInDatabase: false,
-        deletable: false,
+        deletable: true,
         sourceType: "asset",
       });
     }
@@ -1658,6 +1709,75 @@ router.get("/uploads/list", requireAdmin(), async (_req, res) => {
   }
 });
 
+async function purgeDeletedImageUrlFromStore(deletedUrl, updatedBy = "admin") {
+  const deletedBase = stripImageUrlQuery(deletedUrl);
+  if (!deletedBase) return { scrubbedProducts: 0, scrubbedContent: false };
+
+  const runtimeResult = purgeImageUrlFromRuntimeStore(deletedBase);
+  let scrubbedProducts = runtimeResult.scrubbedProducts;
+  let scrubbedContent = runtimeResult.scrubbedContent;
+
+  if (!isDbConfigured() || isDbInCooldown()) {
+    return { scrubbedProducts, scrubbedContent };
+  }
+
+  try {
+    const ready = await ensureDatabaseSchema();
+    if (!ready) return { scrubbedProducts, scrubbedContent };
+
+    const likePattern = `${deletedBase}?%`;
+    await db.execute(
+      "DELETE FROM product_images WHERE image_path = ? OR image_path LIKE ?",
+      [deletedBase, likePattern]
+    );
+    await db.execute(
+      "UPDATE product_variants SET image_path = '' WHERE image_path = ? OR image_path LIKE ?",
+      [deletedBase, likePattern]
+    );
+
+    const dbProducts = await fetchAllProductsFromDb({ includeInactive: true });
+    const changedProducts = [];
+    dbProducts.forEach((p, idx) => {
+      const scrubbed = scrubImageUrlFromProduct(p, deletedBase);
+      if (scrubbed.changed) {
+        changedProducts.push({ product: scrubbed.product, sortOrder: idx + 1 });
+      }
+    });
+
+    if (changedProducts.length > 0) {
+      await withTransaction(async (conn) => {
+        for (const entry of changedProducts) {
+          await upsertSingleProductTx(conn, entry.product, entry.sortOrder);
+        }
+      });
+      scrubbedProducts = Math.max(scrubbedProducts, changedProducts.length);
+    }
+
+    const cms = await getSetting("cms_page_content", null);
+    if (cms && typeof cms === "object") {
+      const cmsRes = scrubImageUrlFromCmsObject(cms, deletedBase);
+      if (cmsRes.changed) {
+        await setSetting("cms_page_content", cmsRes.next, updatedBy);
+        scrubbedContent = true;
+      }
+    }
+
+    const sale = await getSetting("new_year_sale", null);
+    if (sale && typeof sale === "object") {
+      const saleRes = scrubImageUrlFromCmsObject(sale, deletedBase);
+      if (saleRes.changed) {
+        await setSetting("new_year_sale", saleRes.next, updatedBy);
+        scrubbedContent = true;
+      }
+    }
+    markDbReachable();
+  } catch (err) {
+    if (isDbConnectionError(err)) markDbUnreachable(err);
+  }
+
+  return { scrubbedProducts, scrubbedContent };
+}
+
 async function handleDeleteUploadedMedia(req, res) {
   const user = req.adminAuth?.user;
   const canDeleteMedia =
@@ -1675,21 +1795,85 @@ async function handleDeleteUploadedMedia(req, res) {
   const rawTarget = String(
     req.body?.url || req.body?.relativePath || req.query?.url || req.query?.relativePath || ""
   ).trim();
-  const withoutQuery = rawTarget.split("?")[0].split("#")[0].trim();
+  const withoutQuery = stripImageUrlQuery(rawTarget);
 
   if (!withoutQuery) {
     return res.status(400).json({ success: false, error: "Image url or relativePath is required." });
   }
+
+  const updatedBy = req.adminAuth?.user?.email || "admin";
+
+  // Case 1: Built-in or custom /assets/<filename> static image
   if (/^\/?assets\//i.test(withoutQuery)) {
-    return res.status(400).json({
-      success: false,
-      error: "Built-in static brand assets cannot be deleted.",
+    let decodedAsset = withoutQuery;
+    try {
+      decodedAsset = decodeURIComponent(withoutQuery);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid asset image path." });
+    }
+    if (decodedAsset.includes("\0") || decodedAsset.includes("\\")) {
+      return res.status(400).json({ success: false, error: "Invalid asset image path." });
+    }
+    const strippedAsset = decodedAsset.replace(/^\/?assets\//i, "");
+    if (!/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp|gif|avif|ico)$/i.test(strippedAsset) || strippedAsset.startsWith(".")) {
+      return res.status(400).json({ success: false, error: "Invalid asset image filename." });
+    }
+
+    let diskDeletedCount = 0;
+    for (const assetsDir of [
+      path.resolve(process.cwd(), "public/assets"),
+      path.resolve(process.cwd(), "dist/assets"),
+    ]) {
+      try {
+        const targetAssetPath = resolveSafeUploadPath(assetsDir, strippedAsset);
+        if (fs.existsSync(targetAssetPath) && fs.statSync(targetAssetPath).isFile()) {
+          fs.unlinkSync(targetAssetPath);
+          diskDeletedCount += 1;
+        }
+      } catch {
+        // ignore missing directory
+      }
+    }
+
+    const canonicalAssetUrl = `/assets/${strippedAsset}`;
+    const scrubResult = await purgeDeletedImageUrlFromStore(canonicalAssetUrl, updatedBy);
+    return res.json({
+      success: true,
+      deletedUrl: canonicalAssetUrl,
+      deletedRelativePath: `assets/${strippedAsset}`,
+      sourceType: "asset",
+      diskDeletedCount,
+      dbDeletedCount: 0,
+      ...scrubResult,
     });
   }
 
+  // Case 2: External URL reference tracked in Website Gallery -> purge references from store
+  if (/^https?:\/\//i.test(withoutQuery)) {
+    try {
+      const parsedUrl = new URL(withoutQuery);
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        return res.status(400).json({ success: false, error: "Invalid external image URL." });
+      }
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid external image URL." });
+    }
+    const scrubResult = await purgeDeletedImageUrlFromStore(withoutQuery, updatedBy);
+    return res.json({
+      success: true,
+      deletedUrl: withoutQuery,
+      deletedRelativePath: withoutQuery,
+      sourceType: "external",
+      diskDeletedCount: 0,
+      dbDeletedCount: 0,
+      ...scrubResult,
+    });
+  }
+
+  // Case 3: Uploaded file under /uploads/...
   const strippedUploads = withoutQuery.replace(/^\/?uploads\//i, "");
   const relPathPosix = normalizeUploadRelativePosix(strippedUploads);
-  if (!relPathPosix) {
+  if (!relPathPosix || !GALLERY_IMAGE_REGEX.test(relPathPosix)) {
     return res.status(400).json({ success: false, error: "Invalid upload image path." });
   }
 
@@ -1723,12 +1907,17 @@ async function handleDeleteUploadedMedia(req, res) {
     }
   }
 
+  const deletedUploadUrl = `/uploads/${relPathPosix}`;
+  const scrubResult = await purgeDeletedImageUrlFromStore(deletedUploadUrl, updatedBy);
+
   return res.json({
     success: true,
-    deletedUrl: `/uploads/${relPathPosix}`,
+    deletedUrl: deletedUploadUrl,
     deletedRelativePath: relPathPosix,
+    sourceType: "upload",
     diskDeletedCount,
     dbDeletedCount,
+    ...scrubResult,
   });
 }
 

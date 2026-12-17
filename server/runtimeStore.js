@@ -171,21 +171,28 @@ function findMasterProduct(idOrSlug) {
 }
 
 export function resolveTrialImageForProduct(productId, catalogProducts = MASTER_PRODUCTS) {
-  const prod =
-    catalogProducts.find((p) => p.id === productId || p.slug === productId) ||
-    findMasterProduct(productId);
-  if (!prod) return "";
+  const catalogProd = catalogProducts.find((p) => p.id === productId || p.slug === productId);
   const master = findMasterProduct(productId);
+  const prod = catalogProd || master;
+  if (!prod) return "";
   const trialPack = prod.packs?.find((pk) => pk.id === "trial") || prod.packs?.[0];
-  const candidates = [
-    prod.homepageImages?.trialImage,
-    trialPack?.image,
-    prod.images?.[1],
-    prod.image,
-    prod.images?.[0],
-    master?.homepageImages?.trialImage,
-    master?.image,
-  ];
+  const candidates = catalogProd
+    ? [
+        prod.homepageImages?.trialImage,
+        trialPack?.image,
+        prod.images?.[1],
+        prod.image,
+        prod.images?.[0],
+      ]
+    : [
+        prod.homepageImages?.trialImage,
+        trialPack?.image,
+        prod.images?.[1],
+        prod.image,
+        prod.images?.[0],
+        master?.homepageImages?.trialImage,
+        master?.image,
+      ];
   for (const c of candidates) {
     const clean = normalizeServerImagePath(c);
     if (clean && !isUnusableImageUrl(clean)) return clean;
@@ -427,14 +434,31 @@ export function saveRuntimeProducts(nextProducts) {
 
 export function upsertRuntimeProduct(productPayload) {
   const state = readRuntimeState();
-  const sanitized = sanitizeSingleProductForStore({
-    ...productPayload,
-    id: String(productPayload.id || productPayload.slug || `prod-${crypto.randomUUID()}`).trim(),
-    slug: String(productPayload.slug || productPayload.id || "").trim(),
-  });
-  const idx = state.products.findIndex(
-    (p) => p.id === sanitized.id || (sanitized.slug && p.slug === sanitized.slug)
-  );
+  const lookupId = String(productPayload.id || productPayload.slug || "").trim();
+  const idx = lookupId
+    ? state.products.findIndex((p) => p.id === lookupId || (p.slug && p.slug === lookupId))
+    : -1;
+  const existing = idx >= 0 ? state.products[idx] : null;
+  const merged = existing
+    ? {
+        ...existing,
+        ...productPayload,
+        id: existing.id,
+        slug: String(productPayload.slug || existing.slug || existing.id).trim(),
+        images: productPayload.images !== undefined ? productPayload.images : existing.images,
+        packs: productPayload.packs !== undefined ? productPayload.packs : existing.packs,
+        homepageImages:
+          productPayload.homepageImages !== undefined
+            ? { ...(existing.homepageImages || {}), ...productPayload.homepageImages }
+            : existing.homepageImages,
+      }
+    : {
+        ...productPayload,
+        id: String(productPayload.id || productPayload.slug || `prod-${crypto.randomUUID()}`).trim(),
+        slug: String(productPayload.slug || productPayload.id || "").trim(),
+      };
+
+  const sanitized = sanitizeSingleProductForStore(merged);
   if (idx >= 0) {
     state.products[idx] = { ...state.products[idx], ...sanitized };
   } else {
@@ -536,3 +560,163 @@ export function addRuntimeReview(review) {
   writeRuntimeState(state);
   return review;
 }
+
+export function stripImageUrlQuery(rawUrl) {
+  return String(rawUrl || "").split("?")[0].split("#")[0].trim();
+}
+
+export function matchesDeletedImageUrl(candidateUrl, deletedBaseUrl) {
+  const cleanCandidate = stripImageUrlQuery(normalizeServerImagePath(candidateUrl || ""));
+  const cleanTarget = stripImageUrlQuery(normalizeServerImagePath(deletedBaseUrl || ""));
+  if (!cleanCandidate || !cleanTarget) return false;
+  return cleanCandidate === cleanTarget;
+}
+
+export function scrubImageUrlFromCmsObject(cmsObj, deletedBaseUrl) {
+  if (!cmsObj || typeof cmsObj !== "object") return { next: cmsObj, changed: false };
+  let changed = false;
+
+  const scrubVal = (val) => {
+    if (typeof val === "string" && matchesDeletedImageUrl(val, deletedBaseUrl)) {
+      changed = true;
+      return "";
+    }
+    return val;
+  };
+
+  const walk = (node) => {
+    if (Array.isArray(node)) {
+      return node.map((item) => walk(item));
+    }
+    if (node && typeof node === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (typeof v === "string") {
+          out[k] = scrubVal(v);
+        } else if (Array.isArray(v) && (k === "galleryImages" || k === "images")) {
+          const nextArr = v.filter((u) => {
+            if (typeof u === "string" && matchesDeletedImageUrl(u, deletedBaseUrl)) {
+              changed = true;
+              return false;
+            }
+            return true;
+          });
+          out[k] = nextArr;
+        } else {
+          out[k] = walk(v);
+        }
+      }
+      return out;
+    }
+    return node;
+  };
+
+  const next = walk(cmsObj);
+  return { next, changed };
+}
+
+export function scrubImageUrlFromProduct(product, deletedBaseUrl) {
+  if (!product || typeof product !== "object") return { product, changed: false };
+  let changed = false;
+
+  const existingImages = Array.isArray(product.images) ? product.images : [];
+  const nextImages = existingImages.filter((u) => {
+    if (matchesDeletedImageUrl(u, deletedBaseUrl)) {
+      changed = true;
+      return false;
+    }
+    return true;
+  });
+
+  let nextCover = String(product.image || "");
+  if (matchesDeletedImageUrl(nextCover, deletedBaseUrl)) {
+    changed = true;
+    nextCover = nextImages[0] || "";
+  }
+
+  const nextPacks = Array.isArray(product.packs)
+    ? product.packs.map((pk) => {
+        if (pk && matchesDeletedImageUrl(pk.image, deletedBaseUrl)) {
+          changed = true;
+          return { ...pk, image: nextCover || "" };
+        }
+        return pk;
+      })
+    : [];
+
+  const hp = product.homepageImages && typeof product.homepageImages === "object"
+    ? { ...product.homepageImages }
+    : {};
+  if (matchesDeletedImageUrl(hp.coverImage, deletedBaseUrl)) {
+    changed = true;
+    hp.coverImage = nextCover;
+  }
+  if (matchesDeletedImageUrl(hp.trialImage, deletedBaseUrl)) {
+    changed = true;
+    hp.trialImage = nextPacks[0]?.image || nextCover || "";
+  }
+  if (matchesDeletedImageUrl(hp.popularImage, deletedBaseUrl)) {
+    changed = true;
+    hp.popularImage = nextPacks[1]?.image || nextCover || "";
+  }
+  if (Array.isArray(hp.galleryImages)) {
+    const filteredHpGallery = hp.galleryImages.filter((u) => {
+      if (matchesDeletedImageUrl(u, deletedBaseUrl)) {
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+    hp.galleryImages = filteredHpGallery;
+  }
+
+  if (!changed) return { product, changed: false };
+
+  return {
+    changed: true,
+    product: {
+      ...product,
+      image: nextCover,
+      images: nextImages,
+      packs: nextPacks,
+      homepageImages: hp,
+    },
+  };
+}
+
+export function purgeImageUrlFromRuntimeStore(targetUrl) {
+  const deletedBaseUrl = stripImageUrlQuery(normalizeServerImagePath(targetUrl || ""));
+  if (!deletedBaseUrl) return { scrubbedProducts: 0, scrubbedContent: false };
+
+  const state = readRuntimeState();
+  let scrubbedProducts = 0;
+  let scrubbedContent = false;
+
+  state.products = (Array.isArray(state.products) ? state.products : []).map((p) => {
+    const res = scrubImageUrlFromProduct(p, deletedBaseUrl);
+    if (res.changed) scrubbedProducts += 1;
+    return res.product;
+  });
+
+  if (state.newYearSale && typeof state.newYearSale === "object") {
+    const saleRes = scrubImageUrlFromCmsObject(state.newYearSale, deletedBaseUrl);
+    if (saleRes.changed) {
+      state.newYearSale = saleRes.next;
+      scrubbedContent = true;
+    }
+  }
+
+  if (state.cmsContent && typeof state.cmsContent === "object") {
+    const cmsRes = scrubImageUrlFromCmsObject(state.cmsContent, deletedBaseUrl);
+    if (cmsRes.changed) {
+      state.cmsContent = cmsRes.next;
+      scrubbedContent = true;
+    }
+  }
+
+  if (scrubbedProducts > 0 || scrubbedContent) {
+    writeRuntimeState(state);
+  }
+  return { scrubbedProducts, scrubbedContent };
+}
+

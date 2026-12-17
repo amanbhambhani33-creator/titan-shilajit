@@ -834,49 +834,77 @@ function sanitizeProductsImages(items: Product[]): Product[] {
   if (!Array.isArray(items)) return [];
   return items.map((p) => {
     const def = DEFAULT_PRODUCTS.find((d) => d.id === p.id || d.slug === p.slug);
-    let cleanImgs = (p.images || [])
+    const hadExplicitImagesArray = Array.isArray(p.images);
+    const rawImagesList = hadExplicitImagesArray ? p.images : [];
+    const hadBrokenLegacyUrl =
+      isBrokenOrExpiredImageUrl(p.image) ||
+      rawImagesList.some((img) => isBrokenOrExpiredImageUrl(typeof img === 'string' ? img : ''));
+
+    let cleanImgs = rawImagesList
       .map((img) => normalizeImageUrl(typeof img === 'string' ? img : ''))
       .filter(Boolean);
 
-    // If cleanImgs is empty but p.image is valid, use it
     const explicitCover = p.image ? normalizeImageUrl(p.image) : '';
+    const hpCover = p.homepageImages?.coverImage ? normalizeImageUrl(p.homepageImages.coverImage) : '';
+
     if (cleanImgs.length === 0 && explicitCover) {
       cleanImgs = [explicitCover];
     }
 
-    // Fallback strictly to this same product's authentic defaults when empty
-    if (cleanImgs.length === 0 && def && Array.isArray(def.images) && def.images.length > 0) {
+    // Fallback to product defaults only when image list was missing or broken legacy CDN URLs were purged
+    if (
+      cleanImgs.length === 0 &&
+      !explicitCover &&
+      !hpCover &&
+      (!hadExplicitImagesArray || hadBrokenLegacyUrl) &&
+      def &&
+      Array.isArray(def.images) &&
+      def.images.length > 0
+    ) {
       cleanImgs = [...def.images];
     }
 
-    const hpCover = p.homepageImages?.coverImage ? normalizeImageUrl(p.homepageImages.coverImage) : '';
-    const primaryImg = hpCover || explicitCover || cleanImgs[0] || def?.image || '';
+    const primaryImg =
+      explicitCover ||
+      hpCover ||
+      cleanImgs[0] ||
+      ((!hadExplicitImagesArray || hadBrokenLegacyUrl) ? def?.image || '' : '');
+
     if (primaryImg && cleanImgs[0] !== primaryImg) {
       cleanImgs = [primaryImg, ...cleanImgs.filter((img) => img !== primaryImg)];
     }
 
-    const hpTrial = p.homepageImages?.trialImage
+    const explicitHpTrial = p.homepageImages?.trialImage
       ? normalizeImageUrl(p.homepageImages.trialImage)
-      : def?.homepageImages?.trialImage || '';
-    const hpPopular = p.homepageImages?.popularImage
+      : '';
+    const explicitHpPopular = p.homepageImages?.popularImage
       ? normalizeImageUrl(p.homepageImages.popularImage)
-      : def?.homepageImages?.popularImage || '';
+      : '';
 
     const cleanPacks = (p.packs || []).map((pk, idx) => {
-      let pkImg = typeof pk.image === 'string' ? normalizeImageUrl(pk.image) : '';
+      const pkImg = typeof pk.image === 'string' ? normalizeImageUrl(pk.image) : '';
       const defPk = def?.packs?.find((dp) => dp.id === pk.id) || def?.packs?.[idx];
       const isTrial = pk.id === 'trial' || idx === 0;
       const isPopular = pk.id === 'popular' || pk.isPopular || idx === 1;
-      if (isTrial && hpTrial) {
-        pkImg = hpTrial;
-      } else if (isPopular && hpPopular) {
-        pkImg = hpPopular;
-      }
+      const hpRoleImg = isTrial ? explicitHpTrial : isPopular ? explicitHpPopular : '';
+      const defFallback =
+        !hadExplicitImagesArray || isBrokenOrExpiredImageUrl(pk.image) ? defPk?.image || '' : '';
       return {
         ...pk,
-        image: pkImg || defPk?.image || primaryImg,
+        image: pkImg || hpRoleImg || defFallback || primaryImg,
       };
     });
+
+    const resolvedTrialImg =
+      cleanPacks[0]?.image ||
+      explicitHpTrial ||
+      (!hadExplicitImagesArray ? def?.homepageImages?.trialImage || '' : '') ||
+      primaryImg;
+    const resolvedPopularImg =
+      cleanPacks[1]?.image ||
+      explicitHpPopular ||
+      (!hadExplicitImagesArray ? def?.homepageImages?.popularImage || '' : '') ||
+      primaryImg;
 
     const syncedSafety =
       p.safetyNotes !== undefined
@@ -894,9 +922,9 @@ function sanitizeProductsImages(items: Product[]): Product[] {
       returnPolicy: syncedSafety,
       homepageImages: {
         ...(p.homepageImages || {}),
-        coverImage: hpCover || primaryImg,
-        trialImage: hpTrial || cleanPacks[0]?.image || primaryImg,
-        popularImage: hpPopular || cleanPacks[1]?.image || primaryImg,
+        coverImage: primaryImg,
+        trialImage: resolvedTrialImg,
+        popularImage: resolvedPopularImg,
         galleryImages: cleanImgs,
       },
       usage: Array.isArray(p.usage) ? p.usage : (def?.usage || []),
@@ -1080,6 +1108,7 @@ function addDeletedProductId(id: string) {
       const clean = sanitizeProductsImages(active);
       if (canApplyProducts) {
         cleanServerProducts = clean;
+        productsRef.current = clean;
         setProducts((prev) => (JSON.stringify(prev) === JSON.stringify(clean) ? prev : clean));
         try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean)); } catch {}
       }
@@ -1123,16 +1152,23 @@ function addDeletedProductId(id: string) {
 
       const productListForSale = cleanServerProducts.length > 0 ? cleanServerProducts : DEFAULT_PRODUCTS;
 
+      const {
+        products: _discardedProducts,
+        reviews: _discardedReviews,
+        storeOffers: _discardedOffers,
+        ...cmsPayloadOnly
+      } = data.content as Record<string, any>;
+
       setContent((prev) => ({
         ...prev,
-        ...data.content,
+        ...cmsPayloadOnly,
         logo: sanitizeBrandLogo({
           ...(prev.logo || {}),
-          ...(data.content.logo || {}),
+          ...(cmsPayloadOnly.logo || {}),
         }),
         hero: {
           ...prev.hero,
-          ...(data.content.hero || {}),
+          ...(cmsPayloadOnly.hero || {}),
         },
         footer: {
           ...prev.footer,
@@ -1288,10 +1324,16 @@ function addDeletedProductId(id: string) {
     lastLocalContentSaveTimeRef.current = Date.now();
     let success = false;
     try {
+      const {
+        products: _p,
+        reviews: _r,
+        storeOffers: _o,
+        ...cmsOnly
+      } = newContent as PageContentConfig & { products?: unknown; reviews?: unknown; storeOffers?: unknown };
       const res = await authFetch('/api/store-content/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: newContent }),
+        body: JSON.stringify({ content: cmsOnly }),
       });
       if (res.ok) success = true;
     } catch {}
@@ -1330,31 +1372,69 @@ function addDeletedProductId(id: string) {
   const saveAllToFirebase = async (): Promise<boolean> => {
     lastLocalSaveTimeRef.current = Date.now();
     lastLocalContentSaveTimeRef.current = Date.now();
-    let success = false;
+    let productsOk = false;
+    let contentOk = false;
+    let reviewsOk = false;
     try {
-      const responses = await Promise.all([
-        authFetch('/api/store-content/save', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: contentRef.current }),
-        }),
-        authFetch('/api/store-content/products', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ products: productsRef.current }),
-        }),
-        authFetch('/api/store-content/reviews', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reviews }),
-        }),
-      ]);
-      if (responses.some((r) => r.ok)) {
-        success = true;
+      // Persist products sequentially first so store-runtime.json never encounters concurrent read-modify-write races
+      const prodRes = await authFetch('/api/store-content/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ products: productsRef.current }),
+      });
+      if (prodRes.ok) {
+        productsOk = true;
+        const prodJson = await prodRes.json().catch(() => null);
+        if (Array.isArray(prodJson?.products) && prodJson.products.length > 0) {
+          const sanitized = sanitizeProductsImages(prodJson.products);
+          productsRef.current = sanitized;
+          setProducts(sanitized);
+          try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(sanitized)); } catch {}
+        }
       }
+
+      const syncedHomepageProducts: Record<string, HomepageProductImageConfig> = {
+        ...(contentRef.current.homepageProducts || {}),
+      };
+      for (const p of productsRef.current) {
+        if (p?.id && p.homepageImages) {
+          syncedHomepageProducts[p.id] = p.homepageImages;
+        }
+      }
+      const {
+        products: _p,
+        reviews: _r,
+        storeOffers: _o,
+        ...strippedContent
+      } = contentRef.current as PageContentConfig & { products?: unknown; reviews?: unknown; storeOffers?: unknown };
+      const alignedContent: PageContentConfig = {
+        ...strippedContent,
+        homepageProducts: syncedHomepageProducts,
+        newYearSale: strippedContent.newYearSale
+          ? normalizeNewYearSaleConfig(strippedContent.newYearSale, productsRef.current)
+          : strippedContent.newYearSale,
+      };
+      contentRef.current = alignedContent;
+      setContent(alignedContent);
+      try { localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(alignedContent)); } catch {}
+
+      const saveRes = await authFetch('/api/store-content/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: alignedContent }),
+      });
+      if (saveRes.ok) contentOk = true;
+
+      const revRes = await authFetch('/api/store-content/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviews }),
+      });
+      if (revRes.ok) reviewsOk = true;
     } catch {}
 
-    if (success) {
+    const allOk = productsOk && contentOk && reviewsOk;
+    if (allOk) {
       lastLocalSaveTimeRef.current = Date.now();
       lastLocalContentSaveTimeRef.current = Date.now();
       setIsFirebaseSynced(true);
@@ -1362,7 +1442,7 @@ function addDeletedProductId(id: string) {
       setLastSyncTime(nowStr);
       try { localStorage.setItem(LAST_SYNC_STORAGE_KEY, nowStr); } catch {}
     }
-    return success;
+    return allOk;
   };
 
   const refreshReviews = async (): Promise<boolean> => {
@@ -1608,12 +1688,25 @@ function addDeletedProductId(id: string) {
     setProducts(updated);
     try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated)); } catch {}
 
-    // Keep any non-custom New Year Sale item photo aligned with updated trial picture
+    // Keep mirrored homepageProducts map & New Year Sale trial photos aligned with product edits
     lastLocalSaleSaveTimeRef.current = Date.now();
+    lastLocalContentSaveTimeRef.current = Date.now();
+    const updatedTarget = updated.find((u) => u.id === id);
     setContent((prev) => {
-      if (!prev.newYearSale) return prev;
-      const syncedSale = normalizeNewYearSaleConfig(prev.newYearSale, updated);
-      const nextContent = { ...prev, newYearSale: syncedSale };
+      const nextHomepageProducts = updatedTarget?.homepageImages
+        ? {
+            ...(prev.homepageProducts || {}),
+            [id]: updatedTarget.homepageImages,
+          }
+        : prev.homepageProducts;
+      const nextSale = prev.newYearSale
+        ? normalizeNewYearSaleConfig(prev.newYearSale, updated)
+        : prev.newYearSale;
+      const nextContent: PageContentConfig = {
+        ...prev,
+        homepageProducts: nextHomepageProducts,
+        newYearSale: nextSale,
+      };
       contentRef.current = nextContent;
       try { localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(nextContent)); } catch {}
       return nextContent;

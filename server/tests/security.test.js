@@ -982,12 +982,14 @@ test("Missing static routes (/favicon.ico, /meta.json, /assets/hero_resin_stone.
   }
 });
 
-test("Website Gallery enforces admin auth, blocks path traversal/assets deletion, and deletes uploaded files", async () => {
+test("Website Gallery enforces admin auth, blocks path traversal, allows permanent deletion of any image, and scrubs product references", async () => {
   const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
   process.env.ADMIN_BOOTSTRAP_PASSWORD = "TestAdminPassword_Gallery_123!";
   const { server, baseUrl } = await startTestServer();
-  const createdUrls = [];
   const tempFolder = `qa-gallery-${Date.now().toString(36)}`;
+  const tempAssetName = `qa-temp-asset-${Date.now().toString(36)}.png`;
+  const tempAssetPublicPath = path.resolve(process.cwd(), "public/assets", tempAssetName);
+
   try {
     const unauthDel = await fetch(`${baseUrl}/api/uploads/delete`, {
       method: "POST",
@@ -1010,12 +1012,19 @@ test("Website Gallery enforces admin auth, blocks path traversal/assets deletion
     });
     assert.equal(traversalRes.status, 400);
 
-    const assetBlockRes = await fetch(`${baseUrl}/api/uploads/delete`, {
+    const assetTraversalRes = await fetch(`${baseUrl}/api/uploads/delete`, {
       method: "POST",
       headers: adminHeaders,
-      body: JSON.stringify({ url: "/assets/hero_resin_stone.png" }),
+      body: JSON.stringify({ url: "/assets/../../package.json" }),
     });
-    assert.equal(assetBlockRes.status, 400);
+    assert.equal(assetTraversalRes.status, 400);
+
+    const badExtAssetRes = await fetch(`${baseUrl}/api/uploads/delete`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ url: "/assets/bad-script.js" }),
+    });
+    assert.equal(badExtAssetRes.status, 400);
 
     const tinyPngBase64 =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
@@ -1031,26 +1040,192 @@ test("Website Gallery enforces admin auth, blocks path traversal/assets deletion
     assert.equal(uploadRes.status, 200);
     const uploadJson = await uploadRes.json();
     assert.ok(uploadJson.url.startsWith(`/uploads/${tempFolder}/`));
-    createdUrls.push(uploadJson.url);
+
+    // Attach uploaded URL onto a live product before deleting from Gallery
+    const initialStoreRes = await fetch(`${baseUrl}/api/store-content`);
+    assert.equal(initialStoreRes.status, 200);
+    const initialStoreJson = await initialStoreRes.json();
+    const updatedProducts = (initialStoreJson.products || []).map((p, idx) =>
+      idx === 0
+        ? {
+            ...p,
+            image: uploadJson.url,
+            images: [uploadJson.url, ...(p.images || []).filter((u) => u !== uploadJson.url)],
+            homepageImages: {
+              ...(p.homepageImages || {}),
+              coverImage: uploadJson.url,
+              galleryImages: [uploadJson.url, ...(p.images || []).filter((u) => u !== uploadJson.url)],
+            },
+          }
+        : p
+    );
+    const saveProdRes = await fetch(`${baseUrl}/api/store-content/products`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ products: updatedProducts }),
+    });
+    assert.equal(saveProdRes.status, 200);
+
+    // Create a temporary /assets image to verify asset deletion permanently without touching shipped files
+    fs.mkdirSync(path.dirname(tempAssetPublicPath), { recursive: true });
+    fs.writeFileSync(tempAssetPublicPath, Buffer.from(tinyPngBase64, "base64"));
 
     const listRes = await fetch(`${baseUrl}/api/uploads/list`, { headers: adminHeaders });
     assert.equal(listRes.status, 200);
     const listJson = await listRes.json();
     assert.ok(listJson.files.some((f) => f.url === uploadJson.url && f.deletable === true));
-    assert.ok(listJson.files.some((f) => f.url === "/assets/hero_resin_stone.png" && f.deletable === false));
+    assert.ok(listJson.files.some((f) => f.url === `/assets/${tempAssetName}` && f.deletable === true));
 
-    const delRes = await fetch(`${baseUrl}/api/uploads/delete`, {
+    const delUploadRes = await fetch(`${baseUrl}/api/uploads/delete`, {
       method: "POST",
       headers: adminHeaders,
       body: JSON.stringify({ url: uploadJson.url }),
     });
-    assert.equal(delRes.status, 200);
-    const delJson = await delRes.json();
-    assert.equal(delJson.success, true);
-    assert.ok(delJson.diskDeletedCount >= 1);
+    assert.equal(delUploadRes.status, 200);
+    const delUploadJson = await delUploadRes.json();
+    assert.equal(delUploadJson.success, true);
+    assert.ok(delUploadJson.diskDeletedCount >= 1);
+    assert.ok(delUploadJson.scrubbedProducts >= 1);
 
-    const afterGetRes = await fetch(`${baseUrl}${uploadJson.url}`);
-    assert.equal(afterGetRes.status, 404);
+    const afterGetUploadRes = await fetch(`${baseUrl}${uploadJson.url}`);
+    assert.equal(afterGetUploadRes.status, 404);
+
+    // Confirm deleted image URL was also permanently scrubbed from live store products
+    const postDeleteStoreRes = await fetch(`${baseUrl}/api/store-content`);
+    assert.equal(postDeleteStoreRes.status, 200);
+    const postDeleteStoreJson = await postDeleteStoreRes.json();
+    const firstProdAfter = postDeleteStoreJson.products?.[0];
+    assert.notEqual(firstProdAfter?.image, uploadJson.url);
+    assert.ok(!(firstProdAfter?.images || []).includes(uploadJson.url));
+
+    // Delete temporary asset from /assets/ permanently
+    const delAssetRes = await fetch(`${baseUrl}/api/uploads/delete`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ url: `/assets/${tempAssetName}` }),
+    });
+    assert.equal(delAssetRes.status, 200);
+    const delAssetJson = await delAssetRes.json();
+    assert.equal(delAssetJson.success, true);
+    assert.ok(delAssetJson.diskDeletedCount >= 1);
+    assert.equal(fs.existsSync(tempAssetPublicPath), false);
+  } finally {
+    if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
+    for (const targetPath of [
+      path.resolve(process.cwd(), "public/uploads", tempFolder),
+      path.resolve(process.cwd(), "dist/uploads", tempFolder),
+      tempAssetPublicPath,
+    ]) {
+      try {
+        if (fs.existsSync(targetPath)) fs.rmSync(targetPath, { recursive: true, force: true });
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    server.close();
+  }
+});
+
+test("Product uploaded cover, gallery, and pack images survive sequential Save + Sync persistence without reverting", async () => {
+  const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  process.env.ADMIN_BOOTSTRAP_PASSWORD = "TestAdminPassword_ProdSync_123!";
+  const { server, baseUrl } = await startTestServer();
+  const tempFolder = `qa-prodsync-${Date.now().toString(36)}`;
+
+  try {
+    const { token } = createEnvRootSessionToken();
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `titan_admin_session=${token}`,
+      "X-Requested-With": "XMLHttpRequest",
+    };
+
+    const tinyPngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+    const uploadCoverRes = await fetch(`${baseUrl}/api/upload-image`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        dataUrl: `data:image/png;base64,${tinyPngBase64}`,
+        filename: "custom-cover.png",
+        folder: tempFolder,
+      }),
+    });
+    assert.equal(uploadCoverRes.status, 200);
+    const uploadCover = await uploadCoverRes.json();
+
+    const uploadPackRes = await fetch(`${baseUrl}/api/upload-image`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        dataUrl: `data:image/png;base64,${tinyPngBase64}`,
+        filename: "custom-trial-pack.png",
+        folder: tempFolder,
+      }),
+    });
+    assert.equal(uploadPackRes.status, 200);
+    const uploadPack = await uploadPackRes.json();
+
+    const storeRes = await fetch(`${baseUrl}/api/store-content`);
+    const storeJson = await storeRes.json();
+    const targetProd = storeJson.products.find((p) => p.id === "titan-shilajit-resin") || storeJson.products[0];
+
+    const editedPacks = (targetProd.packs || []).map((pk, idx) =>
+      idx === 0 ? { ...pk, image: uploadPack.url } : pk
+    );
+    const editedProducts = storeJson.products.map((p) =>
+      p.id === targetProd.id
+        ? {
+            ...p,
+            image: uploadCover.url,
+            images: [uploadCover.url, uploadPack.url],
+            packs: editedPacks,
+            homepageImages: {
+              ...(p.homepageImages || {}),
+              coverImage: uploadCover.url,
+              trialImage: uploadPack.url,
+              galleryImages: [uploadCover.url, uploadPack.url],
+            },
+          }
+        : p
+    );
+
+    const prodSaveRes = await fetch(`${baseUrl}/api/store-content/products`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ products: editedProducts }),
+    });
+    assert.equal(prodSaveRes.status, 200);
+    const prodSaveJson = await prodSaveRes.json();
+    assert.equal(prodSaveJson.success, true);
+
+    const cmsSaveRes = await fetch(`${baseUrl}/api/store-content/save`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        content: {
+          ...(storeJson.content || {}),
+          homepageProducts: {
+            ...((storeJson.content || {}).homepageProducts || {}),
+            [targetProd.id]: {
+              coverImage: uploadCover.url,
+              trialImage: uploadPack.url,
+              galleryImages: [uploadCover.url, uploadPack.url],
+            },
+          },
+        },
+      }),
+    });
+    assert.equal(cmsSaveRes.status, 200);
+
+    const afterSyncStoreRes = await fetch(`${baseUrl}/api/store-content`);
+    assert.equal(afterSyncStoreRes.status, 200);
+    const afterSyncJson = await afterSyncStoreRes.json();
+    const persisted = afterSyncJson.products.find((p) => p.id === targetProd.id);
+    assert.equal(persisted.image, uploadCover.url);
+    assert.equal(persisted.packs[0].image, uploadPack.url);
+    assert.deepEqual(persisted.images.slice(0, 2), [uploadCover.url, uploadPack.url]);
   } finally {
     if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
     else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
@@ -1067,6 +1242,7 @@ test("Website Gallery enforces admin auth, blocks path traversal/assets deletion
     server.close();
   }
 });
+
 
 
 

@@ -191,7 +191,7 @@ export const AdminGallerySection: React.FC<AdminGallerySectionProps> = ({
         updatedAt: f.updatedAt || new Date().toISOString(),
         onDisk: f.onDisk !== false,
         persistedInDatabase: Boolean(f.persistedInDatabase),
-        deletable: f.deletable !== false && f.sourceType !== 'asset',
+        deletable: true,
         sourceType: f.sourceType === 'asset' ? 'asset' : 'upload',
         usedIn: usageMap.get(baseUrl) || [],
       });
@@ -210,9 +210,9 @@ export const AdminGallerySection: React.FC<AdminGallerySectionProps> = ({
         folder: isAssetUrl ? 'site-assets' : isUploadUrl ? 'missing-upload' : 'external',
         sizeBytes: 0,
         updatedAt: '',
-        onDisk: !isUploadUrl,
+        onDisk: !isUploadUrl && !isAssetUrl,
         persistedInDatabase: false,
-        deletable: false,
+        deletable: true,
         sourceType: isAssetUrl ? 'asset' : isUploadUrl ? 'missing-upload' : 'external',
         usedIn: places,
       });
@@ -307,7 +307,6 @@ export const AdminGallerySection: React.FC<AdminGallerySectionProps> = ({
   };
 
   const handleDeleteConfirmed = async (item: GalleryMediaItem) => {
-    if (!item.deletable) return;
     setDeletingUrl(item.url);
     try {
       const res = await authFetch('/api/uploads/delete', {
@@ -324,12 +323,15 @@ export const AdminGallerySection: React.FC<AdminGallerySectionProps> = ({
         if (previewItem && stripVersionQuery(previewItem.url) === stripVersionQuery(item.url)) {
           setPreviewItem(null);
         }
+        const scrubbedSummary =
+          Number(data.scrubbedProducts || 0) > 0 || data.scrubbedContent
+            ? ' and removed its active references from products/pages'
+            : '';
         showToast(
-          item.usedIn.length > 0
-            ? `Deleted ${item.fileName} from Hostinger storage. Remember to replace it where used (${item.usedIn[0]}).`
-            : `Deleted ${item.fileName} permanently from Hostinger storage & MariaDB.`
+          `Permanently deleted ${item.fileName} from Hostinger storage & MariaDB${scrubbedSummary}.`
         );
         if (onRefreshStore) await onRefreshStore();
+        await loadGalleryFiles();
       } else {
         showToast(data?.error || 'Could not delete image.');
       }
@@ -646,24 +648,15 @@ export const AdminGallerySection: React.FC<AdminGallerySectionProps> = ({
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
 
-                    {item.deletable ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteItem(item)}
-                        disabled={isDeleting}
-                        className="py-1.5 px-2.5 rounded-xs bg-red-600 text-white text-[11px] font-bold uppercase tracking-wider hover:bg-red-700 disabled:opacity-50 flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        <span>Delete</span>
-                      </button>
-                    ) : (
-                      <span
-                        title="Built-in brand asset cannot be deleted"
-                        className="py-1.5 px-2 rounded-xs bg-[#10110F]/5 text-[#6B706B] text-[10px] font-semibold uppercase"
-                      >
-                        Protected
-                      </span>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteItem(item)}
+                      disabled={isDeleting}
+                      className="py-1.5 px-2.5 rounded-xs bg-red-600 text-white text-[11px] font-bold uppercase tracking-wider hover:bg-red-700 disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Delete</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -683,11 +676,11 @@ export const AdminGallerySection: React.FC<AdminGallerySectionProps> = ({
               <div>
                 <h3 className="text-base font-bold text-[#10110F]">Delete Image Permanently?</h3>
                 <p className="text-xs text-[#6B706B] mt-1">
-                  This removes{' '}
+                  This permanently deletes{' '}
                   <span className="font-mono font-semibold text-[#10110F]">
                     {confirmDeleteItem.fileName}
                   </span>{' '}
-                  from Hostinger server disk and MariaDB storage.
+                  from Hostinger server storage, MariaDB database, and any linked product or page references.
                 </p>
               </div>
             </div>

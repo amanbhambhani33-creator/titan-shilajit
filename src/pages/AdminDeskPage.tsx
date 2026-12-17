@@ -2171,10 +2171,30 @@ export const AdminDeskPage: React.FC = () => {
                           cleanImgs.push(coverUrl);
                         }
                       }
+                      const oldPrimary = prev.image || prev.images?.[0] || '';
+                      const currentPacks =
+                        prev.packs && prev.packs.length > 0
+                          ? prev.packs
+                          : getProductPacks(prev);
+                      const updatedPacks = currentPacks.map((pack) => {
+                        const wasUsingPrimary = !pack.image || pack.image === oldPrimary;
+                        return {
+                          ...pack,
+                          image: wasUsingPrimary ? coverUrl : pack.image,
+                        };
+                      });
                       return {
                         ...prev,
                         image: coverUrl,
                         images: cleanImgs,
+                        packs: updatedPacks,
+                        homepageImages: {
+                          ...(prev.homepageImages || {}),
+                          coverImage: coverUrl,
+                          trialImage: updatedPacks[0]?.image || coverUrl,
+                          popularImage: updatedPacks[1]?.image || coverUrl,
+                          galleryImages: cleanImgs,
+                        },
                       };
                     });
                   }}
@@ -2183,7 +2203,7 @@ export const AdminDeskPage: React.FC = () => {
                     const newPrimary = cleanImgs[0] || '';
                     setEditingProduct((prev) => {
                       if (!prev) return prev;
-                      const oldPrimary = prev.images?.[0] || '';
+                      const oldPrimary = prev.image || prev.images?.[0] || '';
                       const currentPacks =
                         prev.packs && prev.packs.length > 0
                           ? prev.packs
@@ -2200,6 +2220,13 @@ export const AdminDeskPage: React.FC = () => {
                         image: newPrimary,
                         images: cleanImgs,
                         packs: updatedPacks,
+                        homepageImages: {
+                          ...(prev.homepageImages || {}),
+                          coverImage: newPrimary,
+                          trialImage: updatedPacks[0]?.image || newPrimary,
+                          popularImage: updatedPacks[1]?.image || newPrimary,
+                          galleryImages: cleanImgs,
+                        },
                       };
                     });
                   }}
@@ -2333,7 +2360,21 @@ export const AdminDeskPage: React.FC = () => {
                                           if (prevPacks[safeActiveIdx]) {
                                             prevPacks[safeActiveIdx] = { ...prevPacks[safeActiveIdx], image: cleanImg };
                                           }
-                                          return { ...prev, packs: prevPacks };
+                                          const prevHp = prev.homepageImages || {
+                                            coverImage: prev.image || prev.images?.[0] || cleanImg,
+                                            trialImage: prevPacks[0]?.image || prev.image || '',
+                                            popularImage: prevPacks[1]?.image || prev.image || '',
+                                            galleryImages: prev.images || [],
+                                          };
+                                          return {
+                                            ...prev,
+                                            packs: prevPacks,
+                                            homepageImages: {
+                                              ...prevHp,
+                                              trialImage: safeActiveIdx === 0 ? cleanImg : (prevPacks[0]?.image || prevHp.trialImage),
+                                              popularImage: safeActiveIdx === 1 ? cleanImg : (prevPacks[1]?.image || prevHp.popularImage),
+                                            },
+                                          };
                                         });
                                       }}
                                       className={`w-11 h-11 rounded-xs border-2 overflow-hidden relative cursor-pointer p-0.5 transition-all ${
@@ -2406,7 +2447,21 @@ export const AdminDeskPage: React.FC = () => {
                                         image: res.url,
                                       };
                                     }
-                                    return { ...prev, packs: prevPacks };
+                                    const prevHp = prev.homepageImages || {
+                                      coverImage: prev.image || prev.images?.[0] || res.url,
+                                      trialImage: prevPacks[0]?.image || prev.image || '',
+                                      popularImage: prevPacks[1]?.image || prev.image || '',
+                                      galleryImages: prev.images || [],
+                                    };
+                                    return {
+                                      ...prev,
+                                      packs: prevPacks,
+                                      homepageImages: {
+                                        ...prevHp,
+                                        trialImage: safeActiveIdx === 0 ? res.url : (prevPacks[0]?.image || prevHp.trialImage),
+                                        popularImage: safeActiveIdx === 1 ? res.url : (prevPacks[1]?.image || prevHp.popularImage),
+                                      },
+                                    };
                                   });
                                   showToast(`Original-quality pack picture uploaded (${res.url}). Click Save Changes to publish.`);
                                 } else {
@@ -3221,7 +3276,21 @@ export const AdminDeskPage: React.FC = () => {
                                       if (current[pIdx]) {
                                         current[pIdx] = { ...current[pIdx], image: res.url };
                                       }
-                                      return { ...prev, packs: current };
+                                      const prevHp = prev.homepageImages || {
+                                        coverImage: prev.image || prev.images?.[0] || res.url,
+                                        trialImage: current[0]?.image || prev.image || '',
+                                        popularImage: current[1]?.image || prev.image || '',
+                                        galleryImages: prev.images || [],
+                                      };
+                                      return {
+                                        ...prev,
+                                        packs: current,
+                                        homepageImages: {
+                                          ...prevHp,
+                                          trialImage: pIdx === 0 ? res.url : (current[0]?.image || prevHp.trialImage),
+                                          popularImage: pIdx === 1 ? res.url : (current[1]?.image || prevHp.popularImage),
+                                        },
+                                      };
                                     });
                                     showToast(`Size picture uploaded in original quality (${res.url})`);
                                   } else {

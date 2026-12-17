@@ -90,13 +90,10 @@ export function mapDbProductRow(row, variants = [], images = []) {
     : [];
 
   const coverUrl = normalizeRelativeImagePath(storedHp.coverImage || bannerImg || storedGallery[0] || galleryList[0] || "");
-  const trialUrl = normalizeRelativeImagePath(storedHp.trialImage || trialImg || productVariants[0]?.image || "");
-  const popularUrl = normalizeRelativeImagePath(storedHp.popularImage || popularImg || productVariants[1]?.image || "");
+  const trialUrl = normalizeRelativeImagePath(productVariants[0]?.image || storedHp.trialImage || trialImg || coverUrl || "");
+  const popularUrl = normalizeRelativeImagePath(productVariants[1]?.image || storedHp.popularImage || popularImg || coverUrl || "");
 
-  const effectiveGalleryBase =
-    hasStoredGallery && storedGallery.length > 0
-      ? storedGallery
-      : galleryList;
+  const effectiveGalleryBase = hasStoredGallery ? storedGallery : galleryList;
   const effectiveGallery = coverUrl
     ? [coverUrl, ...effectiveGalleryBase.filter((u) => u !== coverUrl)]
     : effectiveGalleryBase;
