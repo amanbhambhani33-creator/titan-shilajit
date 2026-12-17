@@ -5,16 +5,14 @@ import {
   Check,
   RotateCcw,
   Sparkles,
-  Link as LinkIcon,
   Eye,
   Sliders,
   Type,
   ShieldCheck,
-  Zap,
 } from 'lucide-react';
 import { useStoreContent, DEFAULT_BRAND_LOGO, PERMANENT_OFFICIAL_LOGO_URL } from '../context/StoreContentContext';
 import { BrandLogoConfig } from '../types';
-import { normalizeImageUrl, handleImageError, downloadAndCacheImageUrl } from '../utils/imageUrl';
+import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
 import { authFetch } from '../utils/authSession';
 
 interface AdminBrandLogoSectionProps {
@@ -108,44 +106,6 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
       reader.readAsDataURL(file);
     } catch (err: any) {
       setUploadError(err?.message || 'Failed to read image file');
-      setIsUploading(false);
-    }
-  };
-
-  // Paste from clipboard
-  const handlePasteClipboard = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text && (text.startsWith('http') || text.startsWith('/') || text.startsWith('data:image'))) {
-        setImageUrl(text.trim());
-        setUseCustomImage(true);
-        onToast('Logo URL pasted from clipboard!');
-      } else {
-        onToast('Clipboard does not contain a valid image URL');
-      }
-    } catch {
-      onToast('Please paste the logo URL directly into the input');
-    }
-  };
-
-  // Download and cache external logo URL to server storage
-  const handleCacheLogoUrl = async () => {
-    if (!imageUrl || (!imageUrl.startsWith('http://') && !imageUrl.startsWith('https://'))) {
-      return;
-    }
-    setIsUploading(true);
-    try {
-      const res = await downloadAndCacheImageUrl(imageUrl, 'brand-logo');
-      if (res.success && res.url) {
-        setImageUrl(res.url);
-        updateBrandLogo({ imageUrl: res.url, useCustomImage: true });
-        onToast('Logo image downloaded and saved to server storage permanently!');
-      } else {
-        onToast('Using direct logo URL with automatic proxy fallback.');
-      }
-    } catch {
-      onToast('Using direct logo URL with automatic proxy fallback.');
-    } finally {
       setIsUploading(false);
     }
   };
@@ -434,30 +394,12 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
             </label>
           </div>
 
-          {/* Logo URL Input */}
+          {/* Upload New Logo Button */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
-              Logo Image URL / Path
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={imageUrl}
-                onChange={(e) => {
-                  setImageUrl(e.target.value);
-                  setUseCustomImage(true);
-                }}
-                placeholder="e.g. https://... or /uploads/..."
-                className="flex-1 px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm font-mono"
-              />
-              <button
-                type="button"
-                onClick={handlePasteClipboard}
-                title="Paste image URL from clipboard"
-                className="px-3 py-2 bg-[#F7F3E8] hover:bg-[#10110F] hover:text-[#F7F3E8] text-[#10110F] border border-[#10110F]/20 rounded-xs text-xs font-bold transition-colors cursor-pointer"
-              >
-                Paste
-              </button>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F]">
+                Upload Custom Logo Image
+              </label>
               {imageUrl && (
                 <button
                   type="button"
@@ -467,34 +409,12 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
                     onToast('Custom logo image cleared! Using clean typography wordmark.');
                   }}
                   title="Remove logo image and use typography wordmark"
-                  className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xs text-xs font-bold transition-colors cursor-pointer"
+                  className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xs text-[11px] font-bold transition-colors cursor-pointer"
                 >
-                  Clear
-                </button>
-              )}
-              {imageUrl && (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) && (
-                <button
-                  type="button"
-                  disabled={isUploading}
-                  onClick={handleCacheLogoUrl}
-                  title="Download and permanently store image on server storage (/uploads/...)"
-                  className="px-3 py-2 bg-[#183D27] hover:bg-black text-[#D4B66A] rounded-xs text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>Save to Server</span>
+                  Clear Logo Image
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-[#66704B] mt-1">
-              Supports any image URL (Cloudinary, Imgur, S3, CDN) or upload a file directly below.
-            </p>
-          </div>
-
-          {/* Upload New Logo Button */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
-              Upload New Logo Image
-            </label>
             <label className="flex items-center justify-center gap-2 w-full px-4 py-3 border-2 border-dashed border-[#183D27]/40 hover:border-[#183D27] rounded-xs bg-[#F7F3E8]/60 hover:bg-[#F7F3E8] transition-colors cursor-pointer text-xs font-bold text-[#183D27]">
               <Upload className="w-4 h-4 text-[#D4B66A]" />
               <span>{isUploading ? 'Uploading Image to Server...' : 'Choose Logo Image File (PNG / SVG / JPG)'}</span>
@@ -506,6 +426,11 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
                 className="hidden"
               />
             </label>
+            {imageUrl && (
+              <p className="text-[10px] text-emerald-700 font-semibold mt-1 break-all">
+                ✓ Uploaded logo active: {imageUrl}
+              </p>
+            )}
             {uploadError && (
               <p className="text-xs text-red-600 mt-1">{uploadError}</p>
             )}

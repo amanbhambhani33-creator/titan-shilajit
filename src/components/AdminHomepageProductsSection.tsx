@@ -19,7 +19,6 @@ import {
   ChevronRight,
   X,
   Layers,
-  HardDrive,
 } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
 import { Product, HomepageProductImageConfig } from '../types';
@@ -27,11 +26,8 @@ import {
   normalizeImageUrl,
   handleImageError,
   uploadImageDataUrlToHostinger,
-  downloadAndCacheImageUrl,
   prepareCrispImageDataUrl,
-  isExpiredSocialCdnUrl,
 } from '../utils/imageUrl';
-import { GoogleDriveImagePickerModal } from './GoogleDriveImagePickerModal';
 
 interface AdminHomepageProductsSectionProps {
   onSuccessToast?: (msg: string) => void;
@@ -52,10 +48,8 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
   const [popularPic, setPopularPic] = useState('');
   const [customBadge, setCustomBadge] = useState('');
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
-  const [newImageUrl, setNewImageUrl] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
-  const [driveTarget, setDriveTarget] = useState<'cover' | 'trial' | 'popular' | 'gallery' | null>(null);
 
   // File upload input refs
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -82,7 +76,6 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
     setPopularPic(hp.popularImage || product.packs?.[1]?.image || product.packs?.find((pk) => pk.isPopular)?.image || '');
     setCustomBadge(hp.customBadge || '');
     setGalleryImages(Array.isArray(hp.galleryImages) ? [...hp.galleryImages] : []);
-    setNewImageUrl('');
     setJustSaved(false);
   };
 
@@ -112,7 +105,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
 
       if (!uploaded.storedOnHostinger || !uploaded.url) {
         onSuccessToast?.(
-          uploaded.error || 'Upload to Hostinger failed. Please verify admin session and try again.'
+          uploaded.error || 'Upload to server failed. Please verify admin session and try again.'
         );
         return;
       }
@@ -129,51 +122,6 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
     } finally {
       setIsSaving(false);
     }
-  };
-
-  // Cache external URL onto Hostinger /uploads disk
-  const handleCacheTargetToHostinger = async (
-    url: string,
-    target: 'cover' | 'trial' | 'popular'
-  ) => {
-    if (!editingProduct || !url || (!url.startsWith('http://') && !url.startsWith('https://'))) return;
-    setIsSaving(true);
-    try {
-      const folder = `products/${editingProduct.slug || editingProduct.id}`;
-      const res = await downloadAndCacheImageUrl(url, `${editingProduct.slug || 'product'}-${target}`, folder);
-      if (res.success && res.url) {
-        if (target === 'cover') setCoverPic(res.url);
-        else if (target === 'trial') setTrialPic(res.url);
-        else setPopularPic(res.url);
-        onSuccessToast?.(`Held copy on Hostinger (${res.url})!`);
-      } else {
-        onSuccessToast?.(res.error || 'Could not cache URL on Hostinger.');
-      }
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  // Add new image URL to homepage gallery (optionally caching to Hostinger)
-  const handleAddImageUrl = async (cacheToHostinger = false) => {
-    const raw = newImageUrl.trim();
-    if (!raw) return;
-    let finalUrl = normalizeImageUrl(raw);
-    if (cacheToHostinger && editingProduct && (finalUrl.startsWith('http://') || finalUrl.startsWith('https://'))) {
-      setIsSaving(true);
-      const res = await downloadAndCacheImageUrl(
-        finalUrl,
-        `${editingProduct.slug || 'product'}-gallery`,
-        `products/${editingProduct.slug || editingProduct.id}`
-      );
-      setIsSaving(false);
-      if (res.success && res.url) {
-        finalUrl = res.url;
-        onSuccessToast?.(`Saved URL image onto Hostinger (${finalUrl})`);
-      }
-    }
-    setGalleryImages((prev) => [...prev, finalUrl]);
-    setNewImageUrl('');
   };
 
   // Remove gallery image
@@ -275,7 +223,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
             Homepage Product Pictures Controller
           </h3>
           <p className="text-xs sm:text-sm text-[#EEE8D7]/80 leading-relaxed font-light">
-            Configure custom <strong>Cover Pic</strong>, <strong>Trial Pic</strong>, <strong>Popular Picture Value</strong>, and additional <strong>Image URLs</strong> exclusively for the homepage showcase.
+            Upload custom <strong>Cover Pic</strong>, <strong>Trial Pic</strong>, <strong>Popular Picture Value</strong>, and additional <strong>Gallery Photos</strong> directly for the homepage showcase.
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[#D4B66A]">
             <span className="inline-flex items-center gap-1.5 bg-black/40 px-2.5 py-1 rounded-xs border border-[#B88A32]/30 font-medium">
@@ -575,18 +523,10 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     <button
                       type="button"
                       onClick={() => coverFileInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27]/10 hover:bg-[#183D27] text-[#183D27] hover:text-[#F7F3E8] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
                     >
-                      <Upload className="w-3 h-3" />
-                      <span>Upload File</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDriveTarget('cover')}
-                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
-                    >
-                      <HardDrive className="w-3 h-3" />
-                      <span>Google Drive</span>
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Cover Image</span>
                     </button>
                   </div>
                 </div>
@@ -611,39 +551,30 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     )}
                   </div>
 
-                  {/* Input & Presets */}
-                  <div className="sm:col-span-9 space-y-2">
-                    <label className="block text-[11px] font-bold text-[#10110F] uppercase tracking-wider">
-                      Cover Image URL
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={coverPic}
-                        onChange={(e) => setCoverPic(e.target.value)}
-                        placeholder="Paste cover pic URL (https://... or /uploads/...)"
-                        className="flex-1 px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
-                      />
-                      {coverPic.startsWith('http') && (
+                  {/* Status & Pack Presets */}
+                  <div className="sm:col-span-9 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => coverFileInputRef.current?.click()}
+                        className="px-3.5 py-2 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] text-[#10110F] hover:text-[#F7F3E8] border border-[#10110F]/20 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{coverPic ? 'Replace Cover File' : 'Choose Image File'}</span>
+                      </button>
+                      {coverPic && (
                         <button
                           type="button"
-                          disabled={isSaving}
-                          onClick={() => handleCacheTargetToHostinger(coverPic, 'cover')}
-                          className="px-2.5 py-1.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
-                          title="Download and hold permanently on Hostinger /uploads"
+                          onClick={() => setCoverPic('')}
+                          className="px-2.5 py-2 rounded-xs border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold cursor-pointer"
                         >
-                          Hold on Hostinger
+                          Clear
                         </button>
                       )}
                     </div>
-                    {coverPic.startsWith('/uploads/') && (
-                      <span className="inline-block text-[10px] font-semibold text-emerald-700">
-                        ✓ Held on Hostinger: {coverPic}
-                      </span>
-                    )}
-                    {isExpiredSocialCdnUrl(coverPic) && (
-                      <span className="block text-[10px] font-semibold text-amber-800">
-                        Social CDN links expire quickly. Please upload the image file directly.
+                    {coverPic && (
+                      <span className="inline-block text-[10px] font-semibold text-emerald-700 break-all">
+                        ✓ Active image: {coverPic}
                       </span>
                     )}
 
@@ -679,7 +610,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                   <div>
                     <span className="text-xs font-bold uppercase tracking-wider text-[#10110F] flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5 text-[#183D27]" />
-                      <span>2. Trial Pic (tria pic - Starter / Hover Picture)</span>
+                      <span>2. Trial Pic (Starter / Hover Picture)</span>
                     </span>
                     <span className="text-[11px] text-[#66704B] block font-light">
                       Shown when customer views the trial/starter pack or on secondary hover on the homepage.
@@ -697,18 +628,10 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     <button
                       type="button"
                       onClick={() => trialFileInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27]/10 hover:bg-[#183D27] text-[#183D27] hover:text-[#F7F3E8] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
                     >
-                      <Upload className="w-3 h-3" />
-                      <span>Upload File</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDriveTarget('trial')}
-                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
-                    >
-                      <HardDrive className="w-3 h-3" />
-                      <span>Google Drive</span>
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Trial Pic</span>
                     </button>
                   </div>
                 </div>
@@ -732,49 +655,42 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     )}
                   </div>
 
-                  {/* Input */}
-                  <div className="sm:col-span-9 space-y-2">
-                    <label className="block text-[11px] font-bold text-[#10110F] uppercase tracking-wider">
-                      Trial Pic Image URL
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={trialPic}
-                        onChange={(e) => setTrialPic(e.target.value)}
-                        placeholder="Paste trial pic URL (e.g. 20g single jar or starter pack)"
-                        className="flex-1 px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
-                      />
-                      {trialPic.startsWith('http') && (
+                  {/* Upload Trigger & Status */}
+                  <div className="sm:col-span-9 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => trialFileInputRef.current?.click()}
+                        className="px-3.5 py-2 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] text-[#10110F] hover:text-[#F7F3E8] border border-[#10110F]/20 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{trialPic ? 'Replace Trial Image' : 'Choose Trial Image'}</span>
+                      </button>
+                      {trialPic && (
                         <button
                           type="button"
-                          disabled={isSaving}
-                          onClick={() => handleCacheTargetToHostinger(trialPic, 'trial')}
-                          className="px-2.5 py-1.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
-                          title="Download and hold permanently on Hostinger /uploads"
+                          onClick={() => setTrialPic('')}
+                          className="px-2.5 py-2 rounded-xs border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold cursor-pointer"
                         >
-                          Hold on Hostinger
+                          Clear
                         </button>
                       )}
                     </div>
-                    {trialPic.startsWith('/uploads/') && (
-                      <span className="inline-block text-[10px] font-semibold text-emerald-700">
-                        ✓ Held on Hostinger: {trialPic}
-                      </span>
-                    )}
-                    {isExpiredSocialCdnUrl(trialPic) && (
-                      <span className="block text-[10px] font-semibold text-amber-800">
-                        Social CDN links expire quickly. Please upload the image file directly.
+                    {trialPic && (
+                      <span className="inline-block text-[10px] font-semibold text-emerald-700 break-all">
+                        ✓ Active image: {trialPic}
                       </span>
                     )}
                     {editingProduct.packs?.[0] && (
-                      <button
-                        type="button"
-                        onClick={() => setTrialPic(editingProduct.packs![0].image)}
-                        className="text-[10px] text-[#183D27] hover:underline font-bold"
-                      >
-                        Use Store Trial Pack Image ({editingProduct.packs[0].name})
-                      </button>
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setTrialPic(editingProduct.packs![0].image)}
+                          className="text-[10px] text-[#183D27] hover:underline font-bold cursor-pointer"
+                        >
+                          Use Store Trial Pack Image ({editingProduct.packs[0].name})
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -806,18 +722,10 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     <button
                       type="button"
                       onClick={() => popularFileInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27]/10 hover:bg-[#183D27] text-[#183D27] hover:text-[#F7F3E8] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
                     >
-                      <Upload className="w-3 h-3" />
-                      <span>Upload File</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDriveTarget('popular')}
-                      className="px-2.5 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
-                    >
-                      <HardDrive className="w-3 h-3" />
-                      <span>Google Drive</span>
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Popular Pic</span>
                     </button>
                   </div>
                 </div>
@@ -842,98 +750,63 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     )}
                   </div>
 
-                  {/* Input */}
-                  <div className="sm:col-span-9 space-y-2">
-                    <label className="block text-[11px] font-bold text-[#10110F] uppercase tracking-wider">
-                      Popular Picture URL
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={popularPic}
-                        onChange={(e) => setPopularPic(e.target.value)}
-                        placeholder="Paste popular picture URL (e.g. 2-pack bundle or gold jar)"
-                        className="flex-1 px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs font-mono focus:border-[#183D27]"
-                      />
-                      {popularPic.startsWith('http') && (
+                  {/* Upload Trigger & Status */}
+                  <div className="sm:col-span-9 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => popularFileInputRef.current?.click()}
+                        className="px-3.5 py-2 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] text-[#10110F] hover:text-[#F7F3E8] border border-[#10110F]/20 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{popularPic ? 'Replace Popular Image' : 'Choose Popular Image'}</span>
+                      </button>
+                      {popularPic && (
                         <button
                           type="button"
-                          disabled={isSaving}
-                          onClick={() => handleCacheTargetToHostinger(popularPic, 'popular')}
-                          className="px-2.5 py-1.5 rounded-xs bg-[#183D27] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
-                          title="Download and hold permanently on Hostinger /uploads"
+                          onClick={() => setPopularPic('')}
+                          className="px-2.5 py-2 rounded-xs border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold cursor-pointer"
                         >
-                          Hold on Hostinger
+                          Clear
                         </button>
                       )}
                     </div>
-                    {popularPic.startsWith('/uploads/') && (
-                      <span className="inline-block text-[10px] font-semibold text-emerald-700">
-                        ✓ Held on Hostinger: {popularPic}
+                    {popularPic && (
+                      <span className="inline-block text-[10px] font-semibold text-emerald-700 break-all">
+                        ✓ Active image: {popularPic}
                       </span>
                     )}
                     {editingProduct.packs?.[1] && (
-                      <button
-                        type="button"
-                        onClick={() => setPopularPic(editingProduct.packs![1].image)}
-                        className="text-[10px] text-[#183D27] hover:underline font-bold"
-                      >
-                        Use Store Popular Pack Image ({editingProduct.packs[1].name})
-                      </button>
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setPopularPic(editingProduct.packs![1].image)}
+                          className="text-[10px] text-[#183D27] hover:underline font-bold cursor-pointer"
+                        >
+                          Use Store Popular Pack Image ({editingProduct.packs[1].name})
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
               </div>
 
               {/* ------------------------------------------------------------- */}
-              {/* 4. ADD IMAGE URL OPTION (add image url option) */}
+              {/* 4. ADDITIONAL HOMEPAGE GALLERY (UPLOAD ONLY) */}
               {/* ------------------------------------------------------------- */}
               <div className="p-4 sm:p-5 rounded-xs border border-[#10110F]/15 bg-white space-y-4">
-                <div className="border-b border-[#10110F]/10 pb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#10110F] flex items-center gap-1.5">
-                    <Plus className="w-3.5 h-3.5 text-[#183D27]" />
-                    <span>4. Add Image URL Option (Additional Homepage Gallery)</span>
-                  </span>
-                  <span className="text-[11px] text-[#66704B] block font-light">
-                    Add extra image URLs to be available in the homepage product details preview.
-                  </span>
-                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#10110F]/10 pb-2">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#10110F] flex items-center gap-1.5">
+                      <Plus className="w-3.5 h-3.5 text-[#183D27]" />
+                      <span>4. Additional Homepage Gallery Photos</span>
+                    </span>
+                    <span className="text-[11px] text-[#66704B] block font-light">
+                      Upload extra gallery photos to display in the homepage product details preview.
+                    </span>
+                  </div>
 
-                {/* Add Input Bar */}
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="url"
-                    value={newImageUrl}
-                    onChange={(e) => setNewImageUrl(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddImageUrl();
-                      }
-                    }}
-                    placeholder="https://... or /uploads/... (Paste image URL)"
-                    className="flex-1 px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs font-mono"
-                  />
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => handleAddImageUrl(false)}
-                      className="px-4 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-50"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-[#D4B66A]" />
-                      <span>Add Image URL</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => handleAddImageUrl(true)}
-                      className="px-3.5 py-2.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-50"
-                      title="Download image URL and store on Hostinger /uploads"
-                    >
-                      <span>Add &amp; Hold</span>
-                    </button>
-
+                  <div>
                     <input
                       type="file"
                       ref={galleryFileInputRef}
@@ -943,21 +816,12 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                     />
                     <button
                       type="button"
+                      disabled={isSaving}
                       onClick={() => galleryFileInputRef.current?.click()}
-                      className="px-3 py-2.5 rounded-xs border border-[#10110F]/20 hover:bg-[#F7F3E8] text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0"
-                      title="Upload from device"
+                      className="px-4 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Upload</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDriveTarget('gallery')}
-                      className="px-3 py-2.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
-                      title="Choose from Google Drive or upload photo to Drive"
-                    >
-                      <HardDrive className="w-3.5 h-3.5" />
-                      <span>Drive</span>
+                      <span>Upload Gallery Photo</span>
                     </button>
                   </div>
                 </div>
@@ -992,7 +856,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
                   </div>
                 ) : (
                   <div className="text-center py-4 text-xs text-[#66704B] font-light border border-dashed border-[#10110F]/15 rounded-xs">
-                    No additional homepage gallery images added yet. Paste a URL above and tap "Add Image URL".
+                    No additional homepage gallery images uploaded yet. Click &ldquo;Upload Gallery Photo&rdquo; above.
                   </div>
                 )}
               </div>
@@ -1073,33 +937,6 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
         </div>
       )}
 
-      {editingProduct && (
-        <GoogleDriveImagePickerModal
-          isOpen={driveTarget !== null}
-          onClose={() => setDriveTarget(null)}
-          maxSelect={driveTarget === 'gallery' ? 6 : 1}
-          uploadFolder={`products/${editingProduct.slug || editingProduct.id}`}
-          title={
-            driveTarget === 'cover'
-              ? `Google Drive: Cover Pic for ${editingProduct.name}`
-              : driveTarget === 'trial'
-              ? `Google Drive: Trial Pic for ${editingProduct.name}`
-              : driveTarget === 'popular'
-              ? `Google Drive: Popular Pic for ${editingProduct.name}`
-              : `Google Drive: Gallery Pictures for ${editingProduct.name}`
-          }
-          onSuccessToast={onSuccessToast}
-          onSelectUrls={(urls) => {
-            if (urls.length === 0) return;
-            if (driveTarget === 'cover') setCoverPic(urls[0]);
-            else if (driveTarget === 'trial') setTrialPic(urls[0]);
-            else if (driveTarget === 'popular') setPopularPic(urls[0]);
-            else if (driveTarget === 'gallery') {
-              setGalleryImages((prev) => [...prev, ...urls]);
-            }
-          }}
-        />
-      )}
     </div>
   );
 };

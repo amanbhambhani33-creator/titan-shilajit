@@ -12,7 +12,7 @@ async function startDevOrProdServer() {
     process.env.NODE_ENV !== "production" &&
     (!fs.existsSync(distIndex) || process.env.NODE_ENV === "development");
 
-  if (isDevServer && !process.env.VERCEL) {
+  if (isDevServer) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -30,8 +30,6 @@ async function startDevOrProdServer() {
   });
 }
 
-if (!process.env.VERCEL) {
-  startDevOrProdServer();
-}
+startDevOrProdServer();
 
 export default app;

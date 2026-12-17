@@ -16,9 +16,8 @@ import {
   Layers,
   Smartphone,
   Upload,
-  HardDrive,
-  Zap,
   Loader2,
+  X,
 } from 'lucide-react';
 import { HeroBannerConfig, DEFAULT_HERO_PICTURES } from '../context/StoreContentContext';
 import { HeroSlideImage } from '../types';
@@ -27,9 +26,7 @@ import {
   handleImageError,
   prepareCrispImageDataUrl,
   uploadImageDataUrlToHostinger,
-  downloadAndCacheImageUrl,
 } from '../utils/imageUrl';
-import { GoogleDriveImagePickerModal } from './GoogleDriveImagePickerModal';
 
 interface AdminPictureTransitionSectionProps {
   hero: HeroBannerConfig;
@@ -93,10 +90,6 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
   const [newLink, setNewLink] = useState('/shop');
   const [showAddForm, setShowAddForm] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
-  const [driveBannerTarget, setDriveBannerTarget] = useState<{
-    mode: 'new-desktop' | 'new-mobile' | 'slide-desktop' | 'slide-mobile';
-    slideId?: string;
-  } | null>(null);
 
   const autoplayInterval = hero.autoplayInterval || 7500;
   const transitionEffect = hero.transitionEffect || 'fade';
@@ -141,7 +134,7 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
   const handleAddNewSlide = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUrl.trim()) {
-      showToast('Please enter an image URL.');
+      showToast('Please upload a desktop banner image first.');
       return;
     }
 
@@ -217,32 +210,7 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
       } else if (target.mode === 'slide-mobile' && target.slideId) {
         handleUpdateSlide(target.slideId, { mobileImageUrl: uploaded.url });
       }
-      showToast('High-resolution banner uploaded to Hostinger (/uploads/banners/...). Click Save to Cloud!');
-    } finally {
-      setIsUploadingBanner(false);
-    }
-  };
-
-  const handleCacheBannerUrl = async (
-    rawUrl: string,
-    target: { mode: 'new-desktop' | 'slide-desktop' | 'slide-mobile'; slideId?: string }
-  ) => {
-    const clean = normalizeImageUrl(rawUrl);
-    if (!clean || (!clean.startsWith('http://') && !clean.startsWith('https://'))) return;
-    setIsUploadingBanner(true);
-    try {
-      const res = await downloadAndCacheImageUrl(clean, 'banner', 'banners');
-      if (res.success && res.url) {
-        if (target.mode === 'new-desktop') setNewUrl(res.url);
-        else if (target.mode === 'slide-desktop' && target.slideId) {
-          handleUpdateSlide(target.slideId, { imageUrl: res.url });
-        } else if (target.mode === 'slide-mobile' && target.slideId) {
-          handleUpdateSlide(target.slideId, { mobileImageUrl: res.url });
-        }
-        showToast('Banner cached permanently to Hostinger (/uploads/banners/...).');
-      } else {
-        showToast(res.error || 'Could not cache banner URL.');
-      }
+      showToast('High-resolution banner uploaded (/uploads/banners/...). Click Save to Cloud!');
     } finally {
       setIsUploadingBanner(false);
     }
@@ -514,20 +482,12 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F] mb-1">
-                  Image URL * (Upload File, Google Drive, or paste direct link)
+                  Desktop Banner Image * (Upload from Device)
                 </label>
-                <div className="flex flex-wrap gap-1.5">
-                  <input
-                    type="text"
-                    required
-                    value={newUrl}
-                    onChange={(e) => setNewUrl(e.target.value)}
-                    placeholder="https://... or /uploads/banners/..."
-                    className="flex-1 min-w-[180px] px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white font-mono"
-                  />
-                  <label className="px-2.5 py-2 rounded-xs bg-white hover:bg-[#EEE8D7] border border-[#10110F]/20 text-[10px] font-bold uppercase tracking-wider text-[#10110F] flex items-center gap-1 cursor-pointer shrink-0">
-                    {isUploadingBanner ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3 text-[#183D27]" />}
-                    <span>Upload</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-3.5 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0">
+                    {isUploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                    <span>{newUrl ? 'Replace Desktop Image' : 'Upload Desktop Image'}</span>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
@@ -539,25 +499,17 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                       }}
                     />
                   </label>
-                  <button
-                    type="button"
-                    disabled={isUploadingBanner}
-                    onClick={() => setDriveBannerTarget({ mode: 'new-desktop' })}
-                    className="px-2.5 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <HardDrive className="w-3 h-3" />
-                    <span>Drive</span>
-                  </button>
-                  {newUrl.trim().startsWith('http') && (
+                  <span className="text-[11px] font-mono text-[#66704B] truncate max-w-[260px]">
+                    {newUrl ? `Ready: ${newUrl.split('/').pop()}` : 'No desktop image uploaded yet'}
+                  </span>
+                  {newUrl && (
                     <button
                       type="button"
-                      disabled={isUploadingBanner}
-                      onClick={() => handleCacheBannerUrl(newUrl, { mode: 'new-desktop' })}
-                      className="px-2.5 py-2 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
-                      title="Save permanent copy to Hostinger"
+                      onClick={() => setNewUrl('')}
+                      className="p-1.5 rounded-xs border border-[#10110F]/20 text-red-600 hover:bg-red-50 cursor-pointer"
+                      title="Clear desktop image"
                     >
-                      <Zap className="w-3 h-3" />
-                      <span>Cache</span>
+                      <X className="w-3 h-3" />
                     </button>
                   )}
                 </div>
@@ -579,21 +531,14 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
               <div className="sm:col-span-3">
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]">
-                    Mobile-Specific Image URL (Optional for iPhone &amp; Samsung)
+                    Mobile-Specific Banner Image (Optional for iPhone &amp; Samsung)
                   </label>
                   <span className="text-[9px] text-[#B88A32] font-semibold">4:5, 1:1 or 9:16 Portrait</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <input
-                    type="text"
-                    value={newMobileUrl}
-                    onChange={(e) => setNewMobileUrl(e.target.value)}
-                    placeholder="Leave empty to auto-fit desktop banner cleanly"
-                    className="flex-1 min-w-[180px] px-3 py-2 rounded-xs border border-[#10110F]/20 text-xs bg-white font-mono"
-                  />
-                  <label className="px-2.5 py-2 rounded-xs bg-white hover:bg-[#EEE8D7] border border-[#10110F]/20 text-[10px] font-bold uppercase tracking-wider text-[#10110F] flex items-center gap-1 cursor-pointer shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-3 py-2 rounded-xs bg-white hover:bg-[#EEE8D7] border border-[#10110F]/20 text-[10px] font-bold uppercase tracking-wider text-[#10110F] flex items-center gap-1.5 cursor-pointer shrink-0">
                     <Upload className="w-3 h-3 text-[#183D27]" />
-                    <span>Upload</span>
+                    <span>{newMobileUrl ? 'Replace Mobile Image' : 'Upload Mobile Image'}</span>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
@@ -605,15 +550,19 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                       }}
                     />
                   </label>
-                  <button
-                    type="button"
-                    disabled={isUploadingBanner}
-                    onClick={() => setDriveBannerTarget({ mode: 'new-mobile' })}
-                    className="px-2.5 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <HardDrive className="w-3 h-3" />
-                    <span>Drive</span>
-                  </button>
+                  <span className="text-[11px] font-mono text-[#66704B] truncate max-w-[280px]">
+                    {newMobileUrl ? `Mobile ready: ${newMobileUrl.split('/').pop()}` : 'Auto-fits desktop banner when empty'}
+                  </span>
+                  {newMobileUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setNewMobileUrl('')}
+                      className="p-1.5 rounded-xs border border-[#10110F]/20 text-red-600 hover:bg-red-50 cursor-pointer"
+                      title="Remove mobile image"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -631,7 +580,7 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
               </div>
             </div>
 
-            {/* Thumbnail Preview of New URL */}
+            {/* Thumbnail Preview of Uploaded Banner */}
             {newUrl.trim() && (
               <div className="flex items-center gap-3 p-2 bg-white rounded-xs border border-[#10110F]/10">
                 <img
@@ -705,19 +654,13 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                 {/* Form Fields for this slide */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 min-w-0">
                   <div className="sm:col-span-2">
-                    <label className="block text-[9px] font-bold uppercase tracking-wider text-[#66704B] mb-0.5">
-                      Image URL (Desktop Banner)
+                    <label className="block text-[9px] font-bold uppercase tracking-wider text-[#66704B] mb-1">
+                      Desktop Banner Image (Upload)
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      <input
-                        type="text"
-                        value={slide.imageUrl}
-                        onChange={(e) => handleUpdateSlide(slide.id, { imageUrl: normalizeImageUrl(e.target.value) })}
-                        className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs font-mono bg-white"
-                      />
-                      <label className="px-2 py-1.5 rounded-xs bg-[#EEE8D7] hover:bg-stone-300 text-[#10110F] text-[9.5px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0">
-                        <Upload className="w-3 h-3 text-[#183D27]" />
-                        <span>Upload</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-3 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0">
+                        <Upload className="w-3 h-3" />
+                        <span>Upload Desktop Image</span>
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
@@ -732,34 +675,9 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                           }}
                         />
                       </label>
-                      <button
-                        type="button"
-                        disabled={isUploadingBanner}
-                        onClick={() =>
-                          setDriveBannerTarget({ mode: 'slide-desktop', slideId: slide.id })
-                        }
-                        className="px-2 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[9.5px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        <HardDrive className="w-3 h-3" />
-                        <span>Drive</span>
-                      </button>
-                      {slide.imageUrl.startsWith('http') && (
-                        <button
-                          type="button"
-                          disabled={isUploadingBanner}
-                          onClick={() =>
-                            handleCacheBannerUrl(slide.imageUrl, {
-                              mode: 'slide-desktop',
-                              slideId: slide.id,
-                            })
-                          }
-                          className="px-2 py-1.5 rounded-xs bg-[#B88A32] hover:bg-[#D4B66A] text-[#10110F] text-[9.5px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
-                          title="Save URL image onto Hostinger"
-                        >
-                          <Zap className="w-3 h-3" />
-                          <span>Cache</span>
-                        </button>
-                      )}
+                      <span className="text-[10px] font-mono text-[#66704B] truncate max-w-[200px]">
+                        {slide.imageUrl ? slide.imageUrl.split('/').pop() : 'No image'}
+                      </span>
                     </div>
                   </div>
 
@@ -777,23 +695,26 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                   </div>
 
                   <div className="sm:col-span-3">
-                    <div className="flex items-center justify-between mb-0.5">
+                    <div className="flex items-center justify-between mb-1">
                       <label className="block text-[9px] font-bold uppercase tracking-wider text-[#66704B]">
-                        Mobile-Specific Image URL (Optional)
+                        Mobile-Specific Image (Optional)
                       </label>
                       <span className="text-[9px] text-[#B88A32] font-semibold">iPhone &amp; Samsung</span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <input
-                        type="text"
-                        value={slide.mobileImageUrl || ''}
-                        onChange={(e) => handleUpdateSlide(slide.id, { mobileImageUrl: normalizeImageUrl(e.target.value) })}
-                        placeholder="Leave blank to auto-fit desktop banner cleanly"
-                        className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs font-mono bg-white"
-                      />
-                      <label className="px-2 py-1.5 rounded-xs bg-[#EEE8D7] hover:bg-stone-300 text-[#10110F] text-[9.5px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {slide.mobileImageUrl && (
+                        <img
+                          key={normalizeImageUrl(slide.mobileImageUrl)}
+                          src={normalizeImageUrl(slide.mobileImageUrl)}
+                          alt="Mobile thumbnail"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e)}
+                          className="w-8 h-8 rounded-xs object-cover border border-[#10110F]/20 shrink-0"
+                        />
+                      )}
+                      <label className="px-2.5 py-1.5 rounded-xs bg-[#EEE8D7] hover:bg-stone-300 text-[#10110F] text-[9.5px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0">
                         <Upload className="w-3 h-3 text-[#183D27]" />
-                        <span>Upload</span>
+                        <span>{slide.mobileImageUrl ? 'Replace Mobile Image' : 'Upload Mobile Image'}</span>
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
@@ -808,17 +729,20 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
                           }}
                         />
                       </label>
-                      <button
-                        type="button"
-                        disabled={isUploadingBanner}
-                        onClick={() =>
-                          setDriveBannerTarget({ mode: 'slide-mobile', slideId: slide.id })
-                        }
-                        className="px-2 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[9.5px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        <HardDrive className="w-3 h-3" />
-                        <span>Drive</span>
-                      </button>
+                      <span className="text-[10px] font-mono text-[#66704B] truncate max-w-[220px]">
+                        {slide.mobileImageUrl
+                          ? slide.mobileImageUrl.split('/').pop()
+                          : 'Auto-fits desktop banner cleanly'}
+                      </span>
+                      {slide.mobileImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateSlide(slide.id, { mobileImageUrl: '' })}
+                          className="px-2 py-1 rounded-xs border border-red-200 text-red-600 hover:bg-red-50 text-[9.5px] font-bold uppercase cursor-pointer"
+                        >
+                          Clear Mobile
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -908,26 +832,6 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
           ))}
         </div>
       </div>
-      <GoogleDriveImagePickerModal
-        isOpen={driveBannerTarget !== null}
-        onClose={() => setDriveBannerTarget(null)}
-        maxSelect={1}
-        uploadFolder="banners"
-        title="Choose or Upload Banner Image (Google Drive)"
-        onSuccessToast={(msg) => showToast(msg)}
-        onSelectUrls={(urls) => {
-          const picked = urls[0];
-          if (!picked || !driveBannerTarget) return;
-          if (driveBannerTarget.mode === 'new-desktop') setNewUrl(picked);
-          else if (driveBannerTarget.mode === 'new-mobile') setNewMobileUrl(picked);
-          else if (driveBannerTarget.mode === 'slide-desktop' && driveBannerTarget.slideId) {
-            handleUpdateSlide(driveBannerTarget.slideId, { imageUrl: picked });
-          } else if (driveBannerTarget.mode === 'slide-mobile' && driveBannerTarget.slideId) {
-            handleUpdateSlide(driveBannerTarget.slideId, { mobileImageUrl: picked });
-          }
-          setDriveBannerTarget(null);
-        }}
-      />
     </div>
   );
 };

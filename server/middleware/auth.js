@@ -187,7 +187,6 @@ export function blockSensitivePathsMiddleware(req, res, next) {
     "/walkthrough.md",
     "/security_fix_report.md",
     "/hostinger_deployment.md",
-    "/vercel_github_deployment.md",
   ]);
 
   if (

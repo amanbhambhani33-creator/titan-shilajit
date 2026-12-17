@@ -17,8 +17,7 @@ import {
   RotateCcw,
   ChevronDown,
   ChevronUp,
-  Zap,
-  AlertTriangle,
+  X,
 } from 'lucide-react';
 import {
   useStoreContent,
@@ -39,8 +38,6 @@ import {
   handleImageError,
   prepareCrispImageDataUrl,
   uploadImageDataUrlToHostinger,
-  downloadAndCacheImageUrl,
-  isExpiredSocialCdnUrl,
   isBrokenOrExpiredImageUrl,
 } from '../utils/imageUrl';
 
@@ -104,6 +101,7 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
   const [pushImageUrl, setPushImageUrl] = useState(
     '/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215'
   );
+  const [isUploadingPushImg, setIsUploadingPushImg] = useState(false);
   const [isSendingPush, setIsSendingPush] = useState(false);
 
   const markDirty = useCallback(() => {
@@ -348,24 +346,6 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
     onSuccessToast('All sale items matched to Main Shop Trial Product images. Click Save to publish.');
   };
 
-  const handleCacheItemImageUrl = async (item: NewYearSaleProductItem) => {
-    const rawUrl = String(item.image || '').trim();
-    if (!rawUrl || (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://'))) return;
-    setUploadingItemId(item.id);
-    try {
-      const folder = `products/${item.productId || 'sale'}`;
-      const res = await downloadAndCacheImageUrl(rawUrl, `${item.productId || 'sale'}-custom`, folder);
-      if (res.success && res.url) {
-        handleUpdateSaleItem(item.id, { image: res.url, customImage: true });
-        onSuccessToast(`Image saved permanently to server (${res.url}). Click Save to publish!`);
-      } else {
-        onSuccessToast(res.error || 'Could not download remote image URL. Try uploading the image file directly.');
-      }
-    } finally {
-      setUploadingItemId(null);
-    }
-  };
-
   const handleUploadItemImage = async (
     item: NewYearSaleProductItem,
     e: React.ChangeEvent<HTMLInputElement>
@@ -390,10 +370,35 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
       handleUpdateSaleItem(item.id, { image: uploadRes.url, customImage: true });
       onSuccessToast('Custom image uploaded permanently to server. Click Save to publish.');
     } catch {
-      onSuccessToast('Image upload failed. Please try another image or paste a URL.');
+      onSuccessToast('Image upload failed. Please try another image file.');
     } finally {
       setUploadingItemId(null);
       e.target.value = '';
+    }
+  };
+
+  const handleUploadPushImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsUploadingPushImg(true);
+    try {
+      const dataUrl = await prepareCrispImageDataUrl(file);
+      if (!dataUrl) {
+        onSuccessToast('Could not read the selected thumbnail file.');
+        return;
+      }
+      const uploadRes = await uploadImageDataUrlToHostinger(dataUrl, file.name, 'push');
+      if (!uploadRes.success || !uploadRes.storedOnHostinger || !uploadRes.url) {
+        onSuccessToast(uploadRes.error || 'Push thumbnail upload failed.');
+        return;
+      }
+      setPushImageUrl(uploadRes.url);
+      onSuccessToast('Push thumbnail uploaded to server.');
+    } catch {
+      onSuccessToast('Could not upload push thumbnail.');
+    } finally {
+      setIsUploadingPushImg(false);
     }
   };
 
@@ -989,41 +994,16 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
 
                       <div className="sm:col-span-2 space-y-1">
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/60 mb-1">
-                          Image Path / URL (defaults to Main Shop Trial Pic)
+                          Product Image Source (Upload Only)
                         </label>
-                        <div className="flex gap-1.5">
-                          <input
-                            type="text"
-                            value={item.image}
-                            onChange={(e) =>
-                              handleUpdateSaleItem(item.id, {
-                                image: e.target.value,
-                                customImage: true,
-                              })
-                            }
-                            className="flex-1 px-2.5 py-1.5 text-xs border border-[#10110F]/20 rounded-sm bg-white"
-                          />
-                          {(item.image.startsWith('http://') || item.image.startsWith('https://')) && (
-                            <button
-                              type="button"
-                              disabled={uploadingItemId === item.id}
-                              onClick={() => handleCacheItemImageUrl(item)}
-                              className="px-2.5 py-1.5 rounded-sm bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0"
-                              title="Download remote URL permanently onto server storage"
-                            >
-                              <Zap className="w-3 h-3" />
-                              <span>Save URL</span>
-                            </button>
-                          )}
+                        <div className="px-2.5 py-1.5 text-[11px] border border-[#10110F]/15 rounded-sm bg-white/80 text-[#10110F]/80 flex items-center justify-between gap-2">
+                          <span className="truncate font-medium">
+                            {item.customImage ? 'Custom Uploaded Photo' : 'Main Shop Trial Product Photo'}
+                          </span>
+                          <span className="text-[10px] font-mono text-[#183D27] shrink-0">
+                            Use Upload / Trial Pic on left
+                          </span>
                         </div>
-                        {isExpiredSocialCdnUrl(item.image) && (
-                          <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-sm flex items-center gap-1">
-                            <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span>
-                              Facebook/Instagram CDN links expire quickly. Click &ldquo;Trial Pic&rdquo; or upload the image file directly.
-                            </span>
-                          </p>
-                        )}
                       </div>
                     </div>
 
@@ -1307,14 +1287,40 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
               </div>
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[#10110F]/70 mb-1">
-                  Thumbnail Image URL
+                  Notification Thumbnail (Upload)
                 </label>
-                <input
-                  type="text"
-                  value={pushImageUrl}
-                  onChange={(e) => setPushImageUrl(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs border border-[#10110F]/20 rounded-sm"
-                />
+                <div className="flex items-center gap-2">
+                  {pushImageUrl && (
+                    <img
+                      key={normalizeImageUrl(pushImageUrl)}
+                      src={normalizeImageUrl(pushImageUrl)}
+                      alt="Push Thumbnail"
+                      onError={(e) => handleImageError(e)}
+                      className="w-9 h-9 rounded-sm object-contain border border-[#10110F]/20 bg-white shrink-0"
+                    />
+                  )}
+                  <label className="flex-1 px-2.5 py-2 rounded-sm border border-[#10110F]/20 bg-[#F7F3E8] hover:bg-[#EEE8D7] text-[11px] font-bold uppercase tracking-wider text-[#10110F] flex items-center justify-center gap-1.5 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 text-[#183D27]" />
+                    <span>{isUploadingPushImg ? 'Uploading...' : 'Upload Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                      className="hidden"
+                      disabled={isUploadingPushImg}
+                      onChange={handleUploadPushImage}
+                    />
+                  </label>
+                  {pushImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPushImageUrl('')}
+                      title="Clear thumbnail"
+                      className="p-2 rounded-sm border border-[#10110F]/20 text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

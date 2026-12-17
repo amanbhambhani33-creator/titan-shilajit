@@ -44,7 +44,6 @@ import {
   Bot,
   PhoneCall,
   LayoutGrid,
-  HardDrive,
   Gift,
 } from 'lucide-react';
 import { useStoreContent, HeroBannerConfig, LaunchBannerConfig, BrandStoryConfig } from '../context/StoreContentContext';
@@ -68,13 +67,11 @@ import { AdminSeoMasterSection } from '../components/AdminSeoMasterSection';
 import { AdminContactSection } from '../components/AdminContactSection';
 import { AdminHomepageProductsSection } from '../components/AdminHomepageProductsSection';
 import { AdminNewYearSaleSection } from '../components/AdminNewYearSaleSection';
-import { GoogleDriveImagePickerModal } from '../components/GoogleDriveImagePickerModal';
 import {
   normalizeImageUrl,
   handleImageError,
   uploadImageDataUrlToHostinger,
   prepareCrispImageDataUrl,
-  isExpiredSocialCdnUrl,
 } from '../utils/imageUrl';
 import { authFetch } from '../utils/authSession';
 
@@ -149,8 +146,6 @@ export const AdminDeskPage: React.FC = () => {
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [selectedPackPhotoTab, setSelectedPackPhotoTab] = useState<number>(0);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
-  const [drivePickerPackIdx, setDrivePickerPackIdx] = useState<number | null>(null);
-  const [drivePickerLaunchBanner, setDrivePickerLaunchBanner] = useState<boolean>(false);
 
   // Raw textarea & numeric string drafts so typing newlines or clearing digits works naturally
   const [editIngredientsText, setEditIngredientsText] = useState('');
@@ -1185,23 +1180,16 @@ export const AdminDeskPage: React.FC = () => {
                   <div>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1">
                       <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F]">
-                        New Launch Image URL
+                        Launch Banner Image (Upload)
                       </label>
                       <span className="text-[10px] font-mono text-[#66704B]">
                         Recommended: 800 × 1000 px (4:5 Portrait) or 1000 × 1000 px (1:1 Square)
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        type="text"
-                        value={content.launchBanner.imageUrl}
-                        onChange={(e) => updateLaunchBanner({ imageUrl: normalizeImageUrl(e.target.value) })}
-                        placeholder="https://... or /uploads/banners/..."
-                        className="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm font-mono"
-                      />
-                      <label className="px-3 py-2 rounded-xs bg-[#EEE8D7] hover:bg-stone-300 text-[#10110F] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0">
-                        <Upload className="w-3.5 h-3.5 text-[#183D27]" />
-                        <span>Upload</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-3.5 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload Launch Banner</span>
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
@@ -1222,21 +1210,22 @@ export const AdminDeskPage: React.FC = () => {
                             );
                             if (up.storedOnHostinger && up.url) {
                               updateLaunchBanner({ imageUrl: up.url });
-                              showToast('Crisp Launch Banner uploaded to Hostinger! Click Save Launch Banner.');
+                              showToast('Crisp Launch Banner uploaded! Click Save Launch Banner.');
                             } else {
                               showToast(up.error || 'Could not upload Launch Banner image.');
                             }
                           }}
                         />
                       </label>
-                      <button
-                        type="button"
-                        onClick={() => setDrivePickerLaunchBanner(true)}
-                        className="px-3 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0"
-                      >
-                        <HardDrive className="w-3.5 h-3.5" />
-                        <span>Drive</span>
-                      </button>
+                      {content.launchBanner.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => updateLaunchBanner({ imageUrl: '' })}
+                          className="px-3 py-2 rounded-xs border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold uppercase cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
                     </div>
                     {content.launchBanner.imageUrl && (
                       <div className="mt-2 aspect-video w-full max-w-[260px] rounded-xs overflow-hidden border border-[#10110F]/15 bg-[#0A0B0A] flex items-center justify-center p-1">
@@ -1435,14 +1424,56 @@ export const AdminDeskPage: React.FC = () => {
 
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#10110F] mb-1">
-                      Story Image URL
+                      Story Image (Upload)
                     </label>
-                    <input
-                      type="text"
-                      value={content.brandStory.imageUrl}
-                      onChange={(e) => updateBrandStory({ imageUrl: normalizeImageUrl(e.target.value) })}
-                      className="w-full px-3.5 py-2.5 rounded-xs border border-[#10110F]/20 text-xs sm:text-sm"
-                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      {content.brandStory.imageUrl && (
+                        <img
+                          key={normalizeImageUrl(content.brandStory.imageUrl)}
+                          src={normalizeImageUrl(content.brandStory.imageUrl)}
+                          alt="Brand Story Preview"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e)}
+                          className="w-16 h-16 rounded-xs object-cover border border-[#10110F]/20 bg-white shrink-0"
+                        />
+                      )}
+                      <label className="px-3.5 py-2 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload Story Image</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            const dataUrl = await prepareCrispImageDataUrl(file);
+                            if (!dataUrl) return;
+                            const up = await uploadImageDataUrlToHostinger(
+                              dataUrl,
+                              `brand-story-${file.name}`,
+                              'banners'
+                            );
+                            if (up.storedOnHostinger && up.url) {
+                              updateBrandStory({ imageUrl: up.url });
+                              showToast('Brand Story image uploaded! Click Save Story Texts.');
+                            } else {
+                              showToast(up.error || 'Could not upload Brand Story image.');
+                            }
+                          }}
+                        />
+                      </label>
+                      {content.brandStory.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => updateBrandStory({ imageUrl: '' })}
+                          className="px-3 py-2 rounded-xs border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold uppercase cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2271,20 +2302,8 @@ export const AdminDeskPage: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Or Direct Upload / URL for this Pack */}
+                        {/* Direct File Upload for this Pack */}
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/10">
-                          <input
-                            type="url"
-                            placeholder="Or paste direct image URL for this pack size..."
-                            value={activePack.image || ''}
-                            onChange={(e) => {
-                              const updated = [...currentPacks];
-                              updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: e.target.value };
-                              setEditingProduct({ ...editingProduct, packs: updated });
-                            }}
-                            className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs bg-[#F7F3E8]"
-                          />
-
                           <label className="px-3 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0">
                             <Upload className="w-3 h-3" />
                             <span>Upload Dedicated File</span>
@@ -2321,49 +2340,42 @@ export const AdminDeskPage: React.FC = () => {
                                       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
                                       const packSlug = activePack.id || `pack-${safeActiveIdx + 1}`;
                                       const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
-                                        uploadImageDataUrlToHostinger(
-                                          dataUrl,
-                                          `${packSlug}-${file.name}`,
-                                          prodFolder
-                                        ).then((res) => {
-                                          if (res.success && res.storedOnHostinger && res.url) {
-                                            setEditingProduct((prev) => {
-                                              if (!prev) return prev;
-                                              const prevPacks =
-                                                prev.packs && prev.packs.length > 0
-                                                  ? [...prev.packs]
-                                                  : getProductPacks(prev);
-                                              if (prevPacks[safeActiveIdx]) {
-                                                prevPacks[safeActiveIdx] = {
-                                                  ...prevPacks[safeActiveIdx],
-                                                  image: res.url,
-                                                };
-                                              }
-                                              return { ...prev, packs: prevPacks };
-                                            });
-                                            showToast(`Pack picture held on Hostinger (${res.url})`);
-                                          } else {
-                                            showToast(res.error || 'Failed to upload pack picture to Hostinger.');
-                                          }
-                                        });
-                                      }
-                                    };
-                                    imgObj.src = ev.target?.result as string;
+                                      uploadImageDataUrlToHostinger(
+                                        dataUrl,
+                                        `${packSlug}-${file.name}`,
+                                        prodFolder
+                                      ).then((res) => {
+                                        if (res.success && res.storedOnHostinger && res.url) {
+                                          setEditingProduct((prev) => {
+                                            if (!prev) return prev;
+                                            const prevPacks =
+                                              prev.packs && prev.packs.length > 0
+                                                ? [...prev.packs]
+                                                : getProductPacks(prev);
+                                            if (prevPacks[safeActiveIdx]) {
+                                              prevPacks[safeActiveIdx] = {
+                                                ...prevPacks[safeActiveIdx],
+                                                image: res.url,
+                                              };
+                                            }
+                                            return { ...prev, packs: prevPacks };
+                                          });
+                                          showToast(`Pack picture uploaded (${res.url})`);
+                                        } else {
+                                          showToast(res.error || 'Failed to upload pack picture.');
+                                        }
+                                      });
+                                    }
                                   };
-                                  reader.readAsDataURL(file);
-                                }}
-                              />
-                            </label>
-
-                          <button
-                            type="button"
-                            onClick={() => setDrivePickerPackIdx(safeActiveIdx)}
-                            className="px-3 py-1.5 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] text-[#183D27] hover:text-[#D4B66A] border border-[#183D27]/30 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
-                            title="Choose from Google Drive or upload pack photo to Drive"
-                          >
-                            <HardDrive className="w-3 h-3" />
-                            <span>Google Drive</span>
-                          </button>
+                                  imgObj.src = ev.target?.result as string;
+                                };
+                                reader.readAsDataURL(file);
+                              }}
+                            />
+                          </label>
+                          <span className="text-[10px] font-mono text-[#66704B]">
+                            Upload a file from your device or select from the product gallery above.
+                          </span>
                         </div>
 
                         {/* Pack Pricing & Variant Details */}
@@ -3138,26 +3150,6 @@ export const AdminDeskPage: React.FC = () => {
                               <span className="text-[8px] text-gray-400">No Img</span>
                             )}
                           </div>
-                          <input
-                            type="url"
-                            placeholder="Paste direct image URL (https://...)"
-                            value={pack.image}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setEditingProduct((prev) => {
-                                if (!prev) return prev;
-                                const current =
-                                  prev.packs && prev.packs.length > 0
-                                    ? [...prev.packs]
-                                    : getProductPacks(prev);
-                                if (current[pIdx]) {
-                                  current[pIdx] = { ...current[pIdx], image: val };
-                                }
-                                return { ...prev, packs: current };
-                              });
-                            }}
-                            className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-xs border border-[#10110F]/20 text-xs bg-white"
-                          />
                           <label className="px-2.5 py-1.5 rounded-xs bg-[#183D27] hover:bg-[#10110F] text-[#D4B66A] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0">
                             <Upload className="w-3 h-3" />
                             <span>Upload File</span>
@@ -3210,9 +3202,9 @@ export const AdminDeskPage: React.FC = () => {
                                             }
                                             return { ...prev, packs: current };
                                           });
-                                          showToast(`Size picture held on Hostinger (${res.url})`);
+                                          showToast(`Size picture uploaded (${res.url})`);
                                         } else {
-                                          showToast(res.error || 'Failed to upload pack picture to Hostinger.');
+                                          showToast(res.error || 'Failed to upload pack picture.');
                                         }
                                       });
                                     }
@@ -3223,15 +3215,6 @@ export const AdminDeskPage: React.FC = () => {
                               }}
                             />
                           </label>
-                          <button
-                            type="button"
-                            onClick={() => setDrivePickerPackIdx(pIdx)}
-                            className="px-2.5 py-1.5 rounded-xs bg-[#F7F3E8] hover:bg-[#183D27] text-[#183D27] hover:text-[#D4B66A] border border-[#183D27]/30 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
-                            title="Choose from Google Drive or upload pack photo to Drive"
-                          >
-                            <HardDrive className="w-3 h-3" />
-                            <span>Drive</span>
-                          </button>
                           <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                             {editingProduct.images.map((img, iIdx) => {
                               const isSelected = (pack.image || editingProduct.images[0]) === img;
@@ -3856,45 +3839,6 @@ export const AdminDeskPage: React.FC = () => {
         </div>
       )}
 
-      {editingProduct && (
-        <GoogleDriveImagePickerModal
-          isOpen={drivePickerPackIdx !== null}
-          onClose={() => setDrivePickerPackIdx(null)}
-          maxSelect={1}
-          uploadFolder={`products/${editingProduct.slug || editingProduct.id || 'product'}/packs`}
-          title={`Google Drive: Pack Picture for ${editingProduct.name}`}
-          onSuccessToast={showToast}
-          onSelectUrls={(urls) => {
-            if (urls.length === 0 || drivePickerPackIdx === null) return;
-            const current =
-              editingProduct.packs && editingProduct.packs.length > 0
-                ? [...editingProduct.packs]
-                : getProductPacks(editingProduct);
-            if (current[drivePickerPackIdx]) {
-              current[drivePickerPackIdx] = {
-                ...current[drivePickerPackIdx],
-                image: urls[0],
-              };
-              setEditingProduct({ ...editingProduct, packs: current });
-            }
-          }}
-        />
-      )}
-
-      <GoogleDriveImagePickerModal
-        isOpen={drivePickerLaunchBanner}
-        onClose={() => setDrivePickerLaunchBanner(false)}
-        maxSelect={1}
-        uploadFolder="banners"
-        title="Choose or Upload Launch Banner (Google Drive)"
-        onSuccessToast={showToast}
-        onSelectUrls={(urls) => {
-          if (urls[0]) {
-            updateLaunchBanner({ imageUrl: urls[0] });
-          }
-          setDrivePickerLaunchBanner(false);
-        }}
-      />
     </div>
   );
 };

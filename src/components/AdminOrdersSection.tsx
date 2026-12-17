@@ -83,10 +83,9 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
   const [dnsCheckResult, setDnsCheckResult] = useState<{
     testedDomain: string;
     resolvedIps: string[];
-    isVercelConfigured: boolean;
+    isConfigured: boolean;
     statusText: string;
   } | null>(null);
-  const [copiedRecord, setCopiedRecord] = useState<string | null>(null);
 
   // Pincode Tester State (spec: GET /c/api/pin-codes/json/?filter_codes=194103)
   const [testPin, setTestPin] = useState('194103');
@@ -409,23 +408,21 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
         .filter((a: any) => a.type === 1)
         .map((a: any) => a.data);
 
-      const isVercel = answers.includes('76.76.21.21');
+      const hasDns = answers.length > 0;
 
       setDnsCheckResult({
         testedDomain: raw,
         resolvedIps: answers,
-        isVercelConfigured: isVercel,
-        statusText: isVercel
-          ? 'Connected to Vercel IP (76.76.21.21). DNS propagation verified!'
-          : answers.length > 0
-          ? `Currently pointing to ${answers.join(', ')}. Update your A record to 76.76.21.21 in your domain registrar.`
-          : 'No A record detected yet. Please add the A record in your DNS settings (can take 5–30 mins to propagate).',
+        isConfigured: hasDns,
+        statusText: hasDns
+          ? `Domain resolves to ${answers.join(', ')}. Verify it matches your Hostinger server IP in hPanel.`
+          : 'No A record detected yet. Please add the A record from your Hostinger hPanel DNS settings (can take 5–30 mins to propagate).',
       });
     } catch {
       setDnsCheckResult({
         testedDomain: raw,
         resolvedIps: [],
-        isVercelConfigured: false,
+        isConfigured: false,
         statusText: 'Unable to query DNS. Please check your network or verify via whatsmydns.net.',
       });
     } finally {
@@ -1538,19 +1535,19 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
               {dnsCheckResult && (
                 <div
                   className={`p-3 rounded-xs border text-xs flex items-start gap-2.5 ${
-                    dnsCheckResult.isVercelConfigured
+                    dnsCheckResult.isConfigured
                       ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                       : 'bg-amber-50 border-amber-300 text-amber-950'
                   }`}
                 >
-                  {dnsCheckResult.isVercelConfigured ? (
+                  {dnsCheckResult.isConfigured ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                   ) : (
                     <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   )}
                   <div className="space-y-0.5 flex-1">
                     <strong className="block font-bold">
-                      {dnsCheckResult.isVercelConfigured ? 'DNS Connected Successfully' : 'DNS Propagation Status'}
+                      {dnsCheckResult.isConfigured ? 'DNS Record Detected' : 'DNS Propagation Status'}
                     </strong>
                     <p className="leading-relaxed">{dnsCheckResult.statusText}</p>
                     {dnsCheckResult.resolvedIps.length > 0 && (
@@ -1563,88 +1560,21 @@ export const AdminOrdersSection: React.FC<AdminOrdersSectionProps> = ({ orders, 
               )}
             </div>
 
-            {/* DNS Records to Configure */}
-            <div className="p-4 bg-white rounded-xs border border-[#10110F]/10 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-xs text-[#10110F] uppercase tracking-wider">
-                  Required DNS Records (Add at your Registrar: GoDaddy / Hostinger / Namecheap / Cloudflare)
-                </span>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F7F3E8] border border-[#10110F]/10 text-[10px] uppercase font-bold text-[#66704B]">
-                      <th className="p-2.5">Type</th>
-                      <th className="p-2.5">Name / Host</th>
-                      <th className="p-2.5">Value / Target Destination</th>
-                      <th className="p-2.5">TTL</th>
-                      <th className="p-2.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#10110F]/10 border border-[#10110F]/10 font-mono text-xs">
-                    <tr className="hover:bg-[#F7F3E8]/50">
-                      <td className="p-2.5 font-bold text-[#183D27]">A</td>
-                      <td className="p-2.5 font-bold">@ (or root)</td>
-                      <td className="p-2.5 font-bold text-[#10110F]">76.76.21.21</td>
-                      <td className="p-2.5 text-[#66704B]">Auto / 3600</td>
-                      <td className="p-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText('76.76.21.21');
-                            setCopiedRecord('A');
-                            setTimeout(() => setCopiedRecord(null), 2000);
-                            onToast('Copied A Record IP (76.76.21.21)');
-                          }}
-                          className="px-2.5 py-1 rounded-xs bg-[#183D27] text-[#F7F3E8] text-[10px] font-bold uppercase inline-flex items-center gap-1 cursor-pointer hover:bg-[#10110F]"
-                        >
-                          {copiedRecord === 'A' ? <Check className="w-3 h-3 text-[#D4B66A]" /> : <Copy className="w-3 h-3" />}
-                          <span>{copiedRecord === 'A' ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-[#F7F3E8]/50">
-                      <td className="p-2.5 font-bold text-[#183D27]">CNAME</td>
-                      <td className="p-2.5 font-bold">www</td>
-                      <td className="p-2.5 font-bold text-[#10110F]">cname.vercel-dns.com</td>
-                      <td className="p-2.5 text-[#66704B]">Auto / 3600</td>
-                      <td className="p-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText('cname.vercel-dns.com');
-                            setCopiedRecord('CNAME');
-                            setTimeout(() => setCopiedRecord(null), 2000);
-                            onToast('Copied CNAME value (cname.vercel-dns.com)');
-                          }}
-                          className="px-2.5 py-1 rounded-xs bg-[#183D27] text-[#F7F3E8] text-[10px] font-bold uppercase inline-flex items-center gap-1 cursor-pointer hover:bg-[#10110F]"
-                        >
-                          {copiedRecord === 'CNAME' ? <Check className="w-3 h-3 text-[#D4B66A]" /> : <Copy className="w-3 h-3" />}
-                          <span>{copiedRecord === 'CNAME' ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Step-by-Step Registrar Connection Instructions */}
+            {/* Step-by-Step Hostinger Domain Connection Instructions */}
             <div className="p-4 rounded-xs bg-[#F7F3E8] border border-[#10110F]/10 space-y-3 text-xs text-[#66704B]">
               <div className="flex items-center gap-2 text-[#10110F]">
                 <Info className="w-4 h-4 text-[#183D27] shrink-0" />
-                <span className="font-bold text-sm">3 Simple Steps to Connect on Vercel:</span>
+                <span className="font-bold text-sm">Connect Domain on Hostinger Node.js Hosting:</span>
               </div>
               <ol className="list-decimal pl-5 space-y-2 text-xs text-[#10110F]">
                 <li>
-                  <strong>Add Domain in Vercel:</strong> Go to <a href="https://vercel.com/dashboard" target="_blank" rel="noopener noreferrer" className="text-[#183D27] underline font-bold">Vercel Dashboard</a> &gt; Select your Project &gt; <strong>Settings &gt; Domains</strong>. Enter your custom domain (e.g. <code>{customDomainInput || 'yourdomain.in'}</code>) and click &ldquo;Add&rdquo;.
+                  <strong>Attach Domain in Hostinger hPanel:</strong> Open your Hostinger hPanel &gt; <strong>Websites / Node.js</strong>, attach your domain (e.g. <code>{customDomainInput || 'yourdomain.in'}</code>), and point it to the running <code>server.js</code> application.
                 </li>
                 <li>
-                  <strong>Add DNS Records at your Registrar:</strong> Open the DNS Management portal where you bought your domain (GoDaddy, Hostinger, Namecheap, Cloudflare, BigRock, etc.). Add the <strong>A Record</strong> pointing to <code>76.76.21.21</code> and <strong>CNAME Record</strong> pointing to <code>cname.vercel-dns.com</code>.
+                  <strong>Verify A / CNAME Records:</strong> In your DNS Zone Editor, ensure the root <strong>A Record</strong> points to your Hostinger VPS/Cloud IP and <code>www</code> points to your root domain.
                 </li>
                 <li>
-                  <strong>Automatic SSL Verification:</strong> Vercel will automatically detect the DNS records, provision an SSL/HTTPS certificate within 1–5 minutes, and your live Titan Shilajit store will immediately be accessible on your custom domain!
+                  <strong>Enable SSL Certificate:</strong> Enable AutoSSL / Let&apos;s Encrypt in Hostinger hPanel so HTTPS works seamlessly on your live storefront.
                 </li>
               </ol>
             </div>
