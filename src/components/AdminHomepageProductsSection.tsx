@@ -87,10 +87,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
 
     setIsSaving(true);
     try {
-      const dataUrl = await prepareCrispImageDataUrl(file, {
-        maxDim: 1800,
-        quality: 0.92,
-      });
+      const dataUrl = await prepareCrispImageDataUrl(file);
       if (!dataUrl) {
         onSuccessToast?.('Unable to read selected image file.');
         return;
@@ -116,7 +113,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
       else if (target === 'gallery') {
         setGalleryImages((prev) => [...prev, uploaded.url]);
       }
-      onSuccessToast?.(`Uploaded to server (${uploaded.url}). Click "Save Homepage Pictures" to apply!`);
+      onSuccessToast?.(`Uploaded to Hostinger (${uploaded.url}). Click "Save Homepage Pictures" to publish!`);
     } catch {
       onSuccessToast?.('Upload failed. Please try another image file.');
     } finally {
@@ -134,6 +131,7 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
     if (!editingProduct) return;
     setIsSaving(true);
     const folder = `products/${editingProduct.slug || editingProduct.id}`;
+    let uploadFailedError: string | null = null;
 
     const resolveHostingerPath = async (val: string, label: string): Promise<string> => {
       const trimmed = val.trim();
@@ -144,6 +142,10 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
           `${editingProduct.slug || 'product'}-${label}.jpg`,
           folder
         );
+        if (!up.success || !up.storedOnHostinger || !up.url) {
+          uploadFailedError = up.error || 'Image upload to Hostinger failed.';
+          return '';
+        }
         return up.url;
       }
       return trimmed;
@@ -155,6 +157,12 @@ export const AdminHomepageProductsSection: React.FC<AdminHomepageProductsSection
     const resolvedGallery = await Promise.all(
       galleryImages.filter(Boolean).map((img, i) => resolveHostingerPath(img, `gallery-${i + 1}`))
     );
+
+    if (uploadFailedError) {
+      setIsSaving(false);
+      onSuccessToast?.(uploadFailedError);
+      return;
+    }
 
     setCoverPic(resolvedCover);
     setTrialPic(resolvedTrial);

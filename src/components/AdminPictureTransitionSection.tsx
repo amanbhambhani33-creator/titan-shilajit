@@ -30,7 +30,7 @@ import {
 
 interface AdminPictureTransitionSectionProps {
   hero: HeroBannerConfig;
-  updateHeroBanner: (updates: Partial<HeroBannerConfig>) => void;
+  updateHeroBanner: (updates: Partial<HeroBannerConfig>) => Promise<boolean> | void;
   showToast: (msg: string) => void;
 }
 
@@ -190,10 +190,7 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
     if (!file) return;
     setIsUploadingBanner(true);
     try {
-      const dataUrl = await prepareCrispImageDataUrl(file, {
-        maxDim: 2400,
-        quality: 0.92,
-      });
+      const dataUrl = await prepareCrispImageDataUrl(file);
       if (!dataUrl) {
         showToast('Could not read banner image file.');
         return;
@@ -203,17 +200,40 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
         showToast(uploaded.error || 'Banner upload failed. Verify admin session.');
         return;
       }
-      if (target.mode === 'new-desktop') setNewUrl(uploaded.url);
-      else if (target.mode === 'new-mobile') setNewMobileUrl(uploaded.url);
-      else if (target.mode === 'slide-desktop' && target.slideId) {
-        handleUpdateSlide(target.slideId, { imageUrl: uploaded.url });
+      if (target.mode === 'new-desktop') {
+        setNewUrl(uploaded.url);
+        showToast('Original-quality banner uploaded! Click "Add Picture" & "Save to Cloud".');
+      } else if (target.mode === 'new-mobile') {
+        setNewMobileUrl(uploaded.url);
+        showToast('Original-quality mobile banner uploaded! Click "Add Picture" & "Save to Cloud".');
+      } else if (target.mode === 'slide-desktop' && target.slideId) {
+        const next = pictures.map((p) => (p.id === target.slideId ? { ...p, imageUrl: uploaded.url } : p));
+        const ok = await updateHeroBanner({ pictures: next });
+        showToast(ok ? 'Banner image uploaded & saved to Hostinger!' : 'Uploaded banner — click Save to Cloud to retry MariaDB sync.');
       } else if (target.mode === 'slide-mobile' && target.slideId) {
-        handleUpdateSlide(target.slideId, { mobileImageUrl: uploaded.url });
+        const next = pictures.map((p) => (p.id === target.slideId ? { ...p, mobileImageUrl: uploaded.url } : p));
+        const ok = await updateHeroBanner({ pictures: next });
+        showToast(ok ? 'Mobile banner uploaded & saved to Hostinger!' : 'Uploaded mobile banner — click Save to Cloud to retry MariaDB sync.');
       }
-      showToast('High-resolution banner uploaded (/uploads/banners/...). Click Save to Cloud!');
     } finally {
       setIsUploadingBanner(false);
     }
+  };
+
+  const handleSaveToCloud = async () => {
+    const ok = await updateHeroBanner({
+      pictures,
+      autoplayInterval,
+      transitionEffect,
+      showWords,
+      mobileFit: hero.mobileFit,
+      mobileAspectRatio: hero.mobileAspectRatio,
+    });
+    showToast(
+      ok
+        ? 'Picture transition settings & banners saved to Hostinger!'
+        : 'Could not save picture transition to Hostinger — verify admin login.'
+    );
   };
 
   const activePreview = pictures[previewIdx] || pictures[0];
@@ -246,7 +266,7 @@ export const AdminPictureTransitionSection: React.FC<AdminPictureTransitionSecti
 
           <button
             type="button"
-            onClick={() => showToast('Picture transition settings saved to cloud!')}
+            onClick={handleSaveToCloud}
             className="px-4 py-1.5 rounded-xs bg-[#183D27] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 hover:bg-[#10110F] transition-colors shadow-xs"
           >
             <Save className="w-3.5 h-3.5 text-[#D4B66A]" />

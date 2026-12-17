@@ -14,7 +14,7 @@ import {
 import productsRouter from "./routes/products.js";
 import ordersRouter from "./routes/orders.js";
 import usersRouter from "./routes/users.js";
-import storeRouter from "./routes/store.js";
+import storeRouter, { serveUploadedMediaFallback } from "./routes/store.js";
 import pushRouter from "./routes/push.js";
 import {
   LINK_HEADER_VALUE,
@@ -120,11 +120,11 @@ export function createServerApp() {
   app.use("/api", rateLimit({ windowMs: 60_000, max: 200, keyPrefix: "global_api" }));
 
   // Route-scoped body size limits: large limit ONLY for image/lab-report upload & CMS sync, strict 256kb default elsewhere
-  app.use("/api/upload-image", express.json({ limit: "15mb" }));
-  app.use("/api/lab-reports/upload", express.json({ limit: "15mb" }));
-  app.use("/api/store-content/save", express.json({ limit: "2mb" }));
-  app.use("/api/store-content/products", express.json({ limit: "2mb" }));
-  app.use("/api/sale/save", express.json({ limit: "2mb" }));
+  app.use("/api/upload-image", express.json({ limit: "25mb" }));
+  app.use("/api/lab-reports/upload", express.json({ limit: "25mb" }));
+  app.use("/api/store-content/save", express.json({ limit: "5mb" }));
+  app.use("/api/store-content/products", express.json({ limit: "5mb" }));
+  app.use("/api/sale/save", express.json({ limit: "5mb" }));
   app.use(express.json({ limit: "256kb" }));
   app.use(express.urlencoded({ extended: false, limit: "256kb" }));
 
@@ -158,8 +158,8 @@ export function createServerApp() {
       app.use("/uploads", express.static(dir, staticUploadOpts));
     }
   }
-  // Never let missing /uploads files fall through to SPA HTML fallback
-  app.use("/uploads", (_req, res) => res.status(404).end());
+  // Hydrate missing /uploads files from Hostinger MariaDB uploaded_media before 404 (never fall through to SPA HTML)
+  app.use("/uploads", serveUploadedMediaFallback);
 
   // Health endpoint — strictly checks Hostinger MariaDB connectivity without exposing credentials
   app.get("/api/health", async (_req, res) => {
@@ -362,8 +362,8 @@ export function mountStaticFrontend(app) {
         },
       })
     );
-    // Return crisp 404 for missing media/asset files instead of SPA index.html
-    app.use(["/uploads", "/assets"], (_req, res) => res.status(404).end());
+    // Return crisp 404 for missing asset files instead of SPA index.html
+    app.use("/assets", (_req, res) => res.status(404).end());
     app.get("*", async (req, res) => {
       const pathname = normalizePathname(req.path);
       const known = await isKnownFrontendRoute(pathname);

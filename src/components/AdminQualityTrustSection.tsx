@@ -44,7 +44,7 @@ interface AdminQualityTrustSectionProps {
   updateProductBenefits: (cards: BenefitCard[]) => void;
   updateProductBenefitCard: (id: string, card: Partial<BenefitCard>) => void;
   resetProductBenefitsToDefault: () => void;
-  saveAllToFirebase: () => Promise<void>;
+  saveAllToFirebase: () => Promise<boolean | void>;
   showToast: (msg: string) => void;
 }
 
@@ -186,10 +186,14 @@ export const AdminQualityTrustSection: React.FC<AdminQualityTrustSectionProps> =
   const handleCloudSync = async () => {
     setIsSavingCloud(true);
     try {
-      await saveAllToFirebase();
-      showToast('All Quality, Trust & Benefits changes synced to Hostinger MariaDB!');
-    } catch (e) {
-      showToast('Error syncing to Hostinger MariaDB. Check console.');
+      const ok = await saveAllToFirebase();
+      if (ok !== false) {
+        showToast('All Quality, Trust & Benefits changes synced to Hostinger MariaDB!');
+      } else {
+        showToast('Could not persist changes to Hostinger MariaDB. Verify admin session.');
+      }
+    } catch {
+      showToast('Error syncing to Hostinger MariaDB. Please retry.');
     } finally {
       setIsSavingCloud(false);
     }

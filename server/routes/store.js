@@ -1120,30 +1120,192 @@ router.post("/verify-payment", async (req, res) => {
 // IMAGE STORAGE, UPLOAD, CACHING & SSRF-SAFE PROXY
 // ============================================================================
 
+const SAFE_RASTER_MIMES = {
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  avif: "image/avif",
+  heif: "image/heif",
+};
+
+function sanitizeUploadSubdir(rawFolder) {
+  return String(rawFolder || "")
+    .replace(/\\/g, "/")
+    .replace(/[^a-zA-Z0-9/_-]/g, "")
+    .replace(/\.\./g, "")
+    .replace(/^\/+|\/+$/g, "");
+}
+
+function normalizeUploadRelativePosix(rawPath) {
+  if (!rawPath || typeof rawPath !== "string") return null;
+  let decoded = rawPath;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return null;
+  }
+  if (decoded.includes("\0") || decoded.includes("\\")) return null;
+  const trimmed = decoded.replace(/^\/+/, "").trim();
+  if (!trimmed) return null;
+  const segments = trimmed.split("/").filter(Boolean);
+  if (segments.length === 0) return null;
+  for (const seg of segments) {
+    if (seg === "." || seg === ".." || seg.startsWith(".") || !/^[a-zA-Z0-9._-]+$/.test(seg)) {
+      return null;
+    }
+  }
+  return segments.join("/");
+}
+
+async function persistUploadedMedia({ relPathPosix, mimeType, buffer, uploadedBy = "admin" }) {
+  const uploadsRoot = getUploadsDir();
+  const destPath = resolveSafeUploadPath(uploadsRoot, relPathPosix);
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  fs.writeFileSync(destPath, buffer);
+
+  // Also mirror into dist/uploads when production build directory exists
+  const distDir = path.resolve(process.cwd(), "dist");
+  if (fs.existsSync(distDir)) {
+    try {
+      const distUploadsRoot = path.resolve(distDir, "uploads");
+      const distDest = resolveSafeUploadPath(distUploadsRoot, relPathPosix);
+      fs.mkdirSync(path.dirname(distDest), { recursive: true });
+      fs.writeFileSync(distDest, buffer);
+    } catch {
+      // non-fatal mirror error
+    }
+  }
+
+  let persistedInDatabase = false;
+  if (isDbConfigured() && !isDbInCooldown()) {
+    try {
+      const ready = await ensureDatabaseSchema();
+      if (ready) {
+        const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
+        await db.execute(
+          `INSERT INTO uploaded_media (relative_path, mime_type, size_bytes, sha256, data_blob, uploaded_by)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             mime_type = VALUES(mime_type),
+             size_bytes = VALUES(size_bytes),
+             sha256 = VALUES(sha256),
+             data_blob = VALUES(data_blob),
+             uploaded_by = VALUES(uploaded_by)`,
+          [relPathPosix, mimeType, buffer.length, sha256, buffer, String(uploadedBy || "admin").slice(0, 191)]
+        );
+        markDbReachable();
+        persistedInDatabase = true;
+      }
+    } catch (err) {
+      if (isDbConnectionError(err)) {
+        markDbUnreachable(err);
+      } else {
+        console.warn("[uploaded_media] persist notice:", err?.message || err);
+      }
+    }
+  }
+  return { destPath, persistedInDatabase };
+}
+
+async function readUploadedMediaFromDb(relPathPosix, req = null) {
+  if (
+    process.env.NODE_ENV === "test" &&
+    typeof req?.app?.locals?.testUploadedMediaResolver === "function"
+  ) {
+    return await req.app.locals.testUploadedMediaResolver(relPathPosix);
+  }
+  if (!isDbConfigured() || isDbInCooldown()) return null;
+  try {
+    const ready = await ensureDatabaseSchema();
+    if (!ready) return null;
+    const [rows] = await db.execute(
+      "SELECT mime_type, data_blob FROM uploaded_media WHERE relative_path = ? LIMIT 1",
+      [relPathPosix]
+    );
+    markDbReachable();
+    if (Array.isArray(rows) && rows[0]?.data_blob) {
+      return rows[0];
+    }
+  } catch (err) {
+    if (isDbConnectionError(err)) {
+      markDbUnreachable(err);
+    }
+  }
+  return null;
+}
+
+export async function serveUploadedMediaFallback(req, res) {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return res.status(404).end();
+  }
+  const relPathPosix = normalizeUploadRelativePosix(req.path);
+  if (!relPathPosix) {
+    return res.status(404).end();
+  }
+
+  try {
+    const row = await readUploadedMediaFromDb(relPathPosix, req);
+    if (!row || !row.data_blob) {
+      return res.status(404).end();
+    }
+    const buf = Buffer.isBuffer(row.data_blob) ? row.data_blob : Buffer.from(row.data_blob);
+    if (!buf || buf.length === 0) {
+      return res.status(404).end();
+    }
+
+    let resolvedMime = "";
+    if (relPathPosix.toLowerCase().endsWith(".pdf")) {
+      if (!isValidPdfBuffer(buf)) return res.status(404).end();
+      resolvedMime = "application/pdf";
+    } else {
+      const meta = await detectImageMetadata(buf);
+      resolvedMime = meta?.format ? SAFE_RASTER_MIMES[meta.format] || "" : "";
+      if (!resolvedMime) return res.status(404).end();
+    }
+
+    // Write-through hydrate back onto Hostinger disk so subsequent hits use express.static
+    try {
+      const uploadsRoot = getUploadsDir();
+      const destPath = resolveSafeUploadPath(uploadsRoot, relPathPosix);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, buf);
+    } catch {
+      // ignore disk hydration failures
+    }
+
+    res.setHeader("Content-Type", resolvedMime);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Cache-Control", "public, max-age=31536000");
+    return res.status(200).send(buf);
+  } catch {
+    return res.status(404).end();
+  }
+}
+
 router.post("/upload-image", requireAdmin(), async (req, res) => {
   try {
-    const { base64Data, dataUrl, filename, folder } = req.body || {};
+    const { base64Data, dataUrl, filename, folder, prefix } = req.body || {};
     const rawInput = base64Data || dataUrl;
     if (!rawInput || typeof rawInput !== "string") {
       return res.status(400).json({ success: false, error: "base64Data or dataUrl is required." });
     }
     const rawBase64 = rawInput.includes(",") ? rawInput.split(",")[1] : rawInput;
     const buffer = Buffer.from(rawBase64, "base64");
-    if (buffer.length === 0 || buffer.length > 10 * 1024 * 1024) {
-      return res.status(400).json({ success: false, error: "Image must be between 1B and 10MB." });
+    if (buffer.length === 0 || buffer.length > 16 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: "Image must be between 1B and 16MB." });
     }
 
-    // Verify image bytes safely (sharp when available, byte-signature fallback on Hostinger)
+    // Verify exact image bytes safely without re-encoding or quality loss
     const metadata = await detectImageMetadata(buffer);
-    if (!metadata?.format) {
+    const mimeType = metadata?.format ? SAFE_RASTER_MIMES[metadata.format] : "";
+    if (!metadata?.format || !mimeType) {
       return res.status(400).json({ success: false, error: "Invalid image format." });
     }
 
-    const uploadsRoot = getUploadsDir();
-    const safeSubdir = String(folder || "")
-      .replace(/[^a-zA-Z0-9/_-]/g, "")
-      .replace(/\.\./g, "")
-      .replace(/^\/+|\/+$/g, "");
+    const safeSubdir = sanitizeUploadSubdir(folder || prefix);
     const safeBase =
       String(filename || "img")
         .replace(/\.[^/.]+$/, "")
@@ -1161,17 +1323,23 @@ router.post("/upload-image", requireAdmin(), async (req, res) => {
         ? ".avif"
         : ".jpg";
     const finalFileName = `${safeBase}-${uniqueSuffix}${ext}`;
-    const relPath = safeSubdir ? path.join(safeSubdir, finalFileName) : finalFileName;
-    const destPath = resolveSafeUploadPath(uploadsRoot, relPath);
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    fs.writeFileSync(destPath, buffer);
+    const relPathPosix = safeSubdir ? `${safeSubdir}/${finalFileName}` : finalFileName;
 
-    const webPath = `/uploads/${relPath.split(path.sep).join("/")}`;
+    const { persistedInDatabase } = await persistUploadedMedia({
+      relPathPosix,
+      mimeType,
+      buffer,
+      uploadedBy: req.adminAuth?.user?.email || "admin",
+    });
+
+    const webPath = `/uploads/${relPathPosix}`;
     return res.json({
       success: true,
       url: webPath,
       imageUrl: webPath,
       storedOnHostinger: true,
+      persistedInDatabase,
+      mimeType,
       sizeBytes: buffer.length,
     });
   } catch (err) {
@@ -1186,16 +1354,6 @@ const REMOTE_IMAGE_HEADERS = {
   "Accept-Language": "en-US,en;q=0.9",
 };
 
-const SAFE_RASTER_MIMES = {
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  gif: "image/gif",
-  avif: "image/avif",
-  heif: "image/heif",
-};
-
 router.post("/cache-image-url", requireAdmin(), async (req, res) => {
   try {
     const response = await fetchWithSsrfGuard(req.body?.url, {
@@ -1206,11 +1364,12 @@ router.post("/cache-image-url", requireAdmin(), async (req, res) => {
       return res.status(400).json({ success: false, error: `Remote image HTTP ${response.status}` });
     }
     const buf = Buffer.from(await response.arrayBuffer());
-    if (buf.length === 0 || buf.length > 12 * 1024 * 1024) {
+    if (buf.length === 0 || buf.length > 16 * 1024 * 1024) {
       return res.status(400).json({ success: false, error: "Invalid remote image size." });
     }
     const meta = await detectImageMetadata(buf);
-    if (!meta?.format || !SAFE_RASTER_MIMES[meta.format]) {
+    const mimeType = meta?.format ? SAFE_RASTER_MIMES[meta.format] : "";
+    if (!meta?.format || !mimeType) {
       return res.status(400).json({ success: false, error: "Downloaded URL is not a valid raster image." });
     }
     const ext =
@@ -1228,28 +1387,30 @@ router.post("/cache-image-url", requireAdmin(), async (req, res) => {
       "cached";
     const uniqueSuffix = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
     const finalName = `${baseHint}-${uniqueSuffix}${ext}`;
-    const safeSubdir = String(req.body?.folder || "")
-      .replace(/[^a-zA-Z0-9/_-]/g, "")
-      .replace(/\.\./g, "")
-      .replace(/^\/+|\/+$/g, "");
-    const relPath = safeSubdir ? path.join(safeSubdir, finalName) : finalName;
-    const uploadsRoot = getUploadsDir();
-    const destPath = resolveSafeUploadPath(uploadsRoot, relPath);
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    fs.writeFileSync(destPath, buf);
-    const webPath = `/uploads/${relPath.split(path.sep).join("/")}`;
+    const safeSubdir = sanitizeUploadSubdir(req.body?.folder || req.body?.prefix);
+    const relPathPosix = safeSubdir ? `${safeSubdir}/${finalName}` : finalName;
+
+    const { persistedInDatabase } = await persistUploadedMedia({
+      relPathPosix,
+      mimeType,
+      buffer: buf,
+      uploadedBy: req.adminAuth?.user?.email || "admin",
+    });
+
+    const webPath = `/uploads/${relPathPosix}`;
     return res.json({
       success: true,
       url: webPath,
       localUrl: webPath,
       storedOnHostinger: true,
+      persistedInDatabase,
     });
   } catch (err) {
     return res.status(400).json({ success: false, error: err.message });
   }
 });
 
-// List images currently held on Hostinger /uploads storage
+// List images currently held on Hostinger /uploads disk + MariaDB uploaded_media
 function walkUploadFiles(rootDir, currentDir = rootDir) {
   const results = [];
   if (!fs.existsSync(currentDir)) return results;
@@ -1264,16 +1425,50 @@ function walkUploadFiles(rootDir, currentDir = rootDir) {
         url: `/uploads/${rel}`,
         sizeBytes: stat.size,
         updatedAt: stat.mtime.toISOString(),
+        source: "disk",
       });
     }
   }
   return results;
 }
 
-router.get("/uploads/list", requireAdmin(), (_req, res) => {
+router.get("/uploads/list", requireAdmin(), async (_req, res) => {
   try {
     const uploadsRoot = getUploadsDir();
-    const files = walkUploadFiles(uploadsRoot).sort(
+    const byUrl = new Map();
+    for (const item of walkUploadFiles(uploadsRoot)) {
+      byUrl.set(item.url, item);
+    }
+    if (isDbConfigured() && !isDbInCooldown()) {
+      try {
+        const ready = await ensureDatabaseSchema();
+        if (ready) {
+          const [rows] = await db.execute(
+            "SELECT relative_path, mime_type, size_bytes, updated_at FROM uploaded_media ORDER BY updated_at DESC LIMIT 300"
+          );
+          markDbReachable();
+          for (const row of Array.isArray(rows) ? rows : []) {
+            const rel = String(row.relative_path || "").replace(/^\/+/, "");
+            if (!rel || !/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(rel)) continue;
+            const url = `/uploads/${rel}`;
+            const updatedIso =
+              row.updated_at instanceof Date
+                ? row.updated_at.toISOString()
+                : String(row.updated_at || new Date().toISOString());
+            const existing = byUrl.get(url);
+            byUrl.set(url, {
+              url,
+              sizeBytes: Number(row.size_bytes || existing?.sizeBytes || 0),
+              updatedAt: existing?.updatedAt || updatedIso,
+              persistedInDatabase: true,
+            });
+          }
+        }
+      } catch (err) {
+        if (isDbConnectionError(err)) markDbUnreachable(err);
+      }
+    }
+    const files = Array.from(byUrl.values()).sort(
       (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     );
     return res.json({
@@ -1386,6 +1581,41 @@ router.get("/lab-reports", async (_req, res) => {
       }
     }
 
+    if (isDbConfigured() && !isDbInCooldown()) {
+      try {
+        const ready = await ensureDatabaseSchema();
+        if (ready) {
+          const [rows] = await db.execute(
+            "SELECT relative_path, size_bytes, updated_at FROM uploaded_media WHERE relative_path LIKE 'lab-reports/%.pdf'"
+          );
+          for (const row of Array.isArray(rows) ? rows : []) {
+            const safeKey = sanitizeReportSlug(String(row.relative_path || "").replace(/^lab-reports\//i, ""));
+            if (!safeKey || reportsBySlug[safeKey]) continue;
+            const meta = metaMap[safeKey] && typeof metaMap[safeKey] === "object" ? metaMap[safeKey] : {};
+            reportsBySlug[safeKey] = {
+              slug: safeKey,
+              available: true,
+              fileName: `${safeKey}.pdf`,
+              fileSizeBytes: Number(row.size_bytes || 0),
+              updatedAt:
+                row.updated_at instanceof Date
+                  ? row.updated_at.toISOString()
+                  : String(row.updated_at || new Date().toISOString()),
+              downloadUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download`,
+              previewUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download?preview=1`,
+              batchNumber: meta.batchNumber ? String(meta.batchNumber) : undefined,
+              reportDate: meta.reportDate ? String(meta.reportDate) : undefined,
+              labName: meta.labName ? String(meta.labName) : undefined,
+              title: meta.title ? String(meta.title) : undefined,
+              productName: meta.productName ? String(meta.productName) : undefined,
+            };
+          }
+        }
+      } catch (err) {
+        if (isDbConnectionError(err)) markDbUnreachable(err);
+      }
+    }
+
     return res.json({
       success: true,
       reports: reportsBySlug,
@@ -1395,31 +1625,56 @@ router.get("/lab-reports", async (_req, res) => {
   }
 });
 
-router.get("/lab-reports/:slug/download", (req, res) => {
+router.get("/lab-reports/:slug/download", async (req, res) => {
   const safeKey = sanitizeReportSlug(req.params.slug);
   if (!safeKey) {
     return res.status(400).json({ success: false, error: "Invalid product identifier." });
   }
   const found = findGenuineLabReportFile(safeKey);
-  if (!found) {
-    return res.status(404).json({
-      success: false,
-      available: false,
-      error: "Laboratory report PDF has not been uploaded for this product yet.",
-    });
-  }
-
   const isPreview = req.query.preview === "1" || req.query.preview === "true";
   const downloadFilename = `Titan-Shilajit-${safeKey}-Lab-Report.pdf`;
-  res.setHeader("Content-Type", "application/pdf");
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-  res.setHeader(
-    "Content-Disposition",
-    `${isPreview ? "inline" : "attachment"}; filename="${downloadFilename}"`
-  );
-  res.setHeader("Cache-Control", "public, max-age=3600");
-  return res.sendFile(found.filePath);
+
+  if (found) {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader(
+      "Content-Disposition",
+      `${isPreview ? "inline" : "attachment"}; filename="${downloadFilename}"`
+    );
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    return res.sendFile(found.filePath);
+  }
+
+  // Fallback to MariaDB uploaded_media & hydrate to disk if container disk was wiped
+  const row = await readUploadedMediaFromDb(`lab-reports/${safeKey}.pdf`, req);
+  if (row && row.data_blob) {
+    const buf = Buffer.isBuffer(row.data_blob) ? row.data_blob : Buffer.from(row.data_blob);
+    if (isValidPdfBuffer(buf)) {
+      try {
+        const labDir = path.resolve(getUploadsDir(), "lab-reports");
+        fs.mkdirSync(labDir, { recursive: true });
+        fs.writeFileSync(resolveSafeUploadPath(labDir, `${safeKey}.pdf`), buf);
+      } catch {
+        // non-fatal disk hydration failure
+      }
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.setHeader(
+        "Content-Disposition",
+        `${isPreview ? "inline" : "attachment"}; filename="${downloadFilename}"`
+      );
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.send(buf);
+    }
+  }
+
+  return res.status(404).json({
+    success: false,
+    available: false,
+    error: "Laboratory report PDF has not been uploaded for this product yet.",
+  });
 });
 
 router.post("/lab-reports/upload", requireAdmin(), async (req, res) => {
@@ -1432,17 +1687,19 @@ router.post("/lab-reports/upload", requireAdmin(), async (req, res) => {
     }
     const rawBase64 = rawInput.includes(",") ? rawInput.split(",")[1] : rawInput;
     const buffer = Buffer.from(rawBase64, "base64");
-    if (buffer.length < 10 || buffer.length > 12 * 1024 * 1024) {
-      return res.status(400).json({ success: false, error: "PDF file must be between 10B and 12MB." });
+    if (buffer.length < 10 || buffer.length > 16 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: "PDF file must be between 10B and 16MB." });
     }
     if (!isValidPdfBuffer(buffer)) {
       return res.status(400).json({ success: false, error: "Invalid PDF file signature. Only genuine PDF documents are accepted." });
     }
 
-    const labDir = path.resolve(getUploadsDir(), "lab-reports");
-    fs.mkdirSync(labDir, { recursive: true });
-    const destPath = resolveSafeUploadPath(labDir, `${safeKey}.pdf`);
-    fs.writeFileSync(destPath, buffer);
+    const { persistedInDatabase } = await persistUploadedMedia({
+      relPathPosix: `lab-reports/${safeKey}.pdf`,
+      mimeType: "application/pdf",
+      buffer,
+      uploadedBy: req.adminAuth?.user?.email || "admin",
+    });
 
     const metaEntry = {
       batchNumber: batchNumber ? String(batchNumber).trim().slice(0, 80) : undefined,
@@ -1470,6 +1727,7 @@ router.post("/lab-reports/upload", requireAdmin(), async (req, res) => {
       success: true,
       slug: safeKey,
       available: true,
+      persistedInDatabase,
       fileName: `${safeKey}.pdf`,
       fileSizeBytes: buffer.length,
       downloadUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download`,

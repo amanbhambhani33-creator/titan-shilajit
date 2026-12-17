@@ -151,29 +151,98 @@ export async function ensureDatabaseSchema() {
       const [prodTables] = await db.execute("SHOW TABLES LIKE 'products'");
       markDbReachable();
 
-      if (
-        Array.isArray(tables) &&
-        tables.length > 0 &&
-        Array.isArray(prodTables) &&
-        prodTables.length > 0
-      ) {
-        schemaConfirmedReady = true;
-        return true;
-      }
-
-      const schemaPath = path.resolve(process.cwd(), "database", "schema.sql");
-      if (!fs.existsSync(schemaPath)) {
-        return false;
-      }
-      const sql = fs.readFileSync(schemaPath, "utf8");
-      const statements = splitSqlStatements(sql);
       const conn = await db.getConnection();
       try {
-        for (const stmt of statements) {
-          await conn.query(stmt);
+        if (
+          !Array.isArray(tables) ||
+          tables.length === 0 ||
+          !Array.isArray(prodTables) ||
+          prodTables.length === 0
+        ) {
+          const schemaPath = path.resolve(process.cwd(), "database", "schema.sql");
+          if (!fs.existsSync(schemaPath)) {
+            return false;
+          }
+          const sql = fs.readFileSync(schemaPath, "utf8");
+          const statements = splitSqlStatements(sql);
+          for (const stmt of statements) {
+            await conn.query(stmt);
+          }
+          console.log("[MariaDB] Schema & master data initialized automatically.");
         }
+
+        // Always idempotently verify incremental tables & columns on pre-existing Hostinger DBs
+        await conn.query(`
+          CREATE TABLE IF NOT EXISTS uploaded_media (
+            relative_path VARCHAR(512) NOT NULL PRIMARY KEY,
+            mime_type VARCHAR(100) NOT NULL,
+            size_bytes INT UNSIGNED NOT NULL,
+            sha256 CHAR(64) NOT NULL,
+            data_blob LONGBLOB NOT NULL,
+            uploaded_by VARCHAR(191) DEFAULT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_uploaded_media_updated (updated_at)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+
+        await conn.query(`
+          CREATE TABLE IF NOT EXISTS push_subscribers (
+            id VARCHAR(120) NOT NULL PRIMARY KEY,
+            visitor_cookie_id VARCHAR(120) NOT NULL UNIQUE,
+            cookie_consent TINYINT(1) NOT NULL DEFAULT 1,
+            notification_permission VARCHAR(32) NOT NULL DEFAULT 'default',
+            endpoint VARCHAR(512) DEFAULT '',
+            subscription_json LONGTEXT,
+            user_agent VARCHAR(500) DEFAULT '',
+            landing_path VARCHAR(255) DEFAULT '/',
+            last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_push_sub_perm (notification_permission),
+            INDEX idx_push_sub_seen (last_seen_at)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+
+        await conn.query(`
+          CREATE TABLE IF NOT EXISTS push_campaigns (
+            id VARCHAR(120) NOT NULL PRIMARY KEY,
+            title VARCHAR(200) NOT NULL,
+            message TEXT NOT NULL,
+            target_url VARCHAR(500) NOT NULL DEFAULT '/new-year-sale',
+            product_id VARCHAR(120) DEFAULT '',
+            image_url VARCHAR(500) DEFAULT '',
+            cta_label VARCHAR(80) DEFAULT 'Shop New Year Sale',
+            sent_by VARCHAR(191) DEFAULT 'admin',
+            recipient_count INT NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_push_camp_created (created_at)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+
+        const [cols] = await conn.query("SHOW COLUMNS FROM products");
+        const existingCols = new Set(
+          (Array.isArray(cols) ? cols : []).map((c) => String(c.Field || "").toLowerCase())
+        );
+        const requiredProductColumns = [
+          ["badge_tag", "VARCHAR(64) DEFAULT ''"],
+          ["origin", "VARCHAR(255) DEFAULT ''"],
+          ["elevation", "VARCHAR(120) DEFAULT ''"],
+          ["fulvic_acid_content", "VARCHAR(255) DEFAULT ''"],
+          ["return_policy", "TEXT"],
+          ["safety_notes", "TEXT"],
+          ["ingredients_json", "LONGTEXT"],
+          ["benefits_json", "LONGTEXT"],
+          ["usage_json", "LONGTEXT"],
+          ["quality_notes_json", "LONGTEXT"],
+          ["homepage_images_json", "LONGTEXT"],
+        ];
+        for (const [colName, colDef] of requiredProductColumns) {
+          if (!existingCols.has(colName)) {
+            await conn.query(`ALTER TABLE products ADD COLUMN ${colName} ${colDef}`);
+          }
+        }
+
         schemaConfirmedReady = true;
-        console.log("[MariaDB] Schema & master data verified/initialized automatically.");
         return true;
       } finally {
         conn.release();

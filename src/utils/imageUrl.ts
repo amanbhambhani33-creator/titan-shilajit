@@ -221,17 +221,17 @@ export function handleImageError(
 }
 
 /**
- * Prepares an uploaded image File at crisp high resolution:
- * - Files under `skipBelowBytes` (default 2.5MB) keep exact original pixels & PNG transparency untouched.
- * - Larger files scale smoothly up to `maxDim` (default 2000px, or 2400px for banners) at 0.92 quality.
+ * Prepares an uploaded image File at original full quality:
+ * - Files up to `skipBelowBytes` (default 15MB) keep 100% exact original bytes, resolution & PNG/WebP transparency untouched.
+ * - Ultra-large files (>15MB) scale smoothly up to `maxDim` (default 3840px) at 0.96 quality to fit server limit.
  */
 export function prepareCrispImageDataUrl(
   file: File,
   options: { maxDim?: number; quality?: number; skipBelowBytes?: number } = {}
 ): Promise<string> {
-  const maxDim = options.maxDim ?? 2000;
-  const quality = options.quality ?? 0.92;
-  const skipBelowBytes = options.skipBelowBytes ?? 2_500_000;
+  const maxDim = options.maxDim ?? 3840;
+  const quality = options.quality ?? 0.96;
+  const skipBelowBytes = options.skipBelowBytes ?? 15_000_000;
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -241,7 +241,7 @@ export function prepareCrispImageDataUrl(
         resolve('');
         return;
       }
-      // Preserve crisp original pixels (and alpha transparency) for files already under limit
+      // Preserve 100% exact original pixels & transparency for files within Hostinger upload limit
       if (file.size > 0 && file.size <= skipBelowBytes) {
         resolve(rawDataUrl);
         return;
@@ -255,7 +255,7 @@ export function prepareCrispImageDataUrl(
           resolve(rawDataUrl);
           return;
         }
-        if (width <= maxDim && height <= maxDim && rawDataUrl.length < 4_500_000) {
+        if (width <= maxDim && height <= maxDim && rawDataUrl.length < 20_000_000) {
           resolve(rawDataUrl);
           return;
         }

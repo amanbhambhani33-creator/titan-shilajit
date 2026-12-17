@@ -727,12 +727,12 @@ interface StoreContentContextType {
   recordOrder: (order: Omit<OrderRecord, 'id' | 'createdAt'> & { id?: string; createdAt?: string }) => Promise<string>;
   checkCustomerFirstOrder: (mobileOrEmail: string) => Promise<{ isFirstOrder: boolean; previousOrderCount: number; message?: string }>;
   // Banner, logo and content actions
-  updateBrandLogo: (updates: Partial<BrandLogoConfig>) => void;
-  updateHeroBanner: (updates: Partial<HeroBannerConfig>) => void;
-  updateLaunchBanner: (updates: Partial<LaunchBannerConfig>) => void;
-  updateAnnouncementBar: (updates: Partial<AnnouncementBarConfig>) => void;
-  updateBrandStory: (updates: Partial<BrandStoryConfig>) => void;
-  updateTrustStripItem: (index: number, title: string, subtitle: string) => void;
+  updateBrandLogo: (updates: Partial<BrandLogoConfig>) => Promise<boolean>;
+  updateHeroBanner: (updates: Partial<HeroBannerConfig>) => Promise<boolean>;
+  updateLaunchBanner: (updates: Partial<LaunchBannerConfig>) => Promise<boolean>;
+  updateAnnouncementBar: (updates: Partial<AnnouncementBarConfig>) => Promise<boolean>;
+  updateBrandStory: (updates: Partial<BrandStoryConfig>) => Promise<boolean>;
+  updateTrustStripItem: (index: number, title: string, subtitle: string) => Promise<boolean>;
   updateProductBenefits: (cards: BenefitCard[]) => Promise<boolean>;
   updateBenefitCard: (cardId: string, updates: Partial<BenefitCard>) => Promise<boolean>;
   updateProductBenefitCard: (cardId: string, updates: Partial<BenefitCard>) => Promise<boolean>;
@@ -742,7 +742,7 @@ interface StoreContentContextType {
   addQualityTrustCard: (card: Omit<QualityTrustCard, 'id'>) => Promise<boolean>;
   deleteQualityTrustCard: (cardId: string) => Promise<boolean>;
   resetQualityTrustToDefault: () => Promise<boolean>;
-  updatePageContent: <K extends keyof PageContentConfig>(section: K, updates: Partial<PageContentConfig[K]>) => void;
+  updatePageContent: <K extends keyof PageContentConfig>(section: K, updates: Partial<PageContentConfig[K]>) => Promise<boolean>;
   // Homepage Product Custom Pictures Controller
   updateHomepageProductImages: (productId: string, config: HomepageProductImageConfig) => Promise<boolean>;
   // Contact & Social Links Management
@@ -754,7 +754,7 @@ interface StoreContentContextType {
   deleteFaqItem: (id: string) => Promise<boolean>;
   resetFaqsToDefault: () => Promise<boolean>;
   // Theme & Fonts
-  updateThemeFont: (updates: Partial<ThemeFontConfig>) => void;
+  updateThemeFont: (updates: Partial<ThemeFontConfig>) => Promise<boolean>;
   // New Year & Christmas Sale Configuration
   updateNewYearSale: (updates: Partial<NewYearSaleConfig>) => Promise<boolean>;
   // Reviews management
@@ -770,7 +770,7 @@ interface StoreContentContextType {
   saveAllToFirebase: () => Promise<boolean>;
   testFirestoreConnection: () => Promise<{ success: boolean; message: string }>;
   pullFromHostinger: (remoteUrl?: string) => Promise<{ success: boolean; message: string; details?: any }>;
-  resetAllContent: () => void;
+  resetAllContent: () => Promise<boolean>;
 }
 
 const StoreContentContext = createContext<StoreContentContextType | undefined>(undefined);
@@ -1490,7 +1490,8 @@ function addDeletedProductId(id: string) {
       inStock: (newProduct.stockQty ?? 50) > 0 ? Boolean(newProduct.inStock) : false,
       stockQty: newProduct.stockQty ?? 50,
     };
-    const updated = [sanitizedProduct, ...products];
+    const updated = [sanitizedProduct, ...productsRef.current];
+    productsRef.current = updated;
     setProducts(updated);
     try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated)); } catch {}
     let success = false;
@@ -1500,8 +1501,18 @@ function addDeletedProductId(id: string) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ products: updated }),
       });
-      if (res.ok) success = true;
+      if (res.ok) {
+        success = true;
+        const resData = await res.json().catch(() => null);
+        if (Array.isArray(resData?.products) && resData.products.length > 0) {
+          const sanitized = sanitizeProductsImages(resData.products);
+          productsRef.current = sanitized;
+          setProducts(sanitized);
+          try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(sanitized)); } catch {}
+        }
+      }
     } catch {}
+    lastLocalSaveTimeRef.current = Date.now();
     if (success) setIsFirebaseSynced(true);
     return success;
   };
@@ -1640,7 +1651,8 @@ function addDeletedProductId(id: string) {
   const deleteProduct = async (id: string): Promise<boolean> => {
     lastLocalSaveTimeRef.current = Date.now();
     addDeletedProductId(id);
-    const updated = products.filter((item) => item.id !== id);
+    const updated = productsRef.current.filter((item) => item.id !== id);
+    productsRef.current = updated;
     setProducts(updated);
     try { localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated)); } catch {}
     let success = false;
@@ -1651,6 +1663,7 @@ function addDeletedProductId(id: string) {
       });
       if (res.ok) success = true;
     } catch {}
+    lastLocalSaveTimeRef.current = Date.now();
     if (success) setIsFirebaseSynced(true);
     return success;
   };
@@ -1772,6 +1785,7 @@ function addDeletedProductId(id: string) {
   };
 
   const resetProductsToDefault = () => {
+    productsRef.current = DEFAULT_PRODUCTS;
     setProducts(DEFAULT_PRODUCTS);
     localStorage.removeItem(PRODUCTS_STORAGE_KEY);
     authFetch('/api/store-content/products', {
@@ -1781,64 +1795,61 @@ function addDeletedProductId(id: string) {
     }).catch(() => {});
   };
 
-  // Content mutations
-  const updateHeroBanner = (updates: Partial<HeroBannerConfig>) => {
-    const newContent = {
-      ...content,
-      hero: { ...content.hero, ...updates },
-    };
+  // Helper that commits content synchronously into ref, state & localStorage before persisting to MariaDB
+  const commitContentAndSync = async (
+    updater: (curr: PageContentConfig) => PageContentConfig
+  ): Promise<boolean> => {
+    const newContent = updater(contentRef.current);
+    contentRef.current = newContent;
     setContent(newContent);
-    syncContentToServer(newContent);
-  };
-
-  const updateLaunchBanner = (updates: Partial<LaunchBannerConfig>) => {
-    const newContent = {
-      ...content,
-      launchBanner: { ...content.launchBanner, ...updates },
-    };
-    setContent(newContent);
-    syncContentToServer(newContent);
-  };
-
-  const updateAnnouncementBar = (updates: Partial<AnnouncementBarConfig>) => {
-    const newContent = {
-      ...content,
-      announcement: { ...content.announcement, ...updates },
-    };
-    setContent(newContent);
-    syncContentToServer(newContent);
-  };
-
-  const updateBrandStory = (updates: Partial<BrandStoryConfig>) => {
-    const newContent = {
-      ...content,
-      brandStory: { ...content.brandStory, ...updates },
-    };
-    setContent(newContent);
-    syncContentToServer(newContent);
-  };
-
-  const updateTrustStripItem = (index: number, title: string, subtitle: string) => {
-    const nextStrip = [...content.trustStrip];
-    if (nextStrip[index]) {
-      nextStrip[index] = { title, subtitle };
-    }
-    const newContent = { ...content, trustStrip: nextStrip };
-    setContent(newContent);
-    syncContentToServer(newContent);
-  };
-
-  const updateProductBenefits = async (cards: BenefitCard[]): Promise<boolean> => {
-    const newContent = {
-      ...content,
-      productBenefits: cards,
-    };
-    setContent(newContent);
+    try {
+      localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
+    } catch {}
     return await syncContentToServer(newContent);
   };
 
+  // Content mutations (stale-closure safe + MariaDB awaited)
+  const updateHeroBanner = (updates: Partial<HeroBannerConfig>): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      hero: { ...curr.hero, ...updates },
+    }));
+
+  const updateLaunchBanner = (updates: Partial<LaunchBannerConfig>): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      launchBanner: { ...curr.launchBanner, ...updates },
+    }));
+
+  const updateAnnouncementBar = (updates: Partial<AnnouncementBarConfig>): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      announcement: { ...curr.announcement, ...updates },
+    }));
+
+  const updateBrandStory = (updates: Partial<BrandStoryConfig>): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      brandStory: { ...curr.brandStory, ...updates },
+    }));
+
+  const updateTrustStripItem = (index: number, title: string, subtitle: string): Promise<boolean> =>
+    commitContentAndSync((curr) => {
+      const nextStrip = [...(curr.trustStrip || [])];
+      if (nextStrip[index]) {
+        nextStrip[index] = { title, subtitle };
+      }
+      return { ...curr, trustStrip: nextStrip };
+    });
+
+  const updateProductBenefits = (cards: BenefitCard[]): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      productBenefits: cards,
+    }));
+
   const updateBenefitCard = async (cardId: string, updates: Partial<BenefitCard>): Promise<boolean> => {
-    const updatedCards = content.productBenefits.map((card) =>
+    const updatedCards = (contentRef.current.productBenefits || []).map((card) =>
       card.id === cardId ? { ...card, ...updates } : card
     );
     return await updateProductBenefits(updatedCards);
@@ -1850,22 +1861,18 @@ function addDeletedProductId(id: string) {
     return await updateProductBenefits(DEFAULT_PRODUCT_BENEFITS);
   };
 
-  const updateQualityTrust = async (updates: Partial<QualityTrustConfig>): Promise<boolean> => {
-    const newQualityTrust = {
-      ...content.qualityTrust,
-      ...updates,
-      cards: updates.cards || content.qualityTrust.cards,
-    };
-    const newContent = {
-      ...content,
-      qualityTrust: newQualityTrust,
-    };
-    setContent(newContent);
-    return await syncContentToServer(newContent);
-  };
+  const updateQualityTrust = (updates: Partial<QualityTrustConfig>): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      qualityTrust: {
+        ...curr.qualityTrust,
+        ...updates,
+        cards: updates.cards || curr.qualityTrust.cards,
+      },
+    }));
 
   const updateQualityTrustCard = async (cardId: string, updates: Partial<QualityTrustCard>): Promise<boolean> => {
-    const updatedCards = content.qualityTrust.cards.map((card) =>
+    const updatedCards = (contentRef.current.qualityTrust?.cards || []).map((card) =>
       card.id === cardId ? { ...card, ...updates } : card
     );
     return await updateQualityTrust({ cards: updatedCards });
@@ -1877,13 +1884,13 @@ function addDeletedProductId(id: string) {
       id: `qt-${Date.now()}`,
     };
     return await updateQualityTrust({
-      cards: [...(content.qualityTrust?.cards || DEFAULT_QUALITY_TRUST.cards), newCard],
+      cards: [...(contentRef.current.qualityTrust?.cards || DEFAULT_QUALITY_TRUST.cards), newCard],
     });
   };
 
   const deleteQualityTrustCard = async (cardId: string): Promise<boolean> => {
     return await updateQualityTrust({
-      cards: (content.qualityTrust?.cards || []).filter((c) => c.id !== cardId),
+      cards: (contentRef.current.qualityTrust?.cards || []).filter((c) => c.id !== cardId),
     });
   };
 
@@ -1891,67 +1898,55 @@ function addDeletedProductId(id: string) {
     return await updateQualityTrust(DEFAULT_QUALITY_TRUST);
   };
 
-  const updateBrandLogo = (updates: Partial<BrandLogoConfig>) => {
-    const currentLogo = content.logo || DEFAULT_BRAND_LOGO;
-    const newLogo: BrandLogoConfig = { ...currentLogo, ...updates };
-    const newContent: PageContentConfig = {
-      ...content,
-      logo: newLogo,
-    };
-    setContent(newContent);
-    syncContentToServer(newContent);
-  };
+  const updateBrandLogo = (updates: Partial<BrandLogoConfig>): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      logo: { ...(curr.logo || DEFAULT_BRAND_LOGO), ...updates },
+    }));
 
   const updatePageContent = <K extends keyof PageContentConfig>(
     section: K,
     updates: Partial<PageContentConfig[K]>
-  ) => {
-    const newContent = {
-      ...content,
-      [section]: { ...content[section], ...updates },
-    };
-    setContent(newContent);
-    syncContentToServer(newContent);
-  };
+  ): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      [section]: { ...(curr[section] as object), ...(updates as object) } as PageContentConfig[K],
+    }));
 
   const updateContact = async (updates: Partial<ContactConfig>): Promise<boolean> => {
-    let cleanPhoneRaw = updates.phoneRaw;
-    if (updates.whatsappNumber && !cleanPhoneRaw) {
-      cleanPhoneRaw = updates.whatsappNumber.replace(/[^0-9]/g, '');
-    }
-    if (updates.phone && !cleanPhoneRaw) {
-      cleanPhoneRaw = updates.phone.replace(/[^0-9]/g, '');
-    }
+    return await commitContentAndSync((curr) => {
+      let cleanPhoneRaw = updates.phoneRaw;
+      if (updates.whatsappNumber && !cleanPhoneRaw) {
+        cleanPhoneRaw = updates.whatsappNumber.replace(/[^0-9]/g, '');
+      }
+      if (updates.phone && !cleanPhoneRaw) {
+        cleanPhoneRaw = updates.phone.replace(/[^0-9]/g, '');
+      }
 
-    const currentContact = content.contact || DEFAULT_CONTACT;
-    const newContact: ContactConfig = {
-      ...currentContact,
-      ...updates,
-      phoneRaw: cleanPhoneRaw || currentContact.phoneRaw,
-      whatsappNumber: updates.whatsappNumber || currentContact.whatsappNumber || cleanPhoneRaw || currentContact.phoneRaw,
-    };
+      const currentContact = curr.contact || DEFAULT_CONTACT;
+      const newContact: ContactConfig = {
+        ...currentContact,
+        ...updates,
+        phoneRaw: cleanPhoneRaw || currentContact.phoneRaw,
+        whatsappNumber: updates.whatsappNumber || currentContact.whatsappNumber || cleanPhoneRaw || currentContact.phoneRaw,
+      };
 
-    const newFooter = {
-      ...content.footer,
-      location: updates.location || updates.address || content.footer.location,
-      phoneDisplay: updates.phoneDisplay || updates.phone || content.footer.phoneDisplay,
-      email: updates.email || content.footer.email,
-      address: updates.address || content.footer.address || newContact.address,
-      instagramUrl: updates.instagramUrl || content.footer.instagramUrl || newContact.instagramUrl,
-      facebookUrl: updates.facebookUrl || content.footer.facebookUrl || newContact.facebookUrl,
-    };
+      const newFooter = {
+        ...curr.footer,
+        location: updates.location || updates.address || curr.footer.location,
+        phoneDisplay: updates.phoneDisplay || updates.phone || curr.footer.phoneDisplay,
+        email: updates.email || curr.footer.email,
+        address: updates.address || curr.footer.address || newContact.address,
+        instagramUrl: updates.instagramUrl || curr.footer.instagramUrl || newContact.instagramUrl,
+        facebookUrl: updates.facebookUrl || curr.footer.facebookUrl || newContact.facebookUrl,
+      };
 
-    const newContent: PageContentConfig = {
-      ...content,
-      contact: newContact,
-      footer: newFooter,
-    };
-
-    setContent(newContent);
-    try {
-      localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
-    } catch {}
-    return await syncContentToServer(newContent);
+      return {
+        ...curr,
+        contact: newContact,
+        footer: newFooter,
+      };
+    });
   };
 
   const updateHomepageProductImages = async (
@@ -2040,9 +2035,9 @@ function addDeletedProductId(id: string) {
     try {
       localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
     } catch {}
-    syncContentToServer(newContent);
+    const contentOk = await syncContentToServer(newContent);
 
-    return productOk;
+    return productOk && contentOk;
   };
 
   // Dynamic Font CSS Variables (supports both geometric sans like Jost and classic serifs)
@@ -2123,16 +2118,11 @@ function addDeletedProductId(id: string) {
     return await syncContentToServer(newContent);
   };
 
-  const updateThemeFont = (updates: Partial<ThemeFontConfig>) => {
-    const currentFont = content.themeFont || DEFAULT_THEME_FONT;
-    const newFont: ThemeFontConfig = { ...currentFont, ...updates };
-    const newContent = { ...content, themeFont: newFont };
-    setContent(newContent);
-    try {
-      localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(newContent));
-    } catch {}
-    syncContentToServer(newContent);
-  };
+  const updateThemeFont = (updates: Partial<ThemeFontConfig>): Promise<boolean> =>
+    commitContentAndSync((curr) => ({
+      ...curr,
+      themeFont: { ...(curr.themeFont || DEFAULT_THEME_FONT), ...updates },
+    }));
 
   const updateNewYearSale = async (updates: Partial<NewYearSaleConfig>): Promise<boolean> => {
     lastLocalSaleSaveTimeRef.current = Date.now();
@@ -2162,13 +2152,14 @@ function addDeletedProductId(id: string) {
     const contentSaved = await syncContentToServer(newContent);
     lastLocalSaleSaveTimeRef.current = Date.now();
     lastLocalContentSaveTimeRef.current = Date.now();
-    return saved || contentSaved;
+    return saved && contentSaved;
   };
 
-  const resetAllContent = () => {
+  const resetAllContent = async (): Promise<boolean> => {
+    contentRef.current = DEFAULT_PAGE_CONTENT;
     setContent(DEFAULT_PAGE_CONTENT);
     localStorage.removeItem(CONTENT_STORAGE_KEY);
-    syncContentToServer(DEFAULT_PAGE_CONTENT);
+    return await syncContentToServer(DEFAULT_PAGE_CONTENT);
   };
 
   return (

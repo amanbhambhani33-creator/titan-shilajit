@@ -317,6 +317,18 @@ CREATE TABLE IF NOT EXISTS migration_logs (
   INDEX idx_migration_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS uploaded_media (
+  relative_path VARCHAR(512) NOT NULL PRIMARY KEY,
+  mime_type VARCHAR(100) NOT NULL,
+  size_bytes INT UNSIGNED NOT NULL,
+  sha256 CHAR(64) NOT NULL,
+  data_blob LONGBLOB NOT NULL,
+  uploaded_by VARCHAR(191) DEFAULT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_uploaded_media_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================================================
 -- MASTER PRODUCT & STORE SETTINGS SEED (IDEMPOTENT)
 -- ============================================================================

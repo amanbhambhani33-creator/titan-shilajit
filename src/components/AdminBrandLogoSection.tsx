@@ -12,8 +12,7 @@ import {
 } from 'lucide-react';
 import { useStoreContent, DEFAULT_BRAND_LOGO, PERMANENT_OFFICIAL_LOGO_URL } from '../context/StoreContentContext';
 import { BrandLogoConfig } from '../types';
-import { normalizeImageUrl, handleImageError } from '../utils/imageUrl';
-import { authFetch } from '../utils/authSession';
+import { normalizeImageUrl, handleImageError, prepareCrispImageDataUrl, uploadImageDataUrlToHostinger } from '../utils/imageUrl';
 
 interface AdminBrandLogoSectionProps {
   onToast: (msg: string) => void;
@@ -49,13 +48,14 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
     }
   }, [content.logo]);
 
-  // Handle local file selection and upload
+  // Handle local file selection and upload at 100% original quality to Hostinger + MariaDB
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      setUploadError('Please select a valid image file (PNG, JPG, SVG, WebP).');
+      setUploadError('Please select a valid image file (PNG, JPG, WebP, GIF, AVIF).');
       return;
     }
 
@@ -63,55 +63,46 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
     setIsUploading(true);
 
     try {
-      const reader = new FileReader();
-      reader.onload = async (uploadEvent) => {
-        const base64Data = uploadEvent.target?.result as string;
-        if (!base64Data) {
-          setIsUploading(false);
-          return;
-        }
+      const dataUrl = await prepareCrispImageDataUrl(file);
+      if (!dataUrl) {
+        setUploadError('Could not read image file.');
+        return;
+      }
 
-        try {
-          // Upload to persistent server storage
-          const response = await authFetch('/api/upload-image', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              dataUrl: base64Data,
-              filename: file.name,
-              prefix: 'brand-logo',
-            }),
-          });
+      const uploaded = await uploadImageDataUrlToHostinger(dataUrl, file.name, 'brand-logo');
+      if (!uploaded.success || !uploaded.storedOnHostinger || !uploaded.url) {
+        const errMsg = uploaded.error || 'Logo upload failed. Verify admin sign-in and try again.';
+        setUploadError(errMsg);
+        onToast(errMsg);
+        return;
+      }
 
-          const data = await response.json();
-          if (data.success && data.url) {
-            setImageUrl(data.url);
-            setUseCustomImage(true);
-            onToast('New logo uploaded and saved to server storage!');
-          } else {
-            // Fallback to base64 if server endpoint has issues
-            setImageUrl(base64Data);
-            setUseCustomImage(true);
-            onToast('New logo applied to preview!');
-          }
-        } catch {
-          setImageUrl(base64Data);
-          setUseCustomImage(true);
-          onToast('New logo applied to preview!');
-        } finally {
-          setIsUploading(false);
-        }
-      };
-
-      reader.readAsDataURL(file);
+      setImageUrl(uploaded.url);
+      setUseCustomImage(true);
+      const saved = await updateBrandLogo({
+        imageUrl: uploaded.url,
+        useCustomImage: true,
+        showSymbol,
+        heightPx: Number(heightPx) || 44,
+        symbolText: symbolText.trim() || 'T',
+        titlePrefix: titlePrefix || 'TITAN ',
+        titleSuffix: titleSuffix || 'SHILAJIT',
+        tagline: tagline.trim() || 'Himalayan Apothecary',
+      });
+      if (saved) {
+        onToast('New logo uploaded at original quality and saved to Hostinger!');
+      } else {
+        onToast('Logo uploaded to server. Click Save Logo once MariaDB is connected.');
+      }
     } catch (err: any) {
-      setUploadError(err?.message || 'Failed to read image file');
+      setUploadError(err?.message || 'Failed to upload image file');
+    } finally {
       setIsUploading(false);
     }
   };
 
   // Save changes
-  const handleSaveLogo = () => {
+  const handleSaveLogo = async () => {
     const cleanLogo = normalizeImageUrl(imageUrl);
     const updates: Partial<BrandLogoConfig> = {
       imageUrl: cleanLogo,
@@ -124,12 +115,16 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
       tagline: tagline.trim() || 'Himalayan Apothecary',
     };
 
-    updateBrandLogo(updates);
-    onToast('Brand logo & identity updated across Header and Footer!');
+    const ok = await updateBrandLogo(updates);
+    onToast(
+      ok
+        ? 'Brand logo & identity saved across Hostinger, Header and Footer!'
+        : 'Could not save logo to Hostinger MariaDB — check admin login & try again.'
+    );
   };
 
   // Switch to clean luxury typography wordmark
-  const handleSelectCleanTypography = () => {
+  const handleSelectCleanTypography = async () => {
     setImageUrl('');
     setUseCustomImage(false);
     setShowSymbol(false);
@@ -138,7 +133,7 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
     setTitleSuffix('SHILAJIT');
     setTagline('Himalayan Apothecary');
 
-    updateBrandLogo({
+    const ok = await updateBrandLogo({
       imageUrl: '',
       useCustomImage: false,
       showSymbol: false,
@@ -147,11 +142,11 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
       titleSuffix: 'SHILAJIT',
       tagline: 'Himalayan Apothecary',
     });
-    onToast('Switched to clean luxury typography wordmark!');
+    onToast(ok ? 'Switched to clean luxury typography wordmark!' : 'Could not persist change to server.');
   };
 
   // Switch to typography with monogram box
-  const handleSelectTypographyWithBox = () => {
+  const handleSelectTypographyWithBox = async () => {
     setImageUrl('');
     setUseCustomImage(false);
     setShowSymbol(true);
@@ -161,7 +156,7 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
     setTitleSuffix('SHILAJIT');
     setTagline('Himalayan Apothecary');
 
-    updateBrandLogo({
+    const ok = await updateBrandLogo({
       imageUrl: '',
       useCustomImage: false,
       showSymbol: true,
@@ -171,11 +166,11 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
       titleSuffix: 'SHILAJIT',
       tagline: 'Himalayan Apothecary',
     });
-    onToast('Enabled typography with [T] monogram box!');
+    onToast(ok ? 'Enabled typography with [T] monogram box!' : 'Could not persist change to server.');
   };
 
   // Switch to permanent official seal logo
-  const handleSelectOfficialLogo = () => {
+  const handleSelectOfficialLogo = async () => {
     setImageUrl(PERMANENT_OFFICIAL_LOGO_URL);
     setUseCustomImage(true);
     setShowSymbol(false);
@@ -184,7 +179,7 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
     setTitleSuffix('SHILAJIT');
     setTagline('Himalayan Apothecary');
 
-    updateBrandLogo({
+    const ok = await updateBrandLogo({
       imageUrl: PERMANENT_OFFICIAL_LOGO_URL,
       useCustomImage: true,
       showSymbol: false,
@@ -193,7 +188,7 @@ export const AdminBrandLogoSection: React.FC<AdminBrandLogoSectionProps> = ({ on
       titleSuffix: 'SHILAJIT',
       tagline: 'Himalayan Apothecary',
     });
-    onToast('Restored to permanent official brand logo seal!');
+    onToast(ok ? 'Restored to permanent official brand logo seal!' : 'Could not persist change to server.');
   };
 
   return (

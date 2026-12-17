@@ -329,12 +329,12 @@ export const AdminDeskPage: React.FC = () => {
     };
 
     const ok = await updateProduct(updatedProduct.id, updatedProduct);
-    setEditingProduct(null);
-    setEditNumDrafts({});
     if (ok) {
-      showToast('Product, images & pricing saved!');
+      setEditingProduct(null);
+      setEditNumDrafts({});
+      showToast('Product, original-quality images & pricing saved to Hostinger!');
     } else {
-      showToast('Could not persist to server — verify admin session and try again.');
+      showToast('Could not persist to Hostinger server — verify admin session and try again.');
     }
   };
 
@@ -458,9 +458,13 @@ export const AdminDeskPage: React.FC = () => {
     };
 
     const ok = await addProduct(productToAdd);
+    if (!ok) {
+      showToast('Failed to save new product to Hostinger server. Please retry.');
+      return;
+    }
     setIsAddingNew(false);
     setNewNumDrafts({});
-    showToast(ok ? 'New product & images added to catalog!' : 'New product saved locally.');
+    showToast('New product & images saved to Hostinger catalog!');
   };
 
   const handleSignOutDesk = () => {
@@ -1198,10 +1202,7 @@ export const AdminDeskPage: React.FC = () => {
                             const file = e.target.files?.[0];
                             e.target.value = '';
                             if (!file) return;
-                            const dataUrl = await prepareCrispImageDataUrl(file, {
-                              maxDim: 2400,
-                              quality: 0.92,
-                            });
+                            const dataUrl = await prepareCrispImageDataUrl(file);
                             if (!dataUrl) return;
                             const up = await uploadImageDataUrlToHostinger(
                               dataUrl,
@@ -1209,8 +1210,12 @@ export const AdminDeskPage: React.FC = () => {
                               'banners'
                             );
                             if (up.storedOnHostinger && up.url) {
-                              updateLaunchBanner({ imageUrl: up.url });
-                              showToast('Crisp Launch Banner uploaded! Click Save Launch Banner.');
+                              const ok = await updateLaunchBanner({ imageUrl: up.url });
+                              showToast(
+                                ok
+                                  ? 'Original-quality Launch Banner uploaded & saved to Hostinger!'
+                                  : 'Launch Banner uploaded. Click Save Launch Banner once MariaDB is connected.'
+                              );
                             } else {
                               showToast(up.error || 'Could not upload Launch Banner image.');
                             }
@@ -1285,7 +1290,14 @@ export const AdminDeskPage: React.FC = () => {
 
               <div className="pt-4 border-t border-[#10110F]/10 flex justify-end">
                 <button
-                  onClick={() => showToast('New Launch Banner updated successfully!')}
+                  onClick={async () => {
+                    const ok = await updateLaunchBanner(content.launchBanner);
+                    showToast(
+                      ok
+                        ? 'New Launch Banner saved to Hostinger MariaDB!'
+                        : 'Could not persist Launch Banner to Hostinger — verify admin login.'
+                    );
+                  }}
                   className="px-6 py-2.5 rounded-xs bg-[#183D27] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#10110F] transition-colors"
                 >
                   <Save className="w-4 h-4 text-[#D4B66A]" />
@@ -1456,8 +1468,12 @@ export const AdminDeskPage: React.FC = () => {
                               'banners'
                             );
                             if (up.storedOnHostinger && up.url) {
-                              updateBrandStory({ imageUrl: up.url });
-                              showToast('Brand Story image uploaded! Click Save Story Texts.');
+                              const ok = await updateBrandStory({ imageUrl: up.url });
+                              showToast(
+                                ok
+                                  ? 'Original-quality Brand Story image uploaded & saved to Hostinger!'
+                                  : 'Brand Story image uploaded. Click Save Story Texts once MariaDB is connected.'
+                              );
                             } else {
                               showToast(up.error || 'Could not upload Brand Story image.');
                             }
@@ -1480,7 +1496,14 @@ export const AdminDeskPage: React.FC = () => {
 
               <div className="pt-4 border-t border-[#10110F]/10 flex justify-end">
                 <button
-                  onClick={() => showToast('Brand Story texts updated successfully!')}
+                  onClick={async () => {
+                    const ok = await updateBrandStory(content.brandStory);
+                    showToast(
+                      ok
+                        ? 'Brand Story texts & image saved to Hostinger MariaDB!'
+                        : 'Could not persist Brand Story to Hostinger — verify admin login.'
+                    );
+                  }}
                   className="px-6 py-2.5 rounded-xs bg-[#183D27] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#10110F] transition-colors"
                 >
                   <Save className="w-4 h-4 text-[#D4B66A]" />
@@ -1535,7 +1558,14 @@ export const AdminDeskPage: React.FC = () => {
 
               <div className="pt-4 border-t border-[#10110F]/10 flex justify-end">
                 <button
-                  onClick={() => showToast('Trust strip updated!')}
+                  onClick={async () => {
+                    const ok = await saveAllToFirebase();
+                    showToast(
+                      ok
+                        ? 'Trust strip saved to Hostinger MariaDB!'
+                        : 'Could not persist Trust strip to Hostinger — verify admin login.'
+                    );
+                  }}
                   className="px-6 py-2.5 rounded-xs bg-[#183D27] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#10110F] transition-colors"
                 >
                   <Save className="w-4 h-4 text-[#D4B66A]" />
@@ -1622,7 +1652,14 @@ export const AdminDeskPage: React.FC = () => {
 
               <div className="pt-4 border-t border-[#10110F]/10 flex justify-end">
                 <button
-                  onClick={() => showToast('Footer content saved!')}
+                  onClick={async () => {
+                    const ok = await updatePageContent('footer', content.footer);
+                    showToast(
+                      ok
+                        ? 'Footer content saved to Hostinger MariaDB!'
+                        : 'Could not persist Footer content to Hostinger — verify admin login.'
+                    );
+                  }}
                   className="px-6 py-2.5 rounded-xs bg-[#183D27] text-[#F7F3E8] text-xs font-bold uppercase tracking-wider flex items-center gap-2 hover:bg-[#10110F] transition-colors"
                 >
                   <Save className="w-4 h-4 text-[#D4B66A]" />
@@ -2223,9 +2260,18 @@ export const AdminDeskPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => {
-                                const updated = [...currentPacks];
-                                updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: editingProduct.images[0] || '' };
-                                setEditingProduct({ ...editingProduct, packs: updated });
+                                setEditingProduct((prev) => {
+                                  if (!prev) return prev;
+                                  const prevPacks =
+                                    prev.packs && prev.packs.length > 0 ? [...prev.packs] : getProductPacks(prev);
+                                  if (prevPacks[safeActiveIdx]) {
+                                    prevPacks[safeActiveIdx] = {
+                                      ...prevPacks[safeActiveIdx],
+                                      image: prev.images?.[0] || '',
+                                    };
+                                  }
+                                  return { ...prev, packs: prevPacks };
+                                });
                               }}
                               className="text-[10px] font-bold text-amber-800 hover:underline uppercase cursor-pointer"
                             >
@@ -2266,9 +2312,15 @@ export const AdminDeskPage: React.FC = () => {
                                       key={iIdx}
                                       type="button"
                                       onClick={() => {
-                                        const updated = [...currentPacks];
-                                        updated[safeActiveIdx] = { ...updated[safeActiveIdx], image: cleanImg };
-                                        setEditingProduct({ ...editingProduct, packs: updated });
+                                        setEditingProduct((prev) => {
+                                          if (!prev) return prev;
+                                          const prevPacks =
+                                            prev.packs && prev.packs.length > 0 ? [...prev.packs] : getProductPacks(prev);
+                                          if (prevPacks[safeActiveIdx]) {
+                                            prevPacks[safeActiveIdx] = { ...prevPacks[safeActiveIdx], image: cleanImg };
+                                          }
+                                          return { ...prev, packs: prevPacks };
+                                        });
                                       }}
                                       className={`w-11 h-11 rounded-xs border-2 overflow-hidden relative cursor-pointer p-0.5 transition-all ${
                                         isSelected
@@ -2309,67 +2361,43 @@ export const AdminDeskPage: React.FC = () => {
                             <span>Upload Dedicated File</span>
                             <input
                               type="file"
-                              accept="image/png, image/jpeg, image/webp"
+                              accept="image/png, image/jpeg, image/webp, image/gif, image/avif"
                               className="hidden"
-                              onChange={(e) => {
+                              onChange={async (e) => {
                                 const file = e.target.files?.[0];
                                 e.target.value = '';
                                 if (!file) return;
-                                const reader = new FileReader();
-                                reader.onload = (ev) => {
-                                  const imgObj = new Image();
-                                  imgObj.onload = () => {
-                                    const canvas = document.createElement('canvas');
-                                    const maxDim = 1000;
-                                    let width = imgObj.width;
-                                    let height = imgObj.height;
-                                    if (width > maxDim || height > maxDim) {
-                                      if (width > height) {
-                                        height = Math.round((height * maxDim) / width);
-                                        width = maxDim;
-                                      } else {
-                                        width = Math.round((width * maxDim) / height);
-                                        height = maxDim;
-                                      }
+                                const dataUrl = await prepareCrispImageDataUrl(file);
+                                if (!dataUrl) {
+                                  showToast('Could not read pack image file.');
+                                  return;
+                                }
+                                const packSlug = activePack.id || `pack-${safeActiveIdx + 1}`;
+                                const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
+                                const res = await uploadImageDataUrlToHostinger(
+                                  dataUrl,
+                                  `${packSlug}-${file.name}`,
+                                  prodFolder
+                                );
+                                if (res.success && res.storedOnHostinger && res.url) {
+                                  setEditingProduct((prev) => {
+                                    if (!prev) return prev;
+                                    const prevPacks =
+                                      prev.packs && prev.packs.length > 0
+                                        ? [...prev.packs]
+                                        : getProductPacks(prev);
+                                    if (prevPacks[safeActiveIdx]) {
+                                      prevPacks[safeActiveIdx] = {
+                                        ...prevPacks[safeActiveIdx],
+                                        image: res.url,
+                                      };
                                     }
-                                    canvas.width = width;
-                                    canvas.height = height;
-                                    const ctx = canvas.getContext('2d');
-                                    if (ctx) {
-                                      ctx.drawImage(imgObj, 0, 0, width, height);
-                                      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                                      const packSlug = activePack.id || `pack-${safeActiveIdx + 1}`;
-                                      const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
-                                      uploadImageDataUrlToHostinger(
-                                        dataUrl,
-                                        `${packSlug}-${file.name}`,
-                                        prodFolder
-                                      ).then((res) => {
-                                        if (res.success && res.storedOnHostinger && res.url) {
-                                          setEditingProduct((prev) => {
-                                            if (!prev) return prev;
-                                            const prevPacks =
-                                              prev.packs && prev.packs.length > 0
-                                                ? [...prev.packs]
-                                                : getProductPacks(prev);
-                                            if (prevPacks[safeActiveIdx]) {
-                                              prevPacks[safeActiveIdx] = {
-                                                ...prevPacks[safeActiveIdx],
-                                                image: res.url,
-                                              };
-                                            }
-                                            return { ...prev, packs: prevPacks };
-                                          });
-                                          showToast(`Pack picture uploaded (${res.url})`);
-                                        } else {
-                                          showToast(res.error || 'Failed to upload pack picture.');
-                                        }
-                                      });
-                                    }
-                                  };
-                                  imgObj.src = ev.target?.result as string;
-                                };
-                                reader.readAsDataURL(file);
+                                    return { ...prev, packs: prevPacks };
+                                  });
+                                  showToast(`Original-quality pack picture uploaded (${res.url}). Click Save Changes to publish.`);
+                                } else {
+                                  showToast(res.error || 'Failed to upload pack picture.');
+                                }
                               }}
                             />
                           </label>
@@ -3157,61 +3185,37 @@ export const AdminDeskPage: React.FC = () => {
                               type="file"
                               accept="image/png, image/jpeg, image/webp"
                               className="hidden"
-                              onChange={(e) => {
+                              onChange={async (e) => {
                                 const file = e.target.files?.[0];
                                 e.target.value = '';
                                 if (!file) return;
-                                const reader = new FileReader();
-                                reader.onload = (ev) => {
-                                  const img = new Image();
-                                  img.onload = () => {
-                                    const canvas = document.createElement('canvas');
-                                    const maxDim = 1000;
-                                    let width = img.width;
-                                    let height = img.height;
-                                    if (width > maxDim || height > maxDim) {
-                                      if (width > height) {
-                                        height = Math.round((height * maxDim) / width);
-                                        width = maxDim;
-                                      } else {
-                                        width = Math.round((width * maxDim) / height);
-                                        height = maxDim;
+                                try {
+                                  const dataUrl = await prepareCrispImageDataUrl(file);
+                                  const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
+                                  const res = await uploadImageDataUrlToHostinger(
+                                    dataUrl,
+                                    `variant-${pIdx + 1}-${file.name}`,
+                                    prodFolder
+                                  );
+                                  if (res.success && res.storedOnHostinger && res.url) {
+                                    setEditingProduct((prev) => {
+                                      if (!prev) return prev;
+                                      const current =
+                                        prev.packs && prev.packs.length > 0
+                                          ? [...prev.packs]
+                                          : getProductPacks(prev);
+                                      if (current[pIdx]) {
+                                        current[pIdx] = { ...current[pIdx], image: res.url };
                                       }
-                                    }
-                                    canvas.width = width;
-                                    canvas.height = height;
-                                    const ctx = canvas.getContext('2d');
-                                    if (ctx) {
-                                      ctx.drawImage(img, 0, 0, width, height);
-                                      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                                      const prodFolder = `products/${editingProduct.slug || editingProduct.id || 'product'}/packs`;
-                                      uploadImageDataUrlToHostinger(
-                                        dataUrl,
-                                        `variant-${pIdx + 1}-${file.name}`,
-                                        prodFolder
-                                      ).then((res) => {
-                                        if (res.success && res.storedOnHostinger && res.url) {
-                                          setEditingProduct((prev) => {
-                                            if (!prev) return prev;
-                                            const current =
-                                              prev.packs && prev.packs.length > 0
-                                                ? [...prev.packs]
-                                                : getProductPacks(prev);
-                                            if (current[pIdx]) {
-                                              current[pIdx] = { ...current[pIdx], image: res.url };
-                                            }
-                                            return { ...prev, packs: current };
-                                          });
-                                          showToast(`Size picture uploaded (${res.url})`);
-                                        } else {
-                                          showToast(res.error || 'Failed to upload pack picture.');
-                                        }
-                                      });
-                                    }
-                                  };
-                                  img.src = ev.target?.result as string;
-                                };
-                                reader.readAsDataURL(file);
+                                      return { ...prev, packs: current };
+                                    });
+                                    showToast(`Size picture uploaded in original quality (${res.url})`);
+                                  } else {
+                                    showToast(res.error || 'Failed to upload pack picture.');
+                                  }
+                                } catch (err: any) {
+                                  showToast(err?.message || 'Failed to read pack picture.');
+                                }
                               }}
                             />
                           </label>
@@ -3224,9 +3228,17 @@ export const AdminDeskPage: React.FC = () => {
                                   type="button"
                                   title={`Assign gallery photo #${iIdx + 1} to this pack`}
                                   onClick={() => {
-                                    const current = (editingProduct.packs && editingProduct.packs.length > 0) ? [...editingProduct.packs] : getProductPacks(editingProduct);
-                                    current[pIdx] = { ...current[pIdx], image: img };
-                                    setEditingProduct({ ...editingProduct, packs: current });
+                                    setEditingProduct((prev) => {
+                                      if (!prev) return prev;
+                                      const current =
+                                        prev.packs && prev.packs.length > 0
+                                          ? [...prev.packs]
+                                          : getProductPacks(prev);
+                                      if (current[pIdx]) {
+                                        current[pIdx] = { ...current[pIdx], image: img };
+                                      }
+                                      return { ...prev, packs: current };
+                                    });
                                   }}
                                   className={`w-8 h-8 rounded-xs border-2 overflow-hidden relative cursor-pointer transition-all ${
                                     isSelected
@@ -3249,9 +3261,17 @@ export const AdminDeskPage: React.FC = () => {
                                 type="button"
                                 title="Reset to main product photo"
                                 onClick={() => {
-                                  const current = (editingProduct.packs && editingProduct.packs.length > 0) ? [...editingProduct.packs] : getProductPacks(editingProduct);
-                                  current[pIdx] = { ...current[pIdx], image: editingProduct.images[0] || '' };
-                                  setEditingProduct({ ...editingProduct, packs: current });
+                                  setEditingProduct((prev) => {
+                                    if (!prev) return prev;
+                                    const current =
+                                      prev.packs && prev.packs.length > 0
+                                        ? [...prev.packs]
+                                        : getProductPacks(prev);
+                                    if (current[pIdx]) {
+                                      current[pIdx] = { ...current[pIdx], image: prev.images[0] || '' };
+                                    }
+                                    return { ...prev, packs: current };
+                                  });
                                 }}
                                 className="px-2 py-1 text-[9px] font-bold text-amber-800 hover:text-black uppercase rounded-xs border border-amber-800/30 bg-amber-50 cursor-pointer"
                               >

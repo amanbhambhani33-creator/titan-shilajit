@@ -367,8 +367,24 @@ export const AdminNewYearSaleSection: React.FC<AdminNewYearSaleSectionProps> = (
         );
         return;
       }
-      handleUpdateSaleItem(item.id, { image: uploadRes.url, customImage: true });
-      onSuccessToast('Custom image uploaded permanently to server. Click Save to publish.');
+      const nextDraft: NewYearSaleConfig = {
+        ...saleDraft,
+        products: (saleDraft.products || []).map((entry) =>
+          entry.id === item.id
+            ? { ...entry, image: uploadRes.url, customImage: true }
+            : entry
+        ),
+      };
+      setSaleDraft(nextDraft);
+      const saved = await updateNewYearSale(nextDraft);
+      if (saved) {
+        isDirtyRef.current = false;
+        setHasUnsavedChanges(false);
+        onSuccessToast('Original-quality image uploaded & saved to Hostinger!');
+      } else {
+        markDirty();
+        onSuccessToast('Image uploaded. Click Save Sale Page & Products to finish saving.');
+      }
     } catch {
       onSuccessToast('Image upload failed. Please try another image file.');
     } finally {

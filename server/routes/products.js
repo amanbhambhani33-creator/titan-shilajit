@@ -68,14 +68,28 @@ export function mapDbProductRow(row, variants = [], images = []) {
     .filter(Boolean);
 
   const storedHp = safeJsonParse(row.homepage_images_json, {});
+  const hasStoredGallery = Array.isArray(storedHp.galleryImages);
+  const storedGallery = hasStoredGallery
+    ? storedHp.galleryImages.map(normalizeRelativeImagePath).filter(Boolean)
+    : [];
+
+  const coverUrl = normalizeRelativeImagePath(storedHp.coverImage || bannerImg || storedGallery[0] || galleryList[0] || "");
+  const trialUrl = normalizeRelativeImagePath(storedHp.trialImage || trialImg || productVariants[0]?.image || "");
+  const popularUrl = normalizeRelativeImagePath(storedHp.popularImage || popularImg || productVariants[1]?.image || "");
+
+  const effectiveGalleryBase =
+    hasStoredGallery && storedGallery.length > 0
+      ? storedGallery
+      : galleryList;
+  const effectiveGallery = coverUrl
+    ? [coverUrl, ...effectiveGalleryBase.filter((u) => u !== coverUrl)]
+    : effectiveGalleryBase;
+
   const homepageImages = {
-    coverImage: normalizeRelativeImagePath(storedHp.coverImage || bannerImg || galleryList[0] || ""),
-    trialImage: normalizeRelativeImagePath(storedHp.trialImage || trialImg || productVariants[0]?.image || ""),
-    popularImage: normalizeRelativeImagePath(storedHp.popularImage || popularImg || productVariants[1]?.image || ""),
-    galleryImages:
-      Array.isArray(storedHp.galleryImages) && storedHp.galleryImages.length > 0
-        ? storedHp.galleryImages.map(normalizeRelativeImagePath).filter(Boolean)
-        : galleryList,
+    coverImage: coverUrl,
+    trialImage: trialUrl,
+    popularImage: popularUrl,
+    galleryImages: effectiveGallery,
     customBadge: storedHp.customBadge || undefined,
   };
 
@@ -98,8 +112,8 @@ export function mapDbProductRow(row, variants = [], images = []) {
     inStock: Boolean(row.in_stock) && Number(row.stock_qty ?? 0) > 0,
     stockQty: Number(row.stock_qty ?? 0),
     badgeTag: row.badge_tag || undefined,
-    image: homepageImages.coverImage || galleryList[0] || "",
-    images: galleryList.length > 0 ? galleryList : [homepageImages.coverImage].filter(Boolean),
+    image: coverUrl || effectiveGallery[0] || "",
+    images: effectiveGallery.length > 0 ? effectiveGallery : [coverUrl].filter(Boolean),
     homepageImages,
     packs: productVariants,
     origin: row.origin || "",
@@ -174,29 +188,15 @@ export async function upsertSingleProductTx(conn, p, sortOrder = 0) {
   const inStock = p.inStock === false || stockQty <= 0 ? 0 : 1;
 
   const hp = p.homepageImages || {};
-  const gallerySource =
-    hp.galleryImages !== undefined
-      ? hp.galleryImages
-      : Array.isArray(p.images)
-      ? p.images
-      : [];
-  const normalizedGallery = Array.isArray(gallerySource)
-    ? gallerySource.map(normalizeRelativeImagePath).filter(Boolean)
+  const gallerySource = Array.isArray(p.images)
+    ? p.images
+    : Array.isArray(hp.galleryImages)
+    ? hp.galleryImages
     : [];
-  const rawCover =
-    hp.coverImage !== undefined
-      ? hp.coverImage
-      : p.image !== undefined
-      ? p.image
-      : p.images?.[0] || "";
-  const rawTrial =
-    hp.trialImage !== undefined
-      ? hp.trialImage
-      : p.packs?.[0]?.image ?? p.images?.[1] ?? "";
-  const rawPopular =
-    hp.popularImage !== undefined
-      ? hp.popularImage
-      : p.packs?.[1]?.image ?? p.images?.[2] ?? "";
+  const normalizedGallery = gallerySource.map(normalizeRelativeImagePath).filter(Boolean);
+  const rawCover = p.image || hp.coverImage || p.images?.[0] || "";
+  const rawTrial = p.packs?.[0]?.image || hp.trialImage || p.images?.[1] || "";
+  const rawPopular = p.packs?.[1]?.image || hp.popularImage || p.images?.[2] || "";
 
   const normalizedHp = {
     coverImage: normalizeRelativeImagePath(rawCover),

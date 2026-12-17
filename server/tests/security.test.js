@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createServerApp } from "../app.js";
@@ -25,7 +26,7 @@ async function startTestServer() {
   return new Promise((resolve) => {
     const server = app.listen(0, "127.0.0.1", () => {
       const addr = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+      resolve({ app, server, baseUrl: `http://127.0.0.1:${addr.port}` });
     });
   });
 }
@@ -624,6 +625,253 @@ test("Runtime store persists product edits (safetyNotes/details) and New Year Sa
     assert.equal(saleGet2.sale.products[0].customImage, true);
     assert.equal(saleGet2.sale.products[0].dosage, "Take 1 stick post lunch.");
     assert.equal(saleGet2.sale.products[0].qty, "30 Sticks Festive Pack");
+  } finally {
+    if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
+    server.close();
+  }
+});
+
+test("Lossless image upload preserves exact original bytes, honors prefix/folder, and lists uploaded assets", async () => {
+  const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  process.env.ADMIN_BOOTSTRAP_PASSWORD = "test-admin-secret-2026";
+  const { server, baseUrl } = await startTestServer();
+  const qaDirPublic = path.resolve(process.cwd(), "public", "uploads", "qa-test-uploads");
+  const qaDirDist = path.resolve(process.cwd(), "dist", "uploads", "qa-test-uploads");
+
+  try {
+    const { token } = createEnvRootSessionToken();
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `titan_admin_session=${token}`,
+      "X-Requested-With": "XMLHttpRequest",
+    };
+
+    const pngBuf = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64"
+    );
+    const expectedHash = crypto.createHash("sha256").update(pngBuf).digest("hex");
+
+    const uploadRes = await fetch(`${baseUrl}/api/upload-image`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        dataUrl: `data:image/png;base64,${pngBuf.toString("base64")}`,
+        filename: "hero-hq-sample.png",
+        prefix: "qa-test-uploads",
+      }),
+    });
+    assert.equal(uploadRes.status, 200);
+    const uploadJson = await uploadRes.json();
+    assert.equal(uploadJson.success, true);
+    assert.equal(uploadJson.storedOnHostinger, true);
+    assert.equal(uploadJson.mimeType, "image/png");
+    assert.equal(uploadJson.sizeBytes, pngBuf.length);
+    assert.match(uploadJson.url, /^\/uploads\/qa-test-uploads\/hero-hq-sample-.*\.png$/);
+
+    const fetchedRes = await fetch(`${baseUrl}${uploadJson.url}`);
+    assert.equal(fetchedRes.status, 200);
+    assert.equal(fetchedRes.headers.get("content-type"), "image/png");
+    assert.equal(fetchedRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(fetchedRes.headers.get("cross-origin-resource-policy"), "cross-origin");
+    const fetchedBuf = Buffer.from(await fetchedRes.arrayBuffer());
+    const fetchedHash = crypto.createHash("sha256").update(fetchedBuf).digest("hex");
+    assert.equal(fetchedHash, expectedHash);
+
+    const listRes = await fetch(`${baseUrl}/api/uploads/list`, {
+      headers: { Cookie: adminHeaders.Cookie },
+    });
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.equal(listJson.success, true);
+    assert.ok(listJson.files.some((f) => f.url === uploadJson.url));
+  } finally {
+    fs.rmSync(qaDirPublic, { recursive: true, force: true });
+    fs.rmSync(qaDirDist, { recursive: true, force: true });
+    if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;
+    server.close();
+  }
+});
+
+test("/uploads fallback hydrates missing disk files from MariaDB uploaded_media and rejects invalid blobs or traversal", async () => {
+  const { app, server, baseUrl } = await startTestServer();
+  const qaHydratedDir = path.resolve(process.cwd(), "public", "uploads", "qa-hydrated");
+  const pngBuf = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  const expectedHash = crypto.createHash("sha256").update(pngBuf).digest("hex");
+
+  app.locals.testUploadedMediaResolver = async (relPath) => {
+    if (relPath === "qa-hydrated/photo.png") {
+      return { mime_type: "image/png", data_blob: pngBuf };
+    }
+    if (relPath === "qa-hydrated/evil.png") {
+      return { mime_type: "image/png", data_blob: Buffer.from("<html><script>alert(1)</script></html>") };
+    }
+    return null;
+  };
+
+  try {
+    fs.rmSync(qaHydratedDir, { recursive: true, force: true });
+
+    const hitRes = await fetch(`${baseUrl}/uploads/qa-hydrated/photo.png`);
+    assert.equal(hitRes.status, 200);
+    assert.equal(hitRes.headers.get("content-type"), "image/png");
+    assert.equal(hitRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(hitRes.headers.get("cross-origin-resource-policy"), "cross-origin");
+    assert.equal(hitRes.headers.get("cache-control"), "public, max-age=31536000");
+
+    const hitBuf = Buffer.from(await hitRes.arrayBuffer());
+    assert.equal(crypto.createHash("sha256").update(hitBuf).digest("hex"), expectedHash);
+    assert.equal(
+      fs.existsSync(path.join(qaHydratedDir, "photo.png")),
+      true,
+      "Expected disk write-through hydration in public/uploads/qa-hydrated/photo.png"
+    );
+
+    const evilRes = await fetch(`${baseUrl}/uploads/qa-hydrated/evil.png`);
+    assert.equal(evilRes.status, 404);
+
+    for (const badPath of [
+      "/uploads/../.env",
+      "/uploads/%2e%2e/package.json",
+      "/uploads/.hidden.png",
+    ]) {
+      const badRes = await fetch(`${baseUrl}${badPath}`);
+      assert.equal(badRes.status, 404, `Expected 404 for ${badPath}`);
+    }
+  } finally {
+    delete app.locals.testUploadedMediaResolver;
+    fs.rmSync(qaHydratedDir, { recursive: true, force: true });
+    server.close();
+  }
+});
+
+test("Store content product and CMS picture endpoints preserve distinct gallery/pack images and CMS media across reload", async () => {
+  const prevSecret = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  process.env.ADMIN_BOOTSTRAP_PASSWORD = "test-admin-secret-2026";
+  const { server, baseUrl } = await startTestServer();
+
+  try {
+    const { token } = createEnvRootSessionToken();
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `titan_admin_session=${token}`,
+      "X-Requested-With": "XMLHttpRequest",
+    };
+
+    const customProducts = [
+      {
+        ...MASTER_PRODUCTS[0],
+        image: "/uploads/products/titan-shilajit-resin/custom-cover.png",
+        images: [
+          "/uploads/products/titan-shilajit-resin/custom-cover.png",
+          "/uploads/products/titan-shilajit-resin/custom-gallery-2.png",
+        ],
+        packs: [
+          {
+            id: "trial",
+            name: "Trial Pack (10g)",
+            label: "Trial Pack",
+            quantityText: "10g",
+            price: 1199,
+            mrp: 1999,
+            image: "/uploads/products/titan-shilajit-resin/packs/trial-pack.png",
+          },
+          {
+            id: "popular",
+            name: "Popular Pack (20g)",
+            label: "Popular Pack",
+            quantityText: "20g",
+            price: 1899,
+            mrp: 2999,
+            image: "/uploads/products/titan-shilajit-resin/packs/popular-pack.png",
+          },
+        ],
+      },
+      ...MASTER_PRODUCTS.slice(1),
+    ];
+
+    const prodSaveRes = await fetch(`${baseUrl}/api/store-content/products`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ products: customProducts }),
+    });
+    assert.equal(prodSaveRes.status, 200);
+
+    const cmsSaveRes = await fetch(`${baseUrl}/api/store-content/save`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        content: {
+          logo: { imageUrl: "/uploads/brand-logo/qa-logo.png", width: 150, height: 48 },
+          hero: {
+            pictures: [
+              {
+                id: "slide-1",
+                imageUrl: "/uploads/hero-slides/qa-hero-1.png",
+                title: "QA Hero Slide",
+              },
+            ],
+          },
+          launchBanner: {
+            enabled: true,
+            imageUrl: "/uploads/launch-banner/qa-launch.png",
+          },
+          brandStory: {
+            imageUrl: "/uploads/brand-story/qa-story.png",
+          },
+          qualityTrust: {
+            cards: [
+              {
+                id: "card-1",
+                title: "Purity",
+                imageUrl: "/uploads/quality-cards/qa-card-1.png",
+              },
+            ],
+          },
+        },
+      }),
+    });
+    assert.equal(cmsSaveRes.status, 200);
+
+    const reloadedRes = await fetch(`${baseUrl}/api/store-content`);
+    assert.equal(reloadedRes.status, 200);
+    const reloaded = await reloadedRes.json();
+
+    const firstProd = reloaded.products.find((p) => p.id === MASTER_PRODUCTS[0].id);
+    assert.ok(firstProd);
+    assert.equal(firstProd.image, "/uploads/products/titan-shilajit-resin/custom-cover.png");
+    assert.deepEqual(firstProd.images, [
+      "/uploads/products/titan-shilajit-resin/custom-cover.png",
+      "/uploads/products/titan-shilajit-resin/custom-gallery-2.png",
+    ]);
+    assert.equal(
+      firstProd.packs[0].image,
+      "/uploads/products/titan-shilajit-resin/packs/trial-pack.png"
+    );
+    assert.equal(
+      firstProd.packs[1].image,
+      "/uploads/products/titan-shilajit-resin/packs/popular-pack.png"
+    );
+
+    assert.equal(reloaded.content.logo.imageUrl, "/uploads/brand-logo/qa-logo.png");
+    assert.equal(
+      reloaded.content.hero.pictures[0].imageUrl,
+      "/uploads/hero-slides/qa-hero-1.png"
+    );
+    assert.equal(
+      reloaded.content.launchBanner.imageUrl,
+      "/uploads/launch-banner/qa-launch.png"
+    );
+    assert.equal(reloaded.content.brandStory.imageUrl, "/uploads/brand-story/qa-story.png");
+    assert.equal(
+      reloaded.content.qualityTrust.cards[0].imageUrl,
+      "/uploads/quality-cards/qa-card-1.png"
+    );
   } finally {
     if (prevSecret === undefined) delete process.env.ADMIN_BOOTSTRAP_PASSWORD;
     else process.env.ADMIN_BOOTSTRAP_PASSWORD = prevSecret;

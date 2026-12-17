@@ -37,8 +37,6 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
   const processAndUploadFiles = async (files: FileList | null, mode: 'append' | 'cover' | 'slot') => {
     if (!files || files.length === 0) return;
 
-    const targetMaxDim = uploadFolder.includes('banner') ? 2400 : 1800;
-
     if (mode === 'append') {
       const remainingSlots = maxImages - safeImages.length;
       if (remainingSlots <= 0) {
@@ -48,17 +46,14 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
       }
 
       setIsProcessing(true);
-      setUploadNotice('Uploading high-resolution image(s) to server storage...');
+      setUploadNotice('Uploading full-resolution image(s) to Hostinger...');
       const filesToProcess = (Array.from(files) as File[]).slice(0, remainingSlots);
       try {
         const processedUrls: string[] = [];
         let uploadedCount = 0;
         let lastError = '';
         for (const file of filesToProcess) {
-          const dataUrl = await prepareCrispImageDataUrl(file, {
-            maxDim: targetMaxDim,
-            quality: 0.92,
-          });
+          const dataUrl = await prepareCrispImageDataUrl(file);
           const uploaded = await uploadImageDataUrlToHostinger(dataUrl, file.name, uploadFolder);
           if (uploaded.storedOnHostinger && uploaded.url) {
             processedUrls.push(uploaded.url);
@@ -74,7 +69,7 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
             onCoverChange(updated[0]);
           }
           setUploadNotice(
-            `Uploaded ${uploadedCount} image(s) permanently. Click Save Product to publish.`
+            `Uploaded ${uploadedCount} image(s) at original quality. Click Save Product to publish.`
           );
         } else {
           setUploadNotice(
@@ -94,12 +89,9 @@ export const AdminProductImageUploader: React.FC<AdminProductImageUploaderProps>
     if (!file) return;
 
     setIsProcessing(true);
-    setUploadNotice('Uploading high-resolution image to server storage...');
+    setUploadNotice('Uploading full-resolution image to Hostinger...');
     try {
-      const dataUrl = await prepareCrispImageDataUrl(file, {
-        maxDim: targetMaxDim,
-        quality: 0.92,
-      });
+      const dataUrl = await prepareCrispImageDataUrl(file);
       const uploaded = await uploadImageDataUrlToHostinger(dataUrl, file.name, uploadFolder);
       if (!uploaded.storedOnHostinger || !uploaded.url) {
         setUploadNotice(

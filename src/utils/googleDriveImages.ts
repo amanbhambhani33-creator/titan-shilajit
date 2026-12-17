@@ -210,18 +210,18 @@ export async function fetchDriveFileDataUrl(
     reader.readAsDataURL(blob);
   });
 
-  // Preserve crisp high-resolution images (up to 2400px for banners & product zoom)
+  // Preserve 100% original bytes & resolution up to ~15MB raw (~20MB data URL); only scale giant 4K+ files
+  if (rawDataUrl.length < 20_000_000) {
+    return rawDataUrl;
+  }
+
   return new Promise<string>((resolve) => {
     const img = new Image();
     img.onload = () => {
-      const maxDim = 2400;
+      const maxDim = 3840;
       let width = img.naturalWidth || img.width;
       let height = img.naturalHeight || img.height;
       if (!width || !height) {
-        resolve(rawDataUrl);
-        return;
-      }
-      if (width <= maxDim && height <= maxDim && rawDataUrl.length < 4_500_000) {
         resolve(rawDataUrl);
         return;
       }
@@ -245,8 +245,10 @@ export async function fetchDriveFileDataUrl(
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, width, height);
-      const outputMime = mimeHint.includes('png') ? 'image/png' : 'image/jpeg';
-      resolve(canvas.toDataURL(outputMime, 0.92));
+      const isPng = mimeHint.includes('png');
+      const isWebp = mimeHint.includes('webp');
+      const outputMime = isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg';
+      resolve(canvas.toDataURL(outputMime, 0.96));
     };
     img.onerror = () => resolve(rawDataUrl);
     img.src = rawDataUrl;

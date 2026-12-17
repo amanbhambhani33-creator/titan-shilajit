@@ -208,10 +208,9 @@ export function sanitizeSingleProductForStore(raw) {
   };
 
   const hp = raw.homepageImages && typeof raw.homepageImages === "object" ? raw.homepageImages : {};
-  const rawCover = cleanUrlFor(
-    hp.coverImage !== undefined ? hp.coverImage : raw.image,
-    masterCover
-  );
+  const explicitRawImage = cleanUrlFor(raw.image, masterCover);
+  const hpCover = cleanUrlFor(hp.coverImage, masterCover);
+  const rawCover = explicitRawImage || hpCover;
   const rawGallery = (
     Array.isArray(raw.images)
       ? raw.images
@@ -251,13 +250,13 @@ export function sanitizeSingleProductForStore(raw) {
     : [];
 
   const trialFromHpOrPacks =
-    hp.trialImage !== undefined
-      ? cleanUrlFor(hp.trialImage, masterTrial)
-      : cleanPacks[0]?.image || primaryCover;
+    cleanPacks[0]?.image ||
+    cleanUrlFor(hp.trialImage, masterTrial) ||
+    primaryCover;
   const popularFromHpOrPacks =
-    hp.popularImage !== undefined
-      ? cleanUrlFor(hp.popularImage, masterPopular)
-      : cleanPacks[1]?.image || primaryCover;
+    cleanPacks[1]?.image ||
+    cleanUrlFor(hp.popularImage, masterPopular) ||
+    primaryCover;
 
   const authoritativeSafety =
     raw.safetyNotes !== undefined
