@@ -14,7 +14,11 @@ import {
   createEnvRootSessionToken,
   verifyEnvRootSessionToken,
 } from "../middleware/auth.js";
-import { countCustomerActiveOrders, computeOrderPricing } from "../routes/orders.js";
+import {
+  countCustomerActiveOrders,
+  computeOrderPricing,
+  cancelOrderInTransaction,
+} from "../routes/orders.js";
 import {
   detectImageFormatFromBytes,
   isValidPdfBuffer,
@@ -419,10 +423,26 @@ test("Visitor push cookies, sale endpoint, and admin auth guards work as expecte
 });
 
 test("computeOrderPricing disables prepaid discount and coupon codes for New Year Sale items", async () => {
+  const activeSalePayload = JSON.stringify({
+    enabled: true,
+    isHidden: false,
+    startTime: "2026-01-01T00:00:00+05:30",
+    endTime: "2030-01-01T23:59:59+05:30",
+    products: [
+      {
+        id: "nys-strawberry",
+        productId: "titan-honey-sticks-strawberry",
+        packId: "trial",
+        salePrice: 799,
+      },
+    ],
+  });
   const mockConn = {
-    async execute(sql) {
+    async execute(sql, params) {
       if (sql.includes("store_offers")) return [[]];
-      if (sql.includes("new_year_sale")) return [[]];
+      if (sql.includes("new_year_sale")) {
+        return [[{ setting_key: "new_year_sale", setting_value: activeSalePayload }]];
+      }
       if (sql.includes("FROM products")) {
         return [[{ id: "titan-honey-sticks-strawberry", name: "Strawberry", slug: "titan-honey-sticks-strawberry", price: 899, mrp: 1599, in_stock: 1, stock_qty: 20 }]];
       }
@@ -431,23 +451,74 @@ test("computeOrderPricing disables prepaid discount and coupon codes for New Yea
         return [[{ id: 1, pack_key: "trial", name: "Trial Pack", price: 899, mrp: 1599, is_popular: 0, image_path: "/uploads/products/titan-honey-sticks-strawberry/trial.jpg" }]];
       }
       if (sql.includes("FROM product_images")) return [[]];
+      if (sql.includes("FROM coupons")) {
+        const code = String(params?.[0] || "").toUpperCase();
+        if (code === "FIRST50") {
+          return [[{
+            id: "coupon-first50",
+            code: "FIRST50",
+            discount_type: "flat",
+            discount_value: 50,
+            min_order_amount: 0,
+            max_discount_amount: 50,
+            usage_limit: null,
+            used_count: 0,
+            first_order_only: 1,
+            is_active: 1,
+            expires_at: null,
+          }]];
+        }
+        if (code === "SAVE10") {
+          return [[{
+            id: "coupon-save10",
+            code: "SAVE10",
+            discount_type: "percentage",
+            discount_value: 10,
+            min_order_amount: 0,
+            max_discount_amount: 0,
+            usage_limit: 0,
+            used_count: 5,
+            first_order_only: 0,
+            is_active: 1,
+            expires_at: null,
+          }]];
+        }
+        return [[]];
+      }
+      if (sql.includes("FROM orders WHERE status")) return [[{ cnt: 0 }]];
       return [[]];
     },
   };
 
+  // Standard catalog checkout with FIRST50 during an active New Year Sale MUST succeed
   const standardOnline = await computeOrderPricing(mockConn, {
     items: [{ productId: "titan-honey-sticks-strawberry", packId: "trial", quantity: 1, isNewYearSale: false }],
     paymentMethod: "online",
+    couponCode: "FIRST50",
+    customerPhone: "9876543210",
   });
+  assert.equal(standardOnline.subtotal, 899);
   assert.equal(standardOnline.prepaidDiscount, 50);
-  assert.equal(standardOnline.total, 849);
+  assert.equal(standardOnline.couponDiscount, 50);
+  assert.equal(standardOnline.total, 799);
 
+  // Percentage coupon with max_discount_amount = 0 / usage_limit = 0 acts as uncapped/unlimited
+  const standardPercent = await computeOrderPricing(mockConn, {
+    items: [{ productId: "titan-honey-sticks-strawberry", packId: "trial", quantity: 1, isNewYearSale: false }],
+    paymentMethod: "cash_on_delivery",
+    couponCode: "SAVE10",
+  });
+  assert.equal(standardPercent.couponDiscount, 89.9);
+  assert.equal(standardPercent.total, 809.1);
+
+  // Explicit New Year Sale checkout uses sale price and disables prepaid discount & coupons
   const saleOnline = await computeOrderPricing(mockConn, {
     items: [{ productId: "titan-honey-sticks-strawberry", packId: "trial", quantity: 1, isNewYearSale: true }],
     paymentMethod: "online",
   });
+  assert.equal(saleOnline.subtotal, 799);
   assert.equal(saleOnline.prepaidDiscount, 0);
-  assert.equal(saleOnline.total, 899);
+  assert.equal(saleOnline.total, 799);
 
   await assert.rejects(
     computeOrderPricing(mockConn, {
@@ -1241,6 +1312,118 @@ test("Product uploaded cover, gallery, and pack images survive sequential Save +
     }
     server.close();
   }
+});
+
+test("cancelOrderInTransaction enforces phone check, 6h window, delivered guard, restocks inventory, and is idempotent", async () => {
+  const executed = [];
+  let orderRow = {
+    id: "ord-test-1",
+    order_number: "TN-555111",
+    invoice_number: "INV-2612-555111",
+    customer_phone: "+91 98765 43210",
+    customer_name: "Aarav Sharma",
+    customer_email: "aarav@example.com",
+    status: "confirmed",
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
+  };
+
+  const mockConn = {
+    async execute(sql, params) {
+      executed.push({ sql, params });
+      if (sql.includes("SELECT * FROM orders")) {
+        return [orderRow ? [orderRow] : []];
+      }
+      if (sql.includes("UPDATE orders")) {
+        orderRow = { ...orderRow, status: "cancelled", return_status: "cancelled" };
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes("SELECT product_id, quantity FROM order_items")) {
+        return [[{ product_id: "titan-shilajit-resin", quantity: 2 }]];
+      }
+      return [{ affectedRows: 1 }];
+    },
+  };
+
+  // Wrong phone -> 403
+  await assert.rejects(
+    cancelOrderInTransaction(mockConn, {
+      key: "TN-555111",
+      phone: "9999999999",
+      reason: "Changed mind",
+      isAdmin: false,
+    }),
+    (err) => err.statusCode === 403 && /Mobile number/i.test(err.message)
+  );
+
+  // Delivered order -> 400 for customer
+  orderRow = { ...orderRow, status: "delivered" };
+  await assert.rejects(
+    cancelOrderInTransaction(mockConn, {
+      key: "TN-555111",
+      phone: "9876543210",
+      reason: "Changed mind",
+      isAdmin: false,
+    }),
+    (err) => err.statusCode === 400 && /delivered/i.test(err.message)
+  );
+
+  // Expired 6h window -> 400 for customer
+  orderRow = {
+    ...orderRow,
+    status: "confirmed",
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 8).toISOString(),
+  };
+  await assert.rejects(
+    cancelOrderInTransaction(mockConn, {
+      key: "TN-555111",
+      phone: "9876543210",
+      reason: "Changed mind",
+      isAdmin: false,
+    }),
+    (err) => err.statusCode === 400 && /6-hour/i.test(err.message)
+  );
+
+  // Within 6h + normalized phone -> cancels & restocks
+  orderRow = {
+    ...orderRow,
+    status: "confirmed",
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 1).toISOString(),
+  };
+  executed.length = 0;
+  const cancelled = await cancelOrderInTransaction(mockConn, {
+    key: "TN-555111",
+    phone: "+91-9876543210",
+    reason: "Ordered by mistake",
+    isAdmin: false,
+  });
+  assert.equal(cancelled.alreadyCancelled, false);
+  assert.equal(cancelled.orderId, "ord-test-1");
+  assert.ok(executed.some((e) => e.sql.includes("UPDATE orders") && e.sql.includes("status = 'cancelled'")));
+  assert.ok(executed.some((e) => e.sql.includes("UPDATE inventory") && e.params[0] === 2));
+  assert.ok(executed.some((e) => e.sql.includes("UPDATE products") && e.params[0] === 2));
+
+  // Calling again is idempotent (no duplicate restock)
+  executed.length = 0;
+  const repeat = await cancelOrderInTransaction(mockConn, {
+    key: "TN-555111",
+    phone: "9876543210",
+    reason: "Duplicate click",
+    isAdmin: false,
+  });
+  assert.equal(repeat.alreadyCancelled, true);
+  assert.ok(!executed.some((e) => e.sql.includes("UPDATE inventory")));
+
+  // Missing order -> 404
+  orderRow = null;
+  await assert.rejects(
+    cancelOrderInTransaction(mockConn, {
+      key: "TN-000000",
+      phone: "9876543210",
+      reason: "Not found",
+      isAdmin: false,
+    }),
+    (err) => err.statusCode === 404 && /Order not found/i.test(err.message)
+  );
 });
 
 

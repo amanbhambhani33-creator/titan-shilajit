@@ -210,16 +210,20 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
 
   const offers = await getStoreOffers(conn);
 
-  // Check active New Year Sale pricing from store_settings
+  // Check active New Year Sale pricing from store_settings (only applied when customer explicitly checks out a sale item)
   let activeSaleMap = new Map();
   try {
     const [saleRows] = await conn.execute(
-      "SELECT setting_value FROM store_settings WHERE setting_key IN ('new_year_sale', 'cms_page_content')"
+      "SELECT setting_key, setting_value FROM store_settings WHERE setting_key IN ('new_year_sale', 'cms_page_content')"
     );
     let saleConfig = null;
     for (const r of Array.isArray(saleRows) ? saleRows : []) {
       const parsed = r?.setting_value ? JSON.parse(r.setting_value) : null;
-      if (parsed?.enabled !== undefined) {
+      if (r?.setting_key === "new_year_sale" && parsed && typeof parsed === "object") {
+        saleConfig = parsed;
+        break;
+      }
+      if (!r?.setting_key && parsed?.enabled !== undefined) {
         saleConfig = parsed;
         break;
       }
@@ -251,7 +255,8 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
   for (const rawItem of items) {
     const prodKey = String(rawItem?.productId || rawItem?.id || "").trim();
     const qty = Math.floor(Number(rawItem?.quantity || 0));
-    if (rawItem?.isNewYearSale === true) {
+    const requestedSaleItem = rawItem?.isNewYearSale === true;
+    if (requestedSaleItem) {
       hasNewYearSaleItem = true;
     }
     if (!prodKey || qty < 1 || qty > 50) {
@@ -306,9 +311,9 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
       activeSaleMap.get(`${prod.id}:${resolvedPackKey}`) ??
       activeSaleMap.get(`${prod.id}:*`);
     const isSaleItem = Boolean(
-      saleOverridePrice && saleOverridePrice > 0 && saleOverridePrice < baseUnitPrice
+      requestedSaleItem && saleOverridePrice && saleOverridePrice > 0 && saleOverridePrice < baseUnitPrice
     );
-    if (isSaleItem) {
+    if (requestedSaleItem || isSaleItem) {
       hasNewYearSaleItem = true;
     }
     const unitPrice = isSaleItem ? saleOverridePrice : baseUnitPrice;
@@ -361,7 +366,7 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
     if (coupon.expires_at && new Date(coupon.expires_at).getTime() < Date.now()) {
       throw new Error("This coupon has expired.");
     }
-    if (coupon.usage_limit !== null && Number(coupon.used_count) >= Number(coupon.usage_limit)) {
+    if (coupon.usage_limit !== null && Number(coupon.usage_limit) > 0 && Number(coupon.used_count) >= Number(coupon.usage_limit)) {
       throw new Error("This coupon usage limit has been reached.");
     }
     if (subtotal < Number(coupon.min_order_amount || 0)) {
@@ -379,8 +384,9 @@ export async function computeOrderPricing(conn, { items, paymentMethod, couponCo
 
     if (coupon.discount_type === "percentage") {
       couponDiscount = (subtotal * Number(coupon.discount_value)) / 100;
-      if (coupon.max_discount_amount !== null) {
-        couponDiscount = Math.min(couponDiscount, Number(coupon.max_discount_amount));
+      const maxCap = coupon.max_discount_amount != null ? Number(coupon.max_discount_amount) : 0;
+      if (maxCap > 0) {
+        couponDiscount = Math.min(couponDiscount, maxCap);
       }
     } else {
       couponDiscount = Number(coupon.discount_value);
@@ -817,6 +823,86 @@ export async function handleCreateOrder(req, res) {
 router.post("/", rateLimit({ windowMs: 60_000, max: 20, keyPrefix: "ord" }), handleCreateOrder);
 router.post("/confirm", rateLimit({ windowMs: 60_000, max: 20, keyPrefix: "ordc" }), handleCreateOrder);
 
+export async function cancelOrderInTransaction(
+  conn,
+  { key, phone, reason, isAdmin = false } = {}
+) {
+  const cleanKey = String(key || "").trim();
+  const cleanPhone = normalizePhone(phone);
+  if (!cleanKey) {
+    const err = new Error("Order number is required.");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const [rows] = await conn.execute(
+    "SELECT * FROM orders WHERE id = ? OR order_number = ? OR invoice_number = ? LIMIT 1 FOR UPDATE",
+    [cleanKey, cleanKey, cleanKey]
+  );
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const err = new Error("Order not found. Please check your Order ID or Invoice Number.");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const order = rows[0];
+  if (!isAdmin) {
+    if (!cleanPhone || cleanPhone.length < 10 || cleanPhone !== normalizePhone(order.customer_phone)) {
+      const err = new Error("Mobile number does not match the order record.");
+      err.statusCode = 403;
+      throw err;
+    }
+    if (order.status === "cancelled") {
+      return { alreadyCancelled: true, orderId: order.id, order };
+    }
+    if (order.status === "delivered") {
+      const err = new Error(
+        "This order has already been delivered. Please submit a 24-hour Return Request instead."
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+    const createdMs = new Date(order.created_at).getTime();
+    const hoursElapsed = Number.isFinite(createdMs) ? (Date.now() - createdMs) / (1000 * 60 * 60) : 0;
+    if (hoursElapsed > 6) {
+      const err = new Error(
+        "The 6-hour cancellation window has expired. Please use the 24-hour delivery return policy after delivery if applicable."
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+  } else if (order.status === "cancelled") {
+    return { alreadyCancelled: true, orderId: order.id, order };
+  }
+
+  const cleanReason = String(reason || "Customer requested cancellation").trim().slice(0, 500);
+  await conn.execute(
+    `UPDATE orders
+     SET status = 'cancelled', return_status = 'cancelled',
+         cancellation_reason = ?, cancelled_at = NOW()
+     WHERE id = ?`,
+    [cleanReason, order.id]
+  );
+
+  // Restock inventory
+  const [items] = await conn.execute(
+    "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
+    [order.id]
+  );
+  for (const item of Array.isArray(items) ? items : []) {
+    await conn.execute(
+      "UPDATE inventory SET stock_qty = stock_qty + ? WHERE product_id = ?",
+      [item.quantity, item.product_id]
+    );
+    await conn.execute(
+      "UPDATE products SET stock_qty = stock_qty + ?, in_stock = 1 WHERE id = ?",
+      [item.quantity, item.product_id]
+    );
+  }
+
+  return { alreadyCancelled: false, orderId: order.id, order, reason: cleanReason };
+}
+
 // POST /api/orders/cancel -> Customer 6-hour cancellation OR admin cancellation
 router.post(
   "/cancel",
@@ -825,7 +911,7 @@ router.post(
     if (!isDbConfigured()) {
       return res.status(503).json({ success: false, error: "Database unavailable." });
     }
-    const { orderNumber, phone, reason } = req.body || {};
+    const { orderNumber, phone, reason, refundUpiOrAccount } = req.body || {};
     const key = String(orderNumber || "").trim();
     const cleanPhone = normalizePhone(phone);
     const auth = await resolveAdminAuth(req);
@@ -835,62 +921,76 @@ router.post(
     }
 
     try {
-      const result = await withTransaction(async (conn) => {
-        const [rows] = await conn.execute(
-          "SELECT * FROM orders WHERE id = ? OR order_number = ? OR invoice_number = ? LIMIT 1 FOR UPDATE",
-          [key, key, key]
-        );
-        if (!Array.isArray(rows) || rows.length === 0) {
-          throw new Error("Order not found.");
-        }
-        const order = rows[0];
-        if (!auth.authenticated) {
-          if (!cleanPhone || cleanPhone !== normalizePhone(order.customer_phone)) {
-            throw new Error("Phone verification failed for this order.");
-          }
-          const createdMs = new Date(order.created_at).getTime();
-          const hoursElapsed = (Date.now() - createdMs) / (1000 * 60 * 60);
-          if (hoursElapsed > 6) {
-            throw new Error(
-              "The 6-hour cancellation window has expired. Please use the 24-hour delivery return policy after delivery if applicable."
-            );
-          }
-        }
+      const result = await withTransaction((conn) =>
+        cancelOrderInTransaction(conn, {
+          key,
+          phone: cleanPhone,
+          reason,
+          isAdmin: auth.authenticated,
+        })
+      );
 
-        if (order.status === "cancelled") {
-          return { alreadyCancelled: true, orderId: order.id };
-        }
-
-        await conn.execute(
-          `UPDATE orders
-           SET status = 'cancelled', return_status = 'cancelled',
-               cancellation_reason = ?, cancelled_at = NOW()
-           WHERE id = ?`,
-          [String(reason || "Customer requested cancellation").slice(0, 500), order.id]
-        );
-
-        // Restock inventory
-        const [items] = await conn.execute(
-          "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
-          [order.id]
-        );
-        for (const item of Array.isArray(items) ? items : []) {
-          await conn.execute(
-            "UPDATE inventory SET stock_qty = stock_qty + ? WHERE product_id = ?",
-            [item.quantity, item.product_id]
+      // Best-effort log so customer cancellations also appear in Admin Returns/Cancellations
+      if (!result.alreadyCancelled && result.order) {
+        try {
+          const [logRows] = await db.execute(
+            "SELECT setting_value FROM store_settings WHERE setting_key = ? LIMIT 1",
+            ["return_requests_log"]
           );
-          await conn.execute(
-            "UPDATE products SET stock_qty = stock_qty + ?, in_stock = 1 WHERE id = ?",
-            [item.quantity, item.product_id]
+          let existing = [];
+          if (Array.isArray(logRows) && logRows[0]?.setting_value) {
+            const parsed = JSON.parse(logRows[0].setting_value);
+            if (Array.isArray(parsed)) existing = parsed;
+          }
+          const logEntry = {
+            id: `ret-${crypto.randomUUID()}`,
+            orderNumber: result.order.order_number,
+            invoiceNumber: result.order.invoice_number,
+            customerName: String(result.order.customer_name || "").slice(0, 120),
+            customerPhone: normalizePhone(result.order.customer_phone),
+            customerEmail: String(result.order.customer_email || "").slice(0, 191),
+            productName: "Order Cancellation",
+            requestType: "cancellation_6h",
+            reason: result.reason,
+            details: "",
+            refundUpiOrAccount: String(refundUpiOrAccount || "").trim().slice(0, 160),
+            createdAt: new Date().toISOString(),
+            status: "CANCELLED",
+          };
+          await db.execute(
+            `INSERT INTO store_settings (setting_key, setting_value, updated_by)
+             VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)`,
+            [
+              "return_requests_log",
+              JSON.stringify([logEntry, ...existing].slice(0, 500)),
+              auth.authenticated ? auth.user?.email || "admin" : cleanPhone || "customer",
+            ]
           );
+        } catch {
+          // Non-fatal: order cancellation already committed
         }
-        return { alreadyCancelled: false, orderId: order.id };
-      });
+      }
 
       const updated = await fetchFormattedOrders(db, "WHERE o.id = ?", [result.orderId]);
-      return res.json({ success: true, order: updated[0] });
+      return res.json({
+        success: true,
+        alreadyCancelled: result.alreadyCancelled,
+        order: updated[0],
+      });
     } catch (err) {
-      return res.status(400).json({
+      if (isDbConnectionError(err)) {
+        markDbUnreachable();
+        return res.status(503).json({
+          success: false,
+          error: "Store database is temporarily unavailable. Please try again shortly.",
+        });
+      }
+      const statusCode =
+        err && typeof err === "object" && "statusCode" in err && Number.isInteger(err.statusCode)
+          ? err.statusCode
+          : 400;
+      return res.status(statusCode).json({
         success: false,
         error: err instanceof Error ? err.message : "Cancellation failed.",
       });

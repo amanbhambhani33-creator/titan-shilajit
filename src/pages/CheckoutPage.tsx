@@ -46,6 +46,8 @@ interface OrderConfirmationData {
   orderPlacedTime?: string;
   cancellationDeadline?: string;
   isCancelled?: boolean;
+  cancellationReason?: string;
+  cancelledAt?: string;
   paymentMethod: string;
   paymentStatus: string;
 
@@ -824,10 +826,17 @@ export const CheckoutPage: React.FC = () => {
       const orderData = await createRes.json().catch(() => ({}));
 
       if (!createRes.ok || !orderData?.order_id) {
+        const errMsg =
+          orderData?.error || 'Unable to create payment order. Please verify your connection or select Cash on Delivery.';
+        if (/coupon|first orders only|minimum order|expired|usage limit|inactive/i.test(errMsg)) {
+          setAppliedCoupon(null);
+          setDiscountAmount(0);
+          updateCouponDraft(null);
+          setCouponMessage({ type: 'error', text: errMsg });
+        }
         setIsProcessing(false);
-        setErrorMessage(
-          orderData?.error || 'Unable to create payment order. Please verify your connection or select Cash on Delivery.'
-        );
+        setErrorMessage(errMsg);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
 
@@ -1071,9 +1080,16 @@ export const CheckoutPage: React.FC = () => {
 
       const confirmData = await confirmRes.json().catch(() => ({}));
       if (!confirmRes.ok || !confirmData?.success || !confirmData?.order) {
-        setErrorMessage(
-          confirmData?.error || 'Unable to confirm Cash on Delivery order on the store database. Please try again.'
-        );
+        const errMsg =
+          confirmData?.error || 'Unable to confirm Cash on Delivery order on the store database. Please try again.';
+        if (/coupon|first orders only|minimum order|expired|usage limit|inactive/i.test(errMsg)) {
+          setAppliedCoupon(null);
+          setDiscountAmount(0);
+          updateCouponDraft(null);
+          setCouponMessage({ type: 'error', text: errMsg });
+        }
+        setErrorMessage(errMsg);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
 
@@ -1096,6 +1112,42 @@ export const CheckoutPage: React.FC = () => {
     }
   };
 
+  const renderReturnModal = () =>
+    confirmedOrder ? (
+      <ReturnProductModal
+        isOpen={isReturnModalOpen}
+        onClose={() => setIsReturnModalOpen(false)}
+        initialOrderNumber={confirmedOrder.orderNumber}
+        initialInvoiceNumber={confirmedOrder.invoiceNumber}
+        initialCustomerName={confirmedOrder.customer.name}
+        initialCustomerPhone={confirmedOrder.customer.phone}
+        initialCustomerEmail={confirmedOrder.customer.email}
+        initialProductName={confirmedOrder.items[0]?.productName || 'Titan Pure Himalayan Shilajit Resin'}
+        initialRequestType={returnModalRequestType}
+        orderCreatedAt={confirmedOrder.createdAt}
+        onSuccess={(updatedOrder, completedType) => {
+          if (completedType === 'cancellation_6h') {
+            const updated: OrderConfirmationData = {
+              ...confirmedOrder,
+              isCancelled: true,
+              cancellationReason:
+                typeof updatedOrder?.cancellationReason === 'string'
+                  ? updatedOrder.cancellationReason
+                  : confirmedOrder.cancellationReason,
+              cancelledAt:
+                typeof updatedOrder?.cancelledAt === 'string'
+                  ? updatedOrder.cancelledAt
+                  : new Date().toISOString(),
+            };
+            setConfirmedOrder(updated);
+            try {
+              sessionStorage.setItem('titan_last_confirmed_order', JSON.stringify(updated));
+            } catch {}
+          }
+        }}
+      />
+    ) : null;
+
   // =========================================================================
   // VIEW: CONFIRMED ORDER & BILL / TAX INVOICE SCREEN
   // =========================================================================
@@ -1110,18 +1162,51 @@ export const CheckoutPage: React.FC = () => {
           <div className="bg-white rounded-2xl border border-[#E8E6DE] p-6 sm:p-8 shadow-sm">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E8E6DE] pb-6">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-full bg-[#254735] text-[#B89A63] flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-6 h-6" />
+                <div
+                  className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
+                    confirmedOrder.isCancelled
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-[#254735] text-[#B89A63]'
+                  }`}
+                >
+                  {confirmedOrder.isCancelled ? (
+                    <AlertCircle className="w-6 h-6" />
+                  ) : (
+                    <CheckCircle2 className="w-6 h-6" />
+                  )}
                 </div>
                 <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-widest text-[#254735] bg-[#254735]/10 px-2.5 py-0.5 rounded-md">
-                    {isCod ? 'Order Placed • Cash on Delivery' : 'Order Confirmed • Payment Verified'}
+                  <span
+                    className={`text-[10px] font-semibold uppercase tracking-widest px-2.5 py-0.5 rounded-md ${
+                      confirmedOrder.isCancelled
+                        ? 'text-red-800 bg-red-100'
+                        : 'text-[#254735] bg-[#254735]/10'
+                    }`}
+                  >
+                    {confirmedOrder.isCancelled
+                      ? isCod
+                        ? 'Order Cancelled • No Payment Due'
+                        : 'Order Cancelled • Refund Initiated'
+                      : isCod
+                      ? 'Order Placed • Cash on Delivery'
+                      : 'Order Confirmed • Payment Verified'}
                   </span>
                   <h1 className="font-serif text-2xl sm:text-3xl font-normal text-[#292D29] mt-1">
-                    Thank You, {confirmedOrder.customer.name}!
+                    {confirmedOrder.isCancelled
+                      ? `Order #${confirmedOrder.orderNumber} Cancelled`
+                      : `Thank You, ${confirmedOrder.customer.name}!`}
                   </h1>
                   <p className="text-xs text-[#747970]">
-                    Order <strong className="text-[#292D29]">#{confirmedOrder.orderNumber}</strong> has been registered and dispatched with our delivery partner Delhivery.
+                    {confirmedOrder.isCancelled ? (
+                      <>
+                        Order <strong className="text-[#292D29]">#{confirmedOrder.orderNumber}</strong> has been cancelled and will not be dispatched.
+                        {!isCod && ' Your refund reversal will be processed to your original payment method.'}
+                      </>
+                    ) : (
+                      <>
+                        Order <strong className="text-[#292D29]">#{confirmedOrder.orderNumber}</strong> has been registered and dispatched with our delivery partner Delhivery.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -1249,7 +1334,9 @@ export const CheckoutPage: React.FC = () => {
                       <div className="p-2.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
                         <span className="text-[10px] uppercase font-semibold text-[#747970] block">Cancellation Status</span>
                         {confirmedOrder.isCancelled ? (
-                          <strong className="text-red-700 text-xs">Cancelled (Refund Processed)</strong>
+                          <strong className="text-red-700 text-xs">
+                            {isCod ? 'Cancelled (No Payment Due)' : 'Cancelled (Refund Initiated)'}
+                          </strong>
                         ) : orderTimeInfo.isWithin6HourCancellation ? (
                           <strong className="text-[#254735] text-xs">
                             {orderTimeInfo.formattedTimeRemaining} remaining to cancel
@@ -1601,6 +1688,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </div>
         </div>
+        {renderReturnModal()}
       </div>
     );
   }
@@ -2220,7 +2308,13 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             {/* Mobile / Direct Submit Button */}
-            <div className="pt-2">
+            <div className="pt-2 space-y-2.5">
+              {errorMessage && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={isProcessing}
@@ -2359,6 +2453,14 @@ export const CheckoutPage: React.FC = () => {
                       placeholder="Enter Coupon (e.g. FIRST50)"
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (couponCode.trim() && !isVerifyingCoupon) {
+                            handleApplyCoupon();
+                          }
+                        }
+                      }}
                       className="flex-1 px-3 py-2 rounded-lg border border-[#E8E6DE] bg-white text-xs text-[#292D29] uppercase font-semibold focus:border-[#254735] focus:outline-none"
                     />
                     <button
@@ -2471,29 +2573,7 @@ export const CheckoutPage: React.FC = () => {
       </div>
 
       {/* Return & Cancellation Modal */}
-      {confirmedOrder && (
-        <ReturnProductModal
-          isOpen={isReturnModalOpen}
-          onClose={() => setIsReturnModalOpen(false)}
-          initialOrderNumber={confirmedOrder.orderNumber}
-          initialInvoiceNumber={confirmedOrder.invoiceNumber}
-          initialCustomerName={confirmedOrder.customer.name}
-          initialCustomerPhone={confirmedOrder.customer.phone}
-          initialCustomerEmail={confirmedOrder.customer.email}
-          initialProductName={confirmedOrder.items[0]?.productName || 'Titan Pure Himalayan Shilajit Resin'}
-          initialRequestType={returnModalRequestType}
-          orderCreatedAt={confirmedOrder.createdAt}
-          onSuccess={() => {
-            if (returnModalRequestType === 'cancellation_6h') {
-              const updated = { ...confirmedOrder, isCancelled: true };
-              setConfirmedOrder(updated);
-              try {
-                sessionStorage.setItem('titan_last_confirmed_order', JSON.stringify(updated));
-              } catch {}
-            }
-          }}
-        />
-      )}
+      {renderReturnModal()}
     </div>
   );
 };

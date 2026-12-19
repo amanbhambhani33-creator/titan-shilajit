@@ -60,7 +60,10 @@ export const AdminCouponsSection: React.FC<AdminCouponsSectionProps> = ({ onToas
         discountType,
         discountValue: Number(discountValue) || 0,
         minOrderValue: Number(minOrderValue) || 0,
-        maxDiscount: discountType === 'percentage' ? (Number(maxDiscount) || 0) : undefined,
+        maxDiscount:
+          discountType === 'percentage' && Number(maxDiscount) > 0
+            ? Number(maxDiscount)
+            : undefined,
         usageLimit: Number(usageLimit) || 100,
         description: description.trim() || undefined,
         isActive,

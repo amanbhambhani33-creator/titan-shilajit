@@ -31,7 +31,10 @@ export interface ReturnProductModalProps {
   initialRequestType?: 'cancellation_6h' | 'return_24h_delivery';
   orderCreatedAt?: string;
   orderDeliveredAt?: string;
-  onSuccess?: () => void;
+  onSuccess?: (
+    updatedOrder?: Record<string, unknown>,
+    completedType?: 'cancellation_6h' | 'return_24h_delivery'
+  ) => void;
 }
 
 export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
@@ -52,7 +55,9 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
   const [invoiceNumber, setInvoiceNumber] = useState(initialInvoiceNumber || initialOrderNumber || '');
   const [orderNumber, setOrderNumber] = useState(initialOrderNumber || '');
   const [customerName, setCustomerName] = useState(initialCustomerName || '');
-  const [customerPhone, setCustomerPhone] = useState(initialCustomerPhone || '');
+  const [customerPhone, setCustomerPhone] = useState(() =>
+    (initialCustomerPhone || '').replace(/\D/g, '').slice(-10)
+  );
   const [customerEmail, setCustomerEmail] = useState(initialCustomerEmail || '');
   const [productName, setProductName] = useState(initialProductName);
   const [reason, setReason] = useState('Ordered by mistake / Change of mind');
@@ -60,6 +65,8 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
   const [refundUpi, setRefundUpi] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [wasAlreadyCancelled, setWasAlreadyCancelled] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Sync props when modal opens or initial values change
@@ -71,7 +78,9 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
       }
       if (initialOrderNumber) setOrderNumber(initialOrderNumber);
       if (initialCustomerName) setCustomerName(initialCustomerName);
-      if (initialCustomerPhone) setCustomerPhone(initialCustomerPhone);
+      if (initialCustomerPhone) {
+        setCustomerPhone(initialCustomerPhone.replace(/\D/g, '').slice(-10));
+      }
       if (initialCustomerEmail) setCustomerEmail(initialCustomerEmail);
       if (initialProductName) setProductName(initialProductName);
       
@@ -82,6 +91,8 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
         setReason('Damaged / Broken container in transit');
       }
       setSubmitted(false);
+      setWasAlreadyCancelled(false);
+      setWhatsappUrl('');
       setErrorMessage(null);
     }
   }, [isOpen, initialInvoiceNumber, initialOrderNumber, initialCustomerName, initialCustomerPhone, initialCustomerEmail, initialProductName, initialRequestType]);
@@ -89,6 +100,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
   // Adjust default reason when switching tabs
   const handleTypeChange = (type: 'cancellation_6h' | 'return_24h_delivery') => {
     setRequestType(type);
+    setErrorMessage(null);
     if (type === 'cancellation_6h') {
       setReason('Ordered by mistake / Change of mind');
     } else {
@@ -107,7 +119,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
 
     const cleanInvoice = invoiceNumber.trim();
     const cleanName = customerName.trim();
-    const cleanPhone = customerPhone.replace(/\D/g, '').trim();
+    const cleanPhone = customerPhone.replace(/\D/g, '').slice(-10);
 
     if (!cleanInvoice) {
       setErrorMessage('Please provide your Order ID or Invoice Number.');
@@ -122,64 +134,88 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
       return;
     }
 
-    // Client-side advisory checks if timestamps are available
-    if (requestType === 'cancellation_6h' && orderCreatedAt) {
-      const isPast6h = !timeInfo.isWithin6HourCancellation;
-      if (isPast6h) {
-        const confirmPast6h = window.confirm(
-          'Notice: More than 6 hours have passed since this order was placed. Our logistics partner Delhivery has already scheduled your dispatch. Would you still like to submit this cancellation request to our concierge desk?'
-        );
-        if (!confirmPast6h) return;
-      }
-    }
-
-    if (requestType === 'return_24h_delivery' && orderDeliveredAt) {
-      const isPast24h = !timeInfo.isWithin24HourReturn;
-      if (isPast24h) {
-        const confirmPast24h = window.confirm(
-          'Notice: More than 24 hours have passed since package delivery. Standard returns must be reported within 24 hours. Would you like to proceed with our concierge team for review?'
-        );
-        if (!confirmPast24h) return;
-      }
+    const isCancellation = requestType === 'cancellation_6h';
+    if (isCancellation && orderCreatedAt && !timeInfo.isWithin6HourCancellation) {
+      setErrorMessage(
+        'The 6-hour cancellation window has expired. Please use the 24-Hour Return tab after delivery or contact WhatsApp support.'
+      );
+      return;
     }
 
     setIsSubmitting(true);
 
-    const returnPayload = {
-      orderNumber: orderNumber.trim() || cleanInvoice,
-      invoiceNumber: cleanInvoice,
-      customerName: cleanName,
-      customerPhone: cleanPhone,
-      customerEmail: customerEmail.trim() || undefined,
-      productName: productName.trim(),
-      requestType,
-      reason,
-      details: details.trim(),
-      refundUpiOrAccount: refundUpi.trim() || undefined,
-      orderPlacedAt: orderCreatedAt || undefined,
-      deliveredAt: orderDeliveredAt || undefined,
-      createdAt: new Date().toISOString(),
-    };
+    const combinedReason = details.trim() ? `${reason} — ${details.trim()}` : reason;
+    let updatedOrder: Record<string, unknown> | undefined;
+    let alreadyCancelledFlag = false;
 
-    // 1. Post to Hostinger Node.js + MariaDB Backend
     try {
-      const res = await fetch('/api/returns/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(returnPayload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        console.warn('Backend recorded note:', data?.error);
+      if (isCancellation) {
+        const res = await fetch('/api/orders/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderNumber: orderNumber.trim() || cleanInvoice,
+            phone: cleanPhone,
+            reason: combinedReason,
+            refundUpiOrAccount: refundUpi.trim() || undefined,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          setErrorMessage(
+            data?.error ||
+              'Could not cancel this order. Please verify your Order ID and registered mobile number.'
+          );
+          setIsSubmitting(false);
+          return;
+        }
+        updatedOrder = data.order;
+        alreadyCancelledFlag = Boolean(data.alreadyCancelled);
+      } else {
+        const returnPayload = {
+          orderNumber: orderNumber.trim() || cleanInvoice,
+          invoiceNumber: cleanInvoice,
+          customerName: cleanName,
+          customerPhone: cleanPhone,
+          customerEmail: customerEmail.trim() || undefined,
+          productName: productName.trim(),
+          requestType,
+          reason,
+          details: details.trim(),
+          refundUpiOrAccount: refundUpi.trim() || undefined,
+          orderPlacedAt: orderCreatedAt || undefined,
+          deliveredAt: orderDeliveredAt || undefined,
+          createdAt: new Date().toISOString(),
+        };
+
+        const res = await fetch('/api/returns/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(returnPayload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          setErrorMessage(
+            data?.error ||
+              'Could not submit your return request. Please verify your Order ID and registered mobile number.'
+          );
+          setIsSubmitting(false);
+          return;
+        }
       }
-    } catch (apiErr) {
-      console.warn('Notice recording return in backend:', apiErr);
+    } catch {
+      setErrorMessage(
+        isCancellation
+          ? 'Unable to reach the store server to cancel your order. Please check your connection and try again.'
+          : 'Unable to reach the store server to submit your return request. Please check your connection and try again.'
+      );
+      setIsSubmitting(false);
+      return;
     }
 
-    // 2. Prepare WhatsApp message with clear time stamps
-    const isCancellation = requestType === 'cancellation_6h';
+    // Prepare WhatsApp concierge follow-up link (user-initiated, never auto-redirecting away from the confirmed cancellation view)
     const titleHeader = isCancellation
-      ? `*TITAN SHILAJIT - ORDER CANCELLATION REQUEST (WITHIN 6 HOURS)*`
+      ? `*TITAN SHILAJIT - ORDER CANCELLED (WITHIN 6 HOURS)*`
       : `*TITAN SHILAJIT - RETURN REQUEST (WITHIN 24H OF DELIVERY)*`;
 
     const placedLine = orderCreatedAt
@@ -194,33 +230,30 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
 
     const formattedMsg =
       `${titleHeader}\n\n` +
-      `Hello Titan Support, I would like to submit a ${isCancellation ? 'Cancellation' : 'Return'} request:\n\n` +
+      `Hello Titan Support, I have submitted a ${isCancellation ? 'Cancellation' : 'Return'} request:\n\n` +
       `• *Order / Invoice No:* ${cleanInvoice}\n` +
       placedLine +
       deliveredLine +
       `• *Customer Name:* ${cleanName}\n` +
-      `• *Mobile:* +91 ${cleanPhone.slice(-10)}\n` +
+      `• *Mobile:* +91 ${cleanPhone}\n` +
       (customerEmail.trim() ? `• *Email:* ${customerEmail.trim()}\n` : '') +
       `• *Product:* ${productName}\n` +
       `• *Reason:* ${reason}\n` +
       refundLine +
       (details.trim() ? `• *Notes:* ${details.trim()}\n` : '') +
-      `\nPlease assist me with immediate processing. Thank you!`;
+      `\nPlease assist me with ${isCancellation ? 'refund confirmation' : 'return pickup'}. Thank you!`;
 
-    const encoded = encodeURIComponent(formattedMsg);
-    const waUrl = `https://wa.me/919958474229?text=${encoded}`;
+    const waPhone = (BRAND_CONTACT.phoneRaw || '919958474229').replace(/\D/g, '');
+    const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(formattedMsg)}`;
 
+    setWhatsappUrl(waUrl);
+    setWasAlreadyCancelled(alreadyCancelledFlag);
     setIsSubmitting(false);
     setSubmitted(true);
 
     if (onSuccess) {
-      onSuccess();
+      onSuccess(updatedOrder, requestType);
     }
-
-    // Redirect to WhatsApp Concierge
-    setTimeout(() => {
-      window.location.href = waUrl;
-    }, 400);
   };
 
   return (
@@ -290,15 +323,35 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                 <CheckCircle2 className="w-9 h-9" />
               </div>
               <h4 className="font-serif text-2xl font-normal text-[#292D29]">
-                Request Recorded &amp; Opening WhatsApp!
+                {requestType === 'cancellation_6h'
+                  ? wasAlreadyCancelled
+                    ? 'Order Already Cancelled'
+                    : 'Order Cancelled Successfully'
+                  : 'Return Request Submitted'}
               </h4>
               <p className="text-xs text-[#747970] max-w-md mx-auto leading-relaxed">
-                Your {requestType === 'cancellation_6h' ? 'order cancellation' : 'product return'} has been logged in our Hostinger store database. We are redirecting you to our official <strong>WhatsApp Concierge (+91 99584 74229)</strong> for instant review and approval.
+                {requestType === 'cancellation_6h'
+                  ? wasAlreadyCancelled
+                    ? 'This order was already marked as cancelled in our store database.'
+                    : 'Your order has been cancelled immediately in our store database and reserved stock has been released. If you paid online, refund reversal will be initiated to your original payment method.'
+                  : 'Your product return request has been recorded in our store database. Our concierge desk will review and coordinate pickup.'}
               </p>
-              <div className="pt-3">
+              <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-lg border border-[#254735] text-[#254735] hover:bg-[#254735]/5 text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Message WhatsApp Support</span>
+                  </a>
+                )}
                 <button
+                  type="button"
                   onClick={onClose}
-                  className="px-6 py-2.5 rounded-lg bg-[#254735] text-[#F7F5EF] text-xs font-semibold uppercase tracking-wider hover:bg-[#1d392a] transition-colors cursor-pointer"
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-[#254735] text-[#F7F5EF] text-xs font-semibold uppercase tracking-wider hover:bg-[#1d392a] transition-colors cursor-pointer"
                 >
                   Close Window
                 </button>
@@ -413,7 +466,7 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                     <input
                       type="tel"
                       required
-                      maxLength={10}
+                      maxLength={14}
                       placeholder="10-digit mobile"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
@@ -506,15 +559,21 @@ export const ReturnProductModal: React.FC<ReturnProductModalProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 rounded-lg bg-[#254735] hover:bg-[#1d392a] text-[#F7F5EF] text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  className={`w-full py-3 rounded-lg text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                    requestType === 'cancellation_6h'
+                      ? 'bg-red-700 hover:bg-red-800 text-white'
+                      : 'bg-[#254735] hover:bg-[#1d392a] text-[#F7F5EF]'
+                  }`}
                 >
-                  <MessageCircle className="w-4 h-4 text-[#B89A63]" />
+                  <RotateCcw className="w-4 h-4" />
                   <span>
                     {isSubmitting
-                      ? 'Submitting...'
+                      ? requestType === 'cancellation_6h'
+                        ? 'Cancelling Order...'
+                        : 'Submitting Return...'
                       : requestType === 'cancellation_6h'
-                      ? 'Submit 6h Cancellation & Open WhatsApp'
-                      : 'Submit 24h Return & Open WhatsApp'}
+                      ? 'Confirm Order Cancellation'
+                      : 'Submit 24h Return Request'}
                   </span>
                 </button>
                 <p className="text-[10.5px] text-center text-[#747970] mt-2">

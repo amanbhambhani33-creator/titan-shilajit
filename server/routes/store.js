@@ -637,7 +637,10 @@ router.post("/coupons", requireAdmin("canEditContent"), async (req, res) => {
   }
   const minOrdVal = Number(b.minOrderAmount ?? b.minOrderValue ?? 0);
   const rawMaxDisc = b.maxDiscountAmount ?? b.maxDiscount;
-  const maxDiscVal = rawMaxDisc != null && rawMaxDisc !== "" ? Number(rawMaxDisc) : null;
+  const parsedMaxDisc = rawMaxDisc != null && rawMaxDisc !== "" ? Number(rawMaxDisc) : null;
+  const maxDiscVal = parsedMaxDisc != null && Number.isFinite(parsedMaxDisc) && parsedMaxDisc > 0 ? parsedMaxDisc : null;
+  const parsedUsageLimit = b.usageLimit != null && b.usageLimit !== "" ? Number(b.usageLimit) : null;
+  const usageLimitVal = parsedUsageLimit != null && Number.isFinite(parsedUsageLimit) && parsedUsageLimit > 0 ? Math.floor(parsedUsageLimit) : null;
   const id = String(b.id || `cpn-${crypto.randomUUID()}`).slice(0, 120);
   try {
     await db.execute(
@@ -662,7 +665,7 @@ router.post("/coupons", requireAdmin("canEditContent"), async (req, res) => {
         Number(b.discountValue),
         minOrdVal,
         maxDiscVal,
-        b.usageLimit != null ? Number(b.usageLimit) : null,
+        usageLimitVal,
         b.firstOrderOnly || code === "FIRST50" ? 1 : 0,
         b.isActive === false ? 0 : 1,
         String(b.description || "").slice(0, 500),
@@ -725,7 +728,7 @@ router.post(
       if (coupon.expires_at && new Date(coupon.expires_at).getTime() < Date.now()) {
         return res.status(400).json({ success: false, error: "This coupon has expired." });
       }
-      if (coupon.usage_limit !== null && Number(coupon.used_count) >= Number(coupon.usage_limit)) {
+      if (coupon.usage_limit !== null && Number(coupon.usage_limit) > 0 && Number(coupon.used_count) >= Number(coupon.usage_limit)) {
         return res.status(400).json({ success: false, error: "Coupon usage limit reached." });
       }
       if (orderTotal < Number(coupon.min_order_amount || 0)) {
@@ -748,8 +751,9 @@ router.post(
         coupon.discount_type === "percentage"
           ? (orderTotal * Number(coupon.discount_value)) / 100
           : Number(coupon.discount_value);
-      if (coupon.max_discount_amount != null) {
-        discountAmount = Math.min(discountAmount, Number(coupon.max_discount_amount));
+      const maxCap = coupon.max_discount_amount != null ? Number(coupon.max_discount_amount) : 0;
+      if (maxCap > 0) {
+        discountAmount = Math.min(discountAmount, maxCap);
       }
       discountAmount = Number(Math.min(orderTotal, Math.max(0, discountAmount)).toFixed(2));
 
@@ -834,6 +838,19 @@ router.post(
 
       const reqType = b.requestType === "cancellation_6h" ? "cancellation_6h" : "return_24h_delivery";
       if (reqType === "cancellation_6h") {
+        if (order.status === "cancelled") {
+          return res.json({
+            success: true,
+            alreadyCancelled: true,
+            message: "This order is already cancelled.",
+          });
+        }
+        if (order.status === "delivered") {
+          return res.status(400).json({
+            success: false,
+            error: "This order has already been delivered. Please submit a 24-hour return request instead.",
+          });
+        }
         const hours = (Date.now() - new Date(order.created_at).getTime()) / (1000 * 60 * 60);
         if (hours > 6) {
           return res.status(400).json({
