@@ -27,7 +27,11 @@ import {
   build404Html,
   readPublicTextFile,
   normalizePathname,
+  injectRouteSeoIntoHtml,
+  buildMerchantFeedXml,
+  buildSitemapXml,
 } from "./seo.js";
+import { getRuntimeProducts } from "./runtimeStore.js";
 
 export function createServerApp() {
   const app = express();
@@ -94,6 +98,7 @@ export function createServerApp() {
             "'self'",
             "https://api.razorpay.com",
             "https://checkout.razorpay.com",
+            "https://www.googletagmanager.com",
             "https://accounts.google.com",
             "https://docs.google.com",
             "https://drive.google.com",
@@ -238,11 +243,15 @@ export function createServerApp() {
   });
 
   app.get("/sitemap.xml", (_req, res) => {
-    const content = readPublicTextFile("sitemap.xml");
-    if (!content) return res.status(404).end();
+    const xml = buildSitemapXml(getRuntimeProducts());
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=1800");
     res.setHeader("Link", LINK_HEADER_VALUE);
-    return res.status(200).send(content);
+    return res.status(200).send(xml);
+  });
+
+  app.get("/faqs", (_req, res) => {
+    return res.redirect(301, "/faq");
   });
 
   app.get("/llms.txt", (_req, res) => {
@@ -259,6 +268,13 @@ export function createServerApp() {
     res.setHeader("Vary", "Accept");
     res.setHeader("Link", LINK_HEADER_VALUE);
     return res.status(200).send(md);
+  });
+
+  app.get("/merchant-feed.xml", (_req, res) => {
+    const xml = buildMerchantFeedXml(getRuntimeProducts());
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=1800");
+    return res.status(200).send(xml);
   });
 
   // Serve favicon.ico and meta.json cleanly across dev and production
@@ -433,7 +449,14 @@ export function mountStaticFrontend(app) {
         return res.status(404).send(build404Html(pathname));
       }
       res.setHeader("Cache-Control", "no-cache");
-      return res.sendFile(distIndex);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      try {
+        const rawHtml = fs.readFileSync(distIndex, "utf8");
+        const seoHtml = injectRouteSeoIntoHtml(rawHtml, pathname, getRuntimeProducts());
+        return res.status(200).send(seoHtml);
+      } catch {
+        return res.sendFile(distIndex);
+      }
     });
   } else {
     app.get("*", (_req, res) => {

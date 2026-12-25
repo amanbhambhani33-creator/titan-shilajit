@@ -1,10 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { SlidersHorizontal, ShieldCheck, Award } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
 import { ProductCard } from '../components/ProductCard';
 import { QuickViewModal } from '../components/QuickViewModal';
 import { Product } from '../types';
+import { trackViewItemList } from '../utils/metaPixel';
 
 export const ShopPage: React.FC = () => {
   const { products } = useStoreContent();
@@ -40,6 +41,26 @@ export const ShopPage: React.FC = () => {
 
     return list;
   }, [products, activeCategory, sortBy]);
+
+  const lastTrackedListRef = useRef<string>('');
+  useEffect(() => {
+    if (filteredProducts.length === 0) return;
+    const key = `${activeCategory}:${filteredProducts.map((p) => p.id).join(',')}`;
+    if (lastTrackedListRef.current === key) return;
+    lastTrackedListRef.current = key;
+    const listLabel =
+      activeCategory === 'all' ? 'Shop Catalog' : `Shop — ${activeCategory}`;
+    trackViewItemList(
+      listLabel,
+      filteredProducts.map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        price: p.price,
+        category: p.category,
+      }))
+    );
+  }, [activeCategory, filteredProducts]);
 
   return (
     <div id="shop-page" className="min-h-screen pt-8 sm:pt-12 pb-20 bg-[#F7F5EF] text-[#292D29]">

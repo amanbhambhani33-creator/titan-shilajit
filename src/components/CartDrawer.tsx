@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   X,
@@ -18,6 +18,7 @@ import { useCart, sanitizeIndianMobile } from '../context/CartContext';
 import { useStoreContent } from '../context/StoreContentContext';
 import { AnnouncementBar } from './AnnouncementBar';
 import { normalizeImageUrl, handleImageError, getProductFallbackImage } from '../utils/imageUrl';
+import { trackViewCart } from '../utils/metaPixel';
 
 export const CartDrawer: React.FC = () => {
   const navigate = useNavigate();
@@ -53,6 +54,22 @@ export const CartDrawer: React.FC = () => {
       setCouponCode(couponDraft.code);
     }
   }, [couponDraft?.code]);
+
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current && items.length > 0) {
+      trackViewCart(
+        items.map((it) => ({
+          productId: it.product.id,
+          name: it.selectedPack ? `${it.product.name} (${it.selectedPack.name})` : it.product.name,
+          price: it.selectedPack ? it.selectedPack.price : it.product.price,
+          quantity: it.quantity,
+        })),
+        totalPrice
+      );
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, items, totalPrice]);
 
   if (!isOpen) return null;
 
@@ -296,18 +313,18 @@ export const CartDrawer: React.FC = () => {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-serif text-base font-normal text-[#292D29] truncate">
+                        <h4 className="type-product-name text-[#292D29] truncate">
                           {item.product.name}
                         </h4>
                         {item.selectedPack && (
-                          <span className="text-[10px] font-semibold uppercase tracking-wider bg-[#254735]/10 text-[#254735] px-1.5 py-0.5 rounded-md">
+                          <span className="type-badge bg-[#254735]/10 text-[#254735] px-1.5 py-0.5 rounded-md">
                             {item.selectedPack.name}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-[#747970] font-sans mt-0.5">{displaySize}</p>
+                      <p className="type-small text-[#747970] mt-0.5">{displaySize}</p>
                       <div className="flex items-center gap-2 mt-1 tabular-nums">
-                        <span className="font-semibold text-sm text-[#292D29]">
+                        <span className="type-product-price text-[#292D29]">
                           ₹{unitPrice}
                         </span>
                         {unitMrp && unitMrp > unitPrice && (
@@ -522,7 +539,7 @@ export const CartDrawer: React.FC = () => {
             <button
               id="cart-checkout-proceed-btn"
               onClick={handleProceedToCheckout}
-              className="w-full py-4 rounded-xl bg-[#254735] hover:bg-[#1d392a] text-[#F7F5EF] font-semibold text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer min-h-[48px] tabular-nums"
+              className="type-btn w-full py-4 rounded-xl bg-[#254735] hover:bg-[#1d392a] text-[#F7F5EF] flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer min-h-[48px] tabular-nums"
             >
               <Lock className="w-4 h-4 text-[#B89A63]" />
               <span>Proceed to Billing &amp; Checkout (₹{finalTotal})</span>

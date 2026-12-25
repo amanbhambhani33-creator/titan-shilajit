@@ -395,8 +395,8 @@ export function generateInvoiceHtml(order: PrintableOrderData): string {
         <h1 class="brand-title">TITAN SHILAJIT</h1>
         <div class="brand-sub">Pure Himalayan Power • Official GST Tax Invoice</div>
         <div class="brand-address">
-          Titan Wellness Pvt. Ltd., Okhla Industrial Area Phase III, New Delhi 110020, India<br>
-          FSSAI Lic: 13324001000452 • AYUSH GMP Certified • NABL Verified
+          Shri Ram Traders, Delhi, India - 110006 • GSTIN: 07AFQFS1878F1ZG<br>
+          Titan Shilajit (SRT Wellbeing) • Batch COA Verified (Herbified Healthcare)
         </div>
       </div>
       <div style="text-align: right;">

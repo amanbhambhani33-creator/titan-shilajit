@@ -5,6 +5,7 @@ import { BRAND_CONTACT, getStoredBrandContact } from '../data/content';
 import { useStoreContent } from '../context/StoreContentContext';
 import { ReturnProductModal } from './ReturnProductModal';
 import { AmazonFlipkartBadge } from './AmazonFlipkartBadge';
+import { PaymentDeliveryTrustBar } from './PaymentDeliveryTrustBar';
 import { handleImageError } from '../utils/imageUrl';
 
 export const Footer: React.FC = () => {
@@ -144,7 +145,7 @@ export const Footer: React.FC = () => {
 
             {/* Col 1: Shop */}
             <div className="flex flex-col gap-4">
-              <span className="font-serif text-base tracking-wider uppercase text-[#B89A63]">
+              <span className="footer-heading text-[#B89A63]">
                 Shop
               </span>
               <ul className="flex flex-col gap-2.5 text-xs text-[#F7F5EF]/85">
@@ -169,8 +170,8 @@ export const Footer: React.FC = () => {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/shop?category=bundles" className="hover:text-[#B89A63] transition-colors">
-                    Ritual Boxes &amp; Bundles
+                  <Link to="/shop" className="hover:text-[#B89A63] transition-colors">
+                    All Packs &amp; Value Combos
                   </Link>
                 </li>
                 <li>
@@ -183,7 +184,7 @@ export const Footer: React.FC = () => {
 
             {/* Col 2: Discover */}
             <div className="flex flex-col gap-4">
-              <span className="font-serif text-base tracking-wider uppercase text-[#B89A63]">
+              <span className="footer-heading text-[#B89A63]">
                 Discover
               </span>
               <ul className="flex flex-col gap-2.5 text-xs text-[#F7F5EF]/85">
@@ -202,6 +203,16 @@ export const Footer: React.FC = () => {
                 <li>
                   <Link to="/shilajit-guide" className="hover:text-[#B89A63] transition-colors">
                     Shilajit Education Guide
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/mens-wellness" className="hover:text-[#B89A63] transition-colors">
+                    Men&apos;s Wellness Library
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/shilajit-scientific-research" className="hover:text-[#B89A63] transition-colors">
+                    Scientific Research &amp; COAs
                   </Link>
                 </li>
                 <li>
@@ -229,7 +240,7 @@ export const Footer: React.FC = () => {
 
             {/* Col 3: Support & Legal */}
             <div className="flex flex-col gap-4">
-              <span className="font-serif text-base tracking-wider uppercase text-[#B89A63]">
+              <span className="footer-heading text-[#B89A63]">
                 Policies
               </span>
               <ul className="flex flex-col gap-2.5 text-xs text-[#F7F5EF]/85">
@@ -276,6 +287,9 @@ export const Footer: React.FC = () => {
               </ul>
             </div>
           </div>
+
+          {/* Official Payment & Delivery Partners + Accepted Payment Sources */}
+          <PaymentDeliveryTrustBar />
 
           {/* Health Disclaimer Strip */}
           <div className="pt-7 pb-5 text-xs text-[#F7F5EF]/75 leading-relaxed border-b border-[#FFFFFF]/15">

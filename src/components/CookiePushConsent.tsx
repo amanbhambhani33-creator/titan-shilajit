@@ -142,6 +142,7 @@ export const CookiePushConsent: React.FC = () => {
     if (consentStatus !== 'accepted') return;
 
     const checkLatestCampaign = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const res = await fetch('/api/push/latest');
         if (!res.ok) return;
@@ -154,8 +155,8 @@ export const CookiePushConsent: React.FC = () => {
       }
     };
 
-    const initialTimer = setTimeout(checkLatestCampaign, 1200);
-    const poll = setInterval(checkLatestCampaign, 25000);
+    const initialTimer = setTimeout(checkLatestCampaign, 3000);
+    const poll = setInterval(checkLatestCampaign, 120000);
 
     const handleLocalBroadcast = (e: Event) => {
       const custom = e as CustomEvent<PushCampaign>;

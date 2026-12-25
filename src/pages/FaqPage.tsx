@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   HelpCircle,
   ChevronDown,
   ChevronUp,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
+  ArrowRight,
 } from 'lucide-react';
 import { useStoreContent } from '../context/StoreContentContext';
 import { getGeneralConciergeWhatsAppUrl } from '../utils/whatsapp';
@@ -57,7 +58,7 @@ export const FaqPage: React.FC = () => {
             { id: 'dosage', label: 'Dosage & Ritual' },
             { id: 'safety', label: 'Safety & Storage' },
             { id: 'shipping', label: 'Shipping & Orders' },
-            { id: 'aeo', label: 'AI & Direct Answers' },
+            { id: 'aeo', label: 'Quick Answers' },
           ].map((cat) => (
             <button
               key={cat.id}
@@ -116,6 +117,31 @@ export const FaqPage: React.FC = () => {
               );
             })
           )}
+        </div>
+
+        {/* Helpful Research & Policy Links */}
+        <div className="mb-10 p-5 sm:p-6 rounded-xl bg-white border border-[#E8E6DE] shadow-2xs">
+          <h2 className="font-serif text-lg sm:text-xl text-[#292D29] mb-3">
+            Continue Your Research
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <Link to="/shilajit-guide" className="p-3 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex items-center justify-between gap-2 font-semibold text-[#292D29]">
+              <span>Resin vs Honey Sticks</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#254735] shrink-0" />
+            </Link>
+            <Link to="/product/titan-shilajit-resin#quality-lab-verification" className="p-3 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex items-center justify-between gap-2 font-semibold text-[#292D29]">
+              <span>Batch COA Reports</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#254735] shrink-0" />
+            </Link>
+            <Link to="/shipping-policy" className="p-3 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex items-center justify-between gap-2 font-semibold text-[#292D29]">
+              <span>Shipping Policy</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#254735] shrink-0" />
+            </Link>
+            <Link to="/refund-policy" className="p-3 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex items-center justify-between gap-2 font-semibold text-[#292D29]">
+              <span>6h Cancel &amp; Returns</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#254735] shrink-0" />
+            </Link>
+          </div>
         </div>
 
         {/* WhatsApp Direct Help Card */}

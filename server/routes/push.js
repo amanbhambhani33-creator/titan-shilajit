@@ -248,7 +248,6 @@ router.post(
 // GET /api/push/latest -> Public latest festive push campaign for storefront visitors
 router.get(
   "/latest",
-  rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "push_latest" }),
   async (_req, res) => {
     if (isDbConfigured() && !isDbInCooldown() && (await ensurePushTables())) {
       try {

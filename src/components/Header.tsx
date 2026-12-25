@@ -131,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-[11px] font-semibold tracking-[0.12em] uppercase">
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-[14px] font-medium">
             {navLinks.map((link) => {
               const isActive = location.pathname === link.path;
               return (
@@ -186,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSearch }) => {
 
             <Link
               to="/shop"
-              className="hidden sm:inline-flex bg-[#254735] text-[#FFFFFF] px-4 py-2.5 text-[11px] font-bold tracking-[0.14em] uppercase rounded-md hover:bg-[#292D29] transition-colors items-center gap-1.5 min-h-[38px] whitespace-nowrap shrink-0"
+              className="type-btn hidden sm:inline-flex bg-[#254735] text-[#FFFFFF] px-4 py-2.5 rounded-md hover:bg-[#292D29] transition-colors items-center gap-1.5 min-h-[38px] whitespace-nowrap shrink-0"
             >
               <ShoppingBag className="w-3.5 h-3.5 text-[#B89A63]" />
               <span>Shop Now</span>

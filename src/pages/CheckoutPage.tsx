@@ -32,7 +32,7 @@ import { useCart, sanitizeIndianMobile } from '../context/CartContext';
 import { useStoreContent } from '../context/StoreContentContext';
 import { BRAND_CONTACT, getStoredBrandContact } from '../data/content';
 import { OrderRecord, ShippingAddressData, BillingAddressData } from '../types';
-import { trackInitiateCheckout, trackPurchase } from '../utils/metaPixel';
+import { trackInitiateCheckout, trackAddPaymentInfo, trackPurchase } from '../utils/metaPixel';
 import { ReturnProductModal } from '../components/ReturnProductModal';
 import { getOrderTimeInfo, formatDateTime, ORDER_POLICY_CONFIG } from '../utils/orderPolicy';
 import { printOrderInvoice } from '../utils/printInvoice';
@@ -423,10 +423,17 @@ export const CheckoutPage: React.FC = () => {
   const effectiveAppliedCoupon = hasNewYearSaleItems ? null : appliedCoupon;
   const finalTotal = Math.max(0, totalPrice - effectiveCouponDiscount - prepaidDiscount + shippingFee);
 
-  // Track Meta Pixel InitiateCheckout once finalTotal is initialized
+  const analyticsItems = items.map((it) => ({
+    productId: it.product.id,
+    name: it.selectedPack ? `${it.product.name} (${it.selectedPack.name})` : it.product.name,
+    price: it.selectedPack ? it.selectedPack.price : it.product.price,
+    quantity: it.quantity,
+  }));
+
+  // Track Meta Pixel InitiateCheckout & GA4 begin_checkout once finalTotal is initialized
   useEffect(() => {
     if (items.length > 0 && !confirmedOrder) {
-      trackInitiateCheckout(finalTotal, totalItems);
+      trackInitiateCheckout(finalTotal, totalItems, analyticsItems);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1425,9 +1432,9 @@ export const CheckoutPage: React.FC = () => {
                   Pure Power of the Himalayas • Official Tax Invoice
                 </p>
                 <p className="text-[10px] text-[#747970] mt-1 max-w-sm">
-                  Titan Wellness Pvt. Ltd., Okhla Industrial Area Phase III, New Delhi 110020, India.
+                  Shri Ram Traders, Delhi, India - 110006 • GSTIN: 07AFQFS1878F1ZG
                   <br />
-                  FSSAI Central Lic: 13324001000452 • AYUSH GMP Certified
+                  Titan Shilajit (SRT Wellbeing) • Batch COA Verified (Herbified Healthcare)
                 </p>
               </div>
 
@@ -1528,7 +1535,7 @@ export const CheckoutPage: React.FC = () => {
                 <span className={`inline-block font-semibold px-2 py-0.5 rounded-md text-[9.5px] ${
                   isCod ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-[#254735]/10 text-[#254735] border border-[#254735]/20'
                 }`}>
-                  {isCod ? 'COD (PAY UPON DELIVERY)' : 'PAID IN FULL (upi/card/netbankin)'}
+                  {isCod ? 'COD (PAY UPON DELIVERY)' : 'PAID IN FULL (UPI / Card / NetBanking)'}
                 </span>
                 {confirmedOrder.razorpayPaymentId && (
                   <div className="text-[10px] text-[#747970] pt-1">
@@ -1764,6 +1771,7 @@ export const CheckoutPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setPaymentMethod('cod');
+                    trackAddPaymentInfo('cod', finalTotal, analyticsItems);
                     setErrorMessage(null);
                   }}
                   className="mt-3 px-3.5 py-2 rounded-lg bg-[#254735] hover:bg-[#1d392a] text-[#F7F5EF] font-semibold text-[11px] uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
@@ -2193,12 +2201,12 @@ export const CheckoutPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-1 text-[11px] text-[#B89A63] font-semibold">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#B89A63]" />
-                  <span>(upi/card/netbankin) Secured Gateway</span>
+                  <span>(UPI / Card / NetBanking) Secured Gateway</span>
                 </div>
               </div>
 
               <div className="space-y-3">
-                {/* Option 1: (upi/card/netbankin) Online Payment */}
+                {/* Option 1: (UPI / Card / NetBanking) Online Payment */}
                 <label
                   className={`block p-4 sm:p-5 rounded-xl border-2 transition-all cursor-pointer ${
                     paymentMethod === 'online'
@@ -2211,13 +2219,16 @@ export const CheckoutPage: React.FC = () => {
                       type="radio"
                       name="payment_option"
                       checked={paymentMethod === 'online'}
-                      onChange={() => setPaymentMethod('online')}
+                      onChange={() => {
+                        setPaymentMethod('online');
+                        trackAddPaymentInfo('online_razorpay', finalTotal, analyticsItems);
+                      }}
                       className="mt-1 text-[#254735] focus:ring-[#254735] accent-[#254735]"
                     />
                     <div className="flex-1">
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <span className="font-serif font-normal text-lg text-[#292D29]">
-                          (upi/card/netbankin) — Instant Online Payment
+                          (UPI / Card / NetBanking) — Instant Online Payment
                         </span>
                         <span className="px-2.5 py-0.5 rounded-md bg-[#254735] text-[#B89A63] text-[10px] font-semibold uppercase tracking-wider">
                           Most Popular • Secure
@@ -2274,7 +2285,10 @@ export const CheckoutPage: React.FC = () => {
                       type="radio"
                       name="payment_option"
                       checked={paymentMethod === 'cod'}
-                      onChange={() => setPaymentMethod('cod')}
+                      onChange={() => {
+                        setPaymentMethod('cod');
+                        trackAddPaymentInfo('cod', finalTotal, analyticsItems);
+                      }}
                       className="mt-1 text-[#254735] focus:ring-[#254735] accent-[#254735]"
                     />
                     <div className="flex-1">

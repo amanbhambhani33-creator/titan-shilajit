@@ -104,8 +104,8 @@ export const HeroSection: React.FC = () => {
       '/product/titan-honey-sticks-classic',
       '/product/titan-honey-sticks-dark-chocolate',
       '/product/titan-honey-sticks-strawberry',
-      '/product/titan-vitality-ritual-box',
-      '/product/titan-honey-sticks-trio',
+      '/shop',
+      '/product/titan-shilajit-resin',
     ];
     return defaultProductLinks[index % defaultProductLinks.length];
   };

@@ -138,12 +138,12 @@
     "elevation": "14,000 – 16,000 ft Shilajit Source",
     "ingredients": [
       "Pure Raw Himalayan Wild Forest Honey (96.5%)",
-      "Purified High-Altitude Himalayan Shilajit Resin (3.5% / 350mg)"
+      "Purified High-Altitude Himalayan Shilajit Resin (600mg per stick)"
     ],
     "category": "honey-sticks",
     "tagline": "Pure Himalayan Shilajit infused with 100% Raw Wild Himalayan Forest Honey",
     "mrp": 1299,
-    "size": "Box of 15 Sticks (10g each)",
+    "size": "30 Sticks Box (10g each)",
     "name": "Titan Shilajit Honey Sticks — Classic Honey",
     "image": "/uploads/products/titan-honey-sticks-classic/banner.jpg?v=20261215b",
     "homepageImages": {
@@ -165,7 +165,7 @@
     ],
     "id": "titan-honey-sticks-classic",
     "stockQty": 42,
-    "fulvicAcidContent": "Standardized 350mg Purified Shilajit per stick",
+    "fulvicAcidContent": "Standardized 600mg Purified Shilajit per stick",
     "rating": 4.8,
     "qualityNotes": [
       "100% Raw, unpasteurized and unheated Himalayan honey",
@@ -278,19 +278,19 @@
     ],
     "inStock": true,
     "category": "honey-sticks",
-    "fulvicAcidContent": "Standardized 350mg Purified Shilajit per stick",
+    "fulvicAcidContent": "Standardized 600mg Purified Shilajit per stick",
     "mrp": 1399,
     "slug": "titan-honey-sticks-dark-chocolate",
     "shortDescription": "Decadent dark raw cacao meets pure Himalayan Shilajit and raw wild honey. A delicious, antioxidant-rich pre-workout and afternoon ritual.",
-    "elevation": "15,000+ ft Shilajit Source",
+    "elevation": "16,000+ ft Shilajit Source",
     "origin": "Himalayan Forest Honey & Single-Origin Cacao",
     "ingredients": [
       "Pure Raw Himalayan Honey (88%)",
       "Organic Raw Dark Cacao Powder 70% (8.5%)",
-      "Purified Himalayan Shilajit Resin (3.5% / 350mg)"
+      "Purified Himalayan Shilajit Resin (600mg per stick)"
     ],
     "reviewCount": 184,
-    "size": "Box of 15 Sticks (10g each)",
+    "size": "30 Sticks Box (10g each)",
     "name": "Titan Shilajit Honey Sticks — Dark Chocolate",
     "qualityNotes": [
       "No refined sugars or dairy ingredients",
@@ -352,7 +352,7 @@
         "title": "Gentle Vitality & Focus"
       }
     ],
-    "fulvicAcidContent": "Standardized 350mg Purified Shilajit per stick",
+    "fulvicAcidContent": "Standardized 600mg Purified Shilajit per stick",
     "shortDescription": "Refreshing, tart Himalayan wild strawberry notes fused with sweet wildflower honey and pure Shilajit resin. A bright daily vitality boost.",
     "servings": "15 Servings",
     "discount": "21% OFF",
@@ -368,13 +368,13 @@
         "instruction": "Drizzle over Greek yogurt, chia pudding, or fresh seasonal fruits."
       }
     ],
-    "elevation": "15,000+ ft Shilajit Source",
+    "elevation": "16,000+ ft Shilajit Source",
     "rating": 4.8,
     "slug": "titan-honey-sticks-strawberry",
     "ingredients": [
       "Pure Raw Himalayan Forest Honey (91.5%)",
       "Natural Wild Himalayan Strawberry Fruit Essence (5.0%)",
-      "Purified Himalayan Shilajit Resin (3.5% / 350mg)"
+      "Purified Himalayan Shilajit Resin (600mg per stick)"
     ],
     "reviewCount": 147,
     "packs": [
@@ -437,7 +437,7 @@
     "category": "honey-sticks",
     "id": "titan-honey-sticks-strawberry",
     "name": "Titan Shilajit Honey Sticks — Strawberry",
-    "size": "Box of 15 Sticks (10g each)"
+    "size": "30 Sticks Box (10g each)"
   },
   {
     "images": [
@@ -601,7 +601,7 @@
     "description": "The perfect way to discover your favorite daily Shilajit stick. Enjoy the traditional simplicity of Classic Honey, the rich antioxidant indulgence of Dark Chocolate, and the crisp refreshing berry notes of Wild Strawberry.",
     "size": "Bundle of 3 Boxes (30 Sticks Total)",
     "name": "Titan Honey Sticks Discovery Trio",
-    "fulvicAcidContent": "Standardized 350mg Purified Shilajit per stick",
+    "fulvicAcidContent": "Standardized 600mg Purified Shilajit per stick",
     "usage": [
       {
         "instruction": "Try Classic Honey with your morning green tea.",
@@ -613,7 +613,7 @@
       }
     ],
     "category": "bundles",
-    "elevation": "15,000+ ft",
+    "elevation": "16,000+ ft",
     "price": 1999,
     "shortDescription": "Explore all three flavor profiles of Titan Shilajit Honey Sticks in one complete wellness pack. Pure Wild Honey, 70% Raw Dark Chocolate, and Wild Strawberry.",
     "origin": "Himalayan Range",

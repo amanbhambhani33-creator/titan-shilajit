@@ -2,9 +2,9 @@
 
 @layer base {
   :root {
-    --font-serif: 'Jost', 'Cormorant Garamond', Georgia, serif;
-    --font-sans: 'Jost', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-display: 'Jost', 'Cinzel', sans-serif;
+    --font-serif: 'Lora', Georgia, Cambria, 'Times New Roman', serif;
+    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'Lora', Georgia, Cambria, 'Times New Roman', serif;
 
     --color-charcoal: #10110F;
     --color-forest: #183D27;
@@ -24,7 +24,7 @@
     overflow-x: hidden;
   }
 
-  h1, h2, h3, .font-serif {
+  h1, h2, h3, h4, .font-serif {
     font-family: var(--font-serif);
   }
 
@@ -43,13 +43,24 @@
     --sf-muted: #747970;
     --sf-border: #E8E6DE;
     font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    letter-spacing: normal;
+    font-weight: 400;
     background-color: var(--sf-ivory);
     color: var(--sf-charcoal);
+  }
+
+  @media (min-width: 768px) {
+    .storefront-theme {
+      font-size: 16px;
+    }
   }
 
   .storefront-theme h1,
   .storefront-theme h2,
   .storefront-theme h3,
+  .storefront-theme h4,
   .storefront-theme .font-serif,
   .storefront-theme .font-display {
     font-family: var(--font-serif);
@@ -57,6 +68,191 @@
 
   .storefront-theme .font-sans {
     font-family: var(--font-sans);
+  }
+}
+
+/* =========================================================================
+   SRT WELLBEING STOREFRONT TYPOGRAPHY SYSTEM (STRICTLY TYPOGRAPHY ONLY)
+   Lora (Headings / Editorial) + DM Sans (Body, UI, Products, Prices, Forms)
+   ========================================================================= */
+.storefront-theme h1 {
+  font-family: var(--font-serif);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: normal;
+}
+
+.storefront-theme h2 {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: normal;
+}
+
+.storefront-theme h3 {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: normal;
+}
+
+.storefront-theme h4 {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: normal;
+}
+
+.storefront-theme p {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: normal;
+}
+
+.storefront-theme small,
+.storefront-theme .type-small {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: normal;
+}
+
+/* Product Name & Price */
+.storefront-theme .type-product-name {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.storefront-theme .type-product-price {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: normal;
+}
+
+/* Navigation */
+.storefront-theme header nav a,
+.storefront-theme header nav button {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Buttons (text-bearing action buttons & explicit .type-btn) */
+.storefront-theme .type-btn,
+.storefront-theme button[type="submit"] {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Form Labels (skip rich payment radio card wrappers) */
+.storefront-theme label:not(:has(input[type="radio"])):not(:has(input[type="checkbox"])) {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Badges */
+.storefront-theme .type-badge {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/* Footer Headings & Text */
+.storefront-theme footer .footer-heading,
+.storefront-theme footer h2,
+.storefront-theme footer h3,
+.storefront-theme footer h4 {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.storefront-theme footer p,
+.storefront-theme footer li,
+.storefront-theme footer li a {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: normal;
+}
+
+/* Desktop Typography Scale (>= 768px) */
+@media (min-width: 768px) {
+  .storefront-theme h1 {
+    font-size: 42px;
+  }
+
+  .storefront-theme h2 {
+    font-size: 32px;
+  }
+
+  .storefront-theme h3 {
+    font-size: 24px;
+  }
+
+  .storefront-theme h4 {
+    font-size: 20px;
+  }
+
+  .storefront-theme p {
+    font-size: 16px;
+  }
+
+  .storefront-theme small,
+  .storefront-theme .type-small {
+    font-size: 14px;
+  }
+
+  .storefront-theme .type-product-name {
+    font-size: 20px;
+  }
+
+  .storefront-theme .type-product-price {
+    font-size: 22px;
+  }
+
+  .storefront-theme footer .footer-heading,
+  .storefront-theme footer h2,
+  .storefront-theme footer h3,
+  .storefront-theme footer h4 {
+    font-size: 18px;
+  }
+
+  .storefront-theme footer p,
+  .storefront-theme footer li,
+  .storefront-theme footer li a {
+    font-size: 14px;
   }
 }
 

@@ -132,7 +132,7 @@ export const PRODUCTS: Product[] = [
     name: 'Titan Shilajit Honey Sticks — Classic Honey',
     slug: 'titan-honey-sticks-classic',
     category: 'honey-sticks',
-    tagline: '350mg Purified Himalayan Shilajit per Stick in Raw Unprocessed Forest Honey',
+    tagline: '600mg Purified Himalayan Shilajit per Stick in Raw Unprocessed Forest Honey',
     price: 749,
     mrp: 1299,
     discount: '42% OFF',
@@ -205,20 +205,20 @@ export const PRODUCTS: Product[] = [
     description:
       'Convenient single-serve honey sticks blending authentic purified Himalayan Shilajit resin with unprocessed wild forest honey for an earthy, naturally sweet daily vitality boost on the go.',
     origin: 'Himalayan Reserve & Wild Forest Honey',
-    elevation: '15,000+ ft Shilajit Source',
-    fulvicAcidContent: '350mg Purified Himalayan Shilajit per stick (8g)',
+    elevation: '16,000+ ft Shilajit Source',
+    fulvicAcidContent: '600mg Purified Himalayan Shilajit per stick (10g)',
     ingredients: [
       'Unprocessed raw wild forest honey',
-      '350mg purified Himalayan Shilajit resin per stick (8g each)',
+      '600mg purified Himalayan Shilajit resin per stick (10g each)',
     ],
     benefits: [
       {
-        title: '350mg Purified Shilajit',
-        description: '350mg purified Himalayan Shilajit per stick in raw, unprocessed forest honey.',
+        title: '600mg Purified Shilajit',
+        description: '600mg purified Himalayan Shilajit per stick in raw, unprocessed forest honey.',
       },
       {
         title: 'Pre-Portioned Single-Serve',
-        description: 'Pre-portioned single-serve stick (8g each) with no spoon or jar required.',
+        description: 'Pre-portioned single-serve stick (10g each) with no spoon or jar required.',
       },
       {
         title: '100% Natural Ingredients',
@@ -237,8 +237,8 @@ export const PRODUCTS: Product[] = [
       },
     ],
     qualityNotes: [
-      '350mg purified Himalayan Shilajit per stick in raw, unprocessed forest honey.',
-      'Pre-portioned single-serve stick (8g each) with no spoon or jar required.',
+      '600mg purified Himalayan Shilajit per stick in raw, unprocessed forest honey.',
+      'Pre-portioned single-serve stick (10g each) with no spoon or jar required.',
       '100% natural ingredient blend with zero refined sugars or artificial additives.',
       'Portable format for office, travel, or gym bags.',
     ],
@@ -250,7 +250,7 @@ export const PRODUCTS: Product[] = [
     name: 'Titan Shilajit Honey Sticks — Dark Chocolate',
     slug: 'titan-honey-sticks-dark-chocolate',
     category: 'honey-sticks',
-    tagline: '350mg Purified Himalayan Shilajit with Flavonoid-Rich Dark Chocolate & Raw Forest Honey',
+    tagline: '600mg Purified Himalayan Shilajit with Flavonoid-Rich Dark Chocolate & Raw Forest Honey',
     price: 899,
     mrp: 1599,
     discount: '44% OFF',
@@ -323,17 +323,17 @@ export const PRODUCTS: Product[] = [
     description:
       'Decadent dark chocolate flavor meets pure Himalayan Shilajit resin and raw natural honey. An antioxidant-rich pre-workout and afternoon ritual supporting sustained energy, mood, and recovery.',
     origin: 'Himalayan Forest Honey & Natural Dark Chocolate',
-    elevation: '15,000+ ft Shilajit Source',
-    fulvicAcidContent: '350mg Purified Himalayan Shilajit per stick',
+    elevation: '16,000+ ft Shilajit Source',
+    fulvicAcidContent: '600mg Purified Himalayan Shilajit per stick',
     ingredients: [
-      '350mg purified Himalayan Shilajit per stick (sourced at 15,000+ ft)',
+      '600mg purified Himalayan Shilajit per stick (sourced at 16,000+ ft)',
       'Flavonoid-rich dark chocolate',
       'Natural raw forest honey',
     ],
     benefits: [
       {
-        title: '350mg Purified Shilajit',
-        description: '350mg purified Himalayan Shilajit per stick (sourced at 15,000+ ft).',
+        title: '600mg Purified Shilajit',
+        description: '600mg purified Himalayan Shilajit per stick (sourced at 16,000+ ft).',
       },
       {
         title: 'Antioxidant Dark Chocolate',
@@ -356,7 +356,7 @@ export const PRODUCTS: Product[] = [
       },
     ],
     qualityNotes: [
-      '350mg purified Himalayan Shilajit per stick (sourced at 15,000+ ft).',
+      '600mg purified Himalayan Shilajit per stick (sourced at 16,000+ ft).',
       'Flavonoid-rich dark chocolate combined with natural raw forest honey.',
       'Ideal pre-workout booster without caffeine jitters or post-sugar crashes.',
       'NABL lab verified for heavy metals and purity.',
@@ -369,7 +369,7 @@ export const PRODUCTS: Product[] = [
     name: 'Titan Shilajit Honey Sticks — Strawberry',
     slug: 'titan-honey-sticks-strawberry',
     category: 'honey-sticks',
-    tagline: '350mg Purified Shilajit Resin with Natural Strawberry Taste & Forest Honey',
+    tagline: '600mg Purified Shilajit Resin with Natural Strawberry Taste & Forest Honey',
     price: 899,
     mrp: 1599,
     discount: '44% OFF',
@@ -442,17 +442,17 @@ export const PRODUCTS: Product[] = [
     description:
       'Refreshing, luscious strawberry flavor fused with sweet natural forest honey and pure Himalayan Shilajit resin for a light, daily vitality boost.',
     origin: 'Himalayan Forest Honey & Natural Strawberry',
-    elevation: '15,000+ ft Shilajit Source',
-    fulvicAcidContent: '350mg Purified Himalayan Shilajit per stick',
+    elevation: '16,000+ ft Shilajit Source',
+    fulvicAcidContent: '600mg Purified Himalayan Shilajit per stick',
     ingredients: [
-      '350mg purified Shilajit resin per stick',
+      '600mg purified Shilajit resin per stick',
       'Sweet natural forest honey',
       'Light natural strawberry taste',
     ],
     benefits: [
       {
         title: 'Natural Strawberry Taste',
-        description: '350mg purified Shilajit resin per stick with light natural strawberry taste.',
+        description: '600mg purified Shilajit resin per stick with light natural strawberry taste.',
       },
       {
         title: 'Smooth Taste Profile',
@@ -474,7 +474,7 @@ export const PRODUCTS: Product[] = [
       },
     ],
     qualityNotes: [
-      '350mg purified Shilajit resin per stick with light natural strawberry taste.',
+      '600mg purified Shilajit resin per stick with light natural strawberry taste.',
       'Smooth taste profile designed to mask the strong earthy bitterness of raw Shilajit.',
       'On-the-go single-serve packaging.',
       'NABL certified purity with zero synthetic colors or fillers.',

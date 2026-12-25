@@ -25,6 +25,7 @@ import {
   normalizeReviewDateSql,
   resolveReviewProductId,
 } from "../routes/store.js";
+import { injectRouteSeoIntoHtml } from "../seo.js";
 import { MASTER_PRODUCTS } from "../masterData.js";
 
 process.env.NODE_ENV = "test";
@@ -257,7 +258,23 @@ test("Lab reports API enforces auth on upload, returns 404 JSON when missing, an
     assert.equal(listJson.success, true);
     assert.equal(typeof listJson.reports, "object");
 
-    const missRes = await fetch(`${baseUrl}/api/lab-reports/titan-shilajit-resin/download`);
+    for (const slug of [
+      "titan-shilajit-resin",
+      "titan-honey-sticks-classic",
+      "titan-honey-sticks-dark-chocolate",
+      "titan-honey-sticks-strawberry",
+    ]) {
+      const entry = listJson.reports[slug];
+      assert.equal(entry?.available, true, `Expected published COA for ${slug}`);
+      assert.ok(entry?.reportNumber, `Expected reportNumber for ${slug}`);
+      assert.ok(entry?.batchNumber, `Expected batchNumber for ${slug}`);
+      assert.ok(entry?.previewImageUrl, `Expected previewImageUrl for ${slug}`);
+      const coaDl = await fetch(`${baseUrl}/api/lab-reports/${slug}/download`);
+      assert.equal(coaDl.status, 200);
+      assert.equal(coaDl.headers.get("content-type"), "application/pdf");
+    }
+
+    const missRes = await fetch(`${baseUrl}/api/lab-reports/non-existent-product-slug/download`);
     assert.equal(missRes.status, 404);
     const missJson = await missRes.json();
     assert.equal(missJson.available, false);
@@ -312,6 +329,11 @@ test("SEO & Agentic endpoints serve Content-Signal, lastmod, llms.txt, Markdown,
     const lastmodCount = (sitemapText.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g) || []).length;
     assert.ok(urlCount >= 10);
     assert.equal(lastmodCount, urlCount);
+    assert.ok(!sitemapText.includes("/faqs</loc>"), "Duplicate /faqs must not appear in sitemap.xml");
+
+    const faqsRedirect = await fetch(`${baseUrl}/faqs`, { redirect: "manual" });
+    assert.equal(faqsRedirect.status, 301);
+    assert.equal(faqsRedirect.headers.get("location"), "/faq");
 
     const llms = await fetch(`${baseUrl}/llms.txt`);
     assert.equal(llms.status, 200);
@@ -1424,6 +1446,78 @@ test("cancelOrderInTransaction enforces phone check, 6h window, delivered guard,
     }),
     (err) => err.statusCode === 404 && /Order not found/i.test(err.message)
   );
+});
+
+test("Route-specific SEO HTML injection and /merchant-feed.xml produce accurate canonicals, schema, and product variants", async () => {
+  const sampleHtml = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+
+  // Product page gets unique title, self-canonical, og:type=product, and Product + BreadcrumbList schema
+  const productHtml = injectRouteSeoIntoHtml(sampleHtml, "/product/titan-honey-sticks-strawberry");
+  assert.match(productHtml, /<title>Titan Shilajit Honey Sticks — Strawberry — Price, Packs &amp; Details \| Titan Shilajit<\/title>/);
+  assert.match(productHtml, /<link rel="canonical" href="https:\/\/srtwellbeing\.com\/product\/titan-honey-sticks-strawberry" \/>/);
+  assert.match(productHtml, /<meta property="og:type" content="product" \/>/);
+  assert.match(productHtml, /"sku":"titan-honey-sticks-strawberry-trial"/);
+  assert.match(productHtml, /titan-honey-sticks-strawberry\/banner\.jpg/);
+  assert.match(productHtml, /"@type":"BreadcrumbList"/);
+
+  // /faqs canonicalizes to /faq
+  const faqsHtml = injectRouteSeoIntoHtml(sampleHtml, "/faqs");
+  assert.match(faqsHtml, /<link rel="canonical" href="https:\/\/srtwellbeing\.com\/faq" \/>/);
+
+  // /checkout is noindex, nofollow
+  const checkoutHtml = injectRouteSeoIntoHtml(sampleHtml, "/checkout");
+  assert.match(checkoutHtml, /<meta name="robots" content="noindex, nofollow" \/>/);
+
+  // Organization schema in index.html carries confirmed GSTIN
+  assert.match(sampleHtml, /"taxID":\s*"07AFQFS1878F1ZG"/);
+
+  // Men's Wellness hub & research articles inject CollectionPage/Article + BreadcrumbList schema
+  const hubHtml = injectRouteSeoIntoHtml(sampleHtml, "/mens-wellness");
+  assert.match(hubHtml, /"@type":"CollectionPage"/);
+  assert.match(hubHtml, /<link rel="canonical" href="https:\/\/srtwellbeing\.com\/mens-wellness" \/>/);
+  const researchHtml = injectRouteSeoIntoHtml(sampleHtml, "/shilajit-and-testosterone");
+  assert.match(researchHtml, /"@type":"Article"/);
+  assert.match(researchHtml, /<meta property="og:type" content="article" \/>/);
+  assert.match(researchHtml, /"BreadcrumbList"/);
+
+  // /merchant-feed.xml serves valid XML with product variants
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200);
+    const sitemapXml = await sitemapRes.text();
+    for (const p of [
+      "/mens-wellness",
+      "/testosterone-hormonal-health",
+      "/shilajit-and-mens-wellness",
+      "/shilajit-and-testosterone",
+      "/shilajit-vs-pre-workout",
+      "/shilajit-vs-coffee",
+      "/pre-workout-without-caffeine",
+      "/workout-nutrition-and-recovery",
+      "/shilajit-scientific-research",
+    ]) {
+      assert.ok(sitemapXml.includes(`https://srtwellbeing.com${p}</loc>`), `Missing ${p} in sitemap.xml`);
+    }
+
+    const feedRes = await fetch(`${baseUrl}/merchant-feed.xml`);
+    assert.equal(feedRes.status, 200);
+    assert.match(feedRes.headers.get("content-type") || "", /application\/xml/);
+    const xml = await feedRes.text();
+    assert.match(xml, /<g:item_group_id>titan-shilajit-resin<\/g:item_group_id>/);
+    assert.match(xml, /<g:item_group_id>titan-honey-sticks-strawberry<\/g:item_group_id>/);
+    assert.match(xml, /<g:identifier_exists>no<\/g:identifier_exists>/);
+    assert.match(xml, /<g:google_product_category>/);
+    assert.match(xml, /<g:shipping>/);
+    assert.match(xml, /<g:custom_label_0>/);
+    assert.match(xml, /<g:custom_label_1>/);
+    assert.ok((xml.match(/<item>/g) || []).length >= 4);
+    const strawberryItemMatch = xml.match(/<item>(?:(?!<\/item>)[\s\S])*?<g:item_group_id>titan-honey-sticks-strawberry<\/g:item_group_id>[\s\S]*?<\/item>/);
+    assert.ok(strawberryItemMatch);
+    assert.ok(!strawberryItemMatch[0].includes("/titan-shilajit-resin/"));
+  } finally {
+    server.close();
+  }
 });
 
 

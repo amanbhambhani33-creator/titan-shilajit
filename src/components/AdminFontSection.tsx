@@ -3,7 +3,8 @@ import { Type, Sparkles, Check, RotateCcw, Save, Sliders, Eye } from 'lucide-rea
 import { useStoreContent, ThemeFontConfig } from '../context/StoreContentContext';
 
 const SERIF_HEADING_OPTIONS = [
-  { id: 'Jost', label: 'Jost (Clean Geometric Sans — Kapiva Style Default)', sample: 'Pure Himalayan Shilajit Resin' },
+  { id: 'Lora', label: 'Lora (SRT Wellbeing Editorial Serif — Default)', sample: 'Pure Himalayan Shilajit Resin' },
+  { id: 'Jost', label: 'Jost (Clean Geometric Sans)', sample: 'Pure Himalayan Shilajit Resin' },
   { id: 'DM Sans', label: 'DM Sans (Crisp Modern D2C Geometric)', sample: 'Pure Himalayan Shilajit Resin' },
   { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans (Clean Contemporary)', sample: 'Pure Himalayan Shilajit Resin' },
   { id: 'Outfit', label: 'Outfit (Balanced Wellness Geometric)', sample: 'Pure Himalayan Shilajit Resin' },
@@ -27,7 +28,8 @@ const SANS_BODY_OPTIONS = [
 ];
 
 const DISPLAY_OPTIONS = [
-  { id: 'Jost', label: 'Jost (Clean Geometric D2C — Default)', sample: 'TITAN SHILAJIT APOTHECARY' },
+  { id: 'Lora', label: 'Lora (SRT Wellbeing Editorial Serif — Default)', sample: 'Titan Shilajit Apothecary' },
+  { id: 'Jost', label: 'Jost (Clean Geometric D2C)', sample: 'TITAN SHILAJIT APOTHECARY' },
   { id: 'Cinzel', label: 'Cinzel (Monumental Stone Roman)', sample: 'TITAN SHILAJIT APOTHECARY' },
   { id: 'Syne', label: 'Syne (Avant-Garde Architectural)', sample: 'TITAN SHILAJIT APOTHECARY' },
   { id: 'Fraunces', label: 'Fraunces Display (Organic Luxury)', sample: 'TITAN SHILAJIT APOTHECARY' },
@@ -45,9 +47,9 @@ interface AdminFontSectionProps {
 export const AdminFontSection: React.FC<AdminFontSectionProps> = ({ onSuccessToast }) => {
   const { content, updateThemeFont } = useStoreContent();
   const currentFont = content.themeFont || {
-    serifFont: 'Jost',
-    sansFont: 'Jost',
-    displayFont: 'Jost',
+    serifFont: 'Lora',
+    sansFont: 'DM Sans',
+    displayFont: 'Lora',
   };
 
   const [serifFont, setSerifFont] = useState(currentFont.serifFont);
@@ -78,16 +80,16 @@ export const AdminFontSection: React.FC<AdminFontSectionProps> = ({ onSuccessToa
 
   const handleResetDefaults = () => {
     const defaults = {
-      serifFont: 'Jost',
-      sansFont: 'Jost',
-      displayFont: 'Jost',
+      serifFont: 'Lora',
+      sansFont: 'DM Sans',
+      displayFont: 'Lora',
     };
     setSerifFont(defaults.serifFont);
     setSansFont(defaults.sansFont);
     setDisplayFont(defaults.displayFont);
     updateThemeFont(defaults);
     if (onSuccessToast) {
-      onSuccessToast('Reset brand fonts to default (Jost Clean Geometric Sans)');
+      onSuccessToast('Reset brand fonts to default (Lora Headings / DM Sans Body)');
     }
   };
 

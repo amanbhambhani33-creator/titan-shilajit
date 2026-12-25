@@ -9,6 +9,7 @@ import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { CookiePushConsent } from './components/CookiePushConsent';
 import { trackPageView } from './utils/metaPixel';
 import { registerWebMcpTools } from './utils/webmcp';
+import { RouteSeoManager } from './utils/seo';
 import { HomePage } from './pages/HomePage';
 
 // Lazy-loaded pages & overlays (excluded from initial storefront mobile bundle)
@@ -27,6 +28,12 @@ const ShilajitGuidePage = lazy(() =>
 );
 const WellnessAssessmentPage = lazy(() =>
   import('./pages/WellnessAssessmentPage').then((m) => ({ default: m.WellnessAssessmentPage }))
+);
+const MensWellnessHubPage = lazy(() =>
+  import('./pages/MensWellnessHubPage').then((m) => ({ default: m.MensWellnessHubPage }))
+);
+const EditorialArticlePage = lazy(() =>
+  import('./pages/EditorialArticlePage').then((m) => ({ default: m.EditorialArticlePage }))
 );
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
@@ -74,7 +81,7 @@ const WebMcpBridge: React.FC = () => {
     registerWebMcpTools(() => productsRef.current);
   }, []);
 
-  return null;
+  return <RouteSeoManager products={products} />;
 };
 
 export const App: React.FC = () => {
@@ -124,6 +131,15 @@ export const App: React.FC = () => {
                   <Route path="/why-titan" element={<WhyTitanPage />} />
                   <Route path="/shilajit-guide" element={<ShilajitGuidePage />} />
                   <Route path="/wellness-assessment" element={<WellnessAssessmentPage />} />
+                  <Route path="/mens-wellness" element={<MensWellnessHubPage />} />
+                  <Route path="/testosterone-hormonal-health" element={<EditorialArticlePage />} />
+                  <Route path="/shilajit-and-mens-wellness" element={<EditorialArticlePage />} />
+                  <Route path="/shilajit-and-testosterone" element={<EditorialArticlePage />} />
+                  <Route path="/shilajit-vs-pre-workout" element={<EditorialArticlePage />} />
+                  <Route path="/shilajit-vs-coffee" element={<EditorialArticlePage />} />
+                  <Route path="/pre-workout-without-caffeine" element={<EditorialArticlePage />} />
+                  <Route path="/workout-nutrition-and-recovery" element={<EditorialArticlePage />} />
+                  <Route path="/shilajit-scientific-research" element={<EditorialArticlePage />} />
                   <Route path="/about" element={<AboutPage />} />
                   <Route path="/contact" element={<ContactPage />} />
                   <Route path="/faq" element={<FaqPage />} />

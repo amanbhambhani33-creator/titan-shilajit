@@ -1,0 +1,606 @@
+{
+  "products": [
+    {
+      "id": "titan-shilajit-resin",
+      "slug": "titan-shilajit-resin",
+      "name": "Titan Pure Himalayan Shilajit Resin",
+      "category": "resin",
+      "categoryLabel": "PURE RESIN",
+      "tagline": "100% Pure Himalayan Gold Grade Shilajit Resin (16,000+ ft)",
+      "price": 549,
+      "mrp": 999,
+      "discount": "45% OFF",
+      "size": "10g Glass Jar",
+      "servings": "20–40 Servings",
+      "rating": 4.9,
+      "reviewCount": 342,
+      "inStock": true,
+      "stockQty": 120,
+      "badgeTag": "hot_selling",
+      "image": "/uploads/products/titan-shilajit-resin/banner.jpg?v=20261215",
+      "homepageImages": {
+        "coverImage": "/uploads/products/titan-shilajit-resin/banner.jpg?v=20261215",
+        "trialImage": "/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215",
+        "popularImage": "/uploads/products/titan-shilajit-resin/popular.jpg?v=20261215",
+        "galleryImages": [
+          "/uploads/products/titan-shilajit-resin/banner.jpg?v=20261215",
+          "/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215",
+          "/uploads/products/titan-shilajit-resin/popular.jpg?v=20261215",
+          "/uploads/products/titan-shilajit-resin/super-saver.jpg?v=20261215"
+        ]
+      },
+      "images": [
+        "/uploads/products/titan-shilajit-resin/banner.jpg?v=20261215",
+        "/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215",
+        "/uploads/products/titan-shilajit-resin/popular.jpg?v=20261215",
+        "/uploads/products/titan-shilajit-resin/super-saver.jpg?v=20261215"
+      ],
+      "packs": [
+        {
+          "id": "trial",
+          "name": "Trial Pack",
+          "label": "Trial Pack",
+          "quantityText": "10g Glass Jar",
+          "price": 549,
+          "mrp": 999,
+          "discount": "45% OFF",
+          "savings": "Save ₹450",
+          "badge": "STARTER TRIAL",
+          "image": "/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215",
+          "isPopular": false
+        },
+        {
+          "id": "popular",
+          "name": "Popular Pack",
+          "label": "Popular Pack",
+          "quantityText": "10g Jar x 2 + Steel Spoon",
+          "price": 949,
+          "mrp": 1998,
+          "discount": "52% OFF",
+          "savings": "Save ₹1,049",
+          "badge": "MOST POPULAR • BESTSELLER",
+          "image": "/uploads/products/titan-shilajit-resin/popular.jpg?v=20261215",
+          "isPopular": true
+        },
+        {
+          "id": "supersaver",
+          "name": "Value Pack",
+          "label": "Value Pack",
+          "quantityText": "10g Jar x 3 + Steel Spoon",
+          "price": 1299,
+          "mrp": 2997,
+          "discount": "57% OFF",
+          "savings": "Save ₹1,698",
+          "badge": "VALUE PACK • MAX SAVINGS",
+          "image": "/uploads/products/titan-shilajit-resin/super-saver.jpg?v=20261215",
+          "isPopular": false
+        }
+      ],
+      "shortDescription": "Sourced from pristine high-altitude rocky crevices (16,000+ ft) of the Himalayas. Rich in naturally occurring fulvic acid (70%+ lab certified), 84+ ionic trace minerals, and bioactive compounds for cellular ATP production, stamina, and post-workout muscle recovery.",
+      "description": "Sourced from pristine high-altitude rocky crevices (16,000+ ft) of the Himalayas. Rich in naturally occurring fulvic acid (70%+ lab certified), 84+ ionic trace minerals, and bioactive compounds for cellular ATP production, stamina, and post-workout muscle recovery.",
+      "origin": "Himalayan High-Altitude Rock Crevices (16,000+ ft)",
+      "elevation": "16,000+ ft",
+      "fulvicAcidContent": "70%+ Lab Certified Fulvic Acid",
+      "ingredients": [
+        "100% pure Himalayan Gold Grade Shilajit resin",
+        "84+ naturally occurring ionic trace minerals",
+        "70%+ lab certified fulvic acid & bioactive compounds"
+      ],
+      "benefits": [
+        {
+          "title": "100% Pure Himalayan Gold Grade",
+          "description": "100% pure Himalayan Gold Grade Shilajit resin."
+        },
+        {
+          "title": "Traditional Surya Tapi Purification",
+          "description": "Traditional Surya Tapi 40-day sun-cured purification using Triphala decoction with zero chemical solvents."
+        },
+        {
+          "title": "UV-Shielding Amber Glass",
+          "description": "Packed in UV-shielding obsidian dark amber glass to preserve bioactivity."
+        },
+        {
+          "title": "NABL Lab Certified Purity",
+          "description": "NABL lab certified with zero heavy metals (Lead, Arsenic, Mercury, Cadmium) or microbial contaminants."
+        },
+        {
+          "title": "Zero Sandy Residue",
+          "description": "Dissolves completely in lukewarm liquids with zero sandy residue."
+        }
+      ],
+      "usage": [
+        {
+          "step": "1. Daily Ritual",
+          "instruction": "Use the included steel spoon to scoop a pea-sized portion (approximately 250mg–500mg) and dissolve completely in lukewarm water, milk, or green tea once or twice daily."
+        }
+      ],
+      "qualityNotes": [
+        "100% pure Himalayan Gold Grade Shilajit resin.",
+        "Traditional Surya Tapi 40-day sun-cured purification using Triphala decoction with zero chemical solvents.",
+        "Packed in UV-shielding obsidian dark amber glass to preserve bioactivity.",
+        "NABL lab certified with zero heavy metals (Lead, Arsenic, Mercury, Cadmium) or microbial contaminants.",
+        "Dissolves completely in lukewarm liquids with zero sandy residue."
+      ],
+      "safetyNotes": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed jars.",
+      "returnPolicy": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed jars."
+    },
+    {
+      "id": "titan-honey-sticks-classic",
+      "slug": "titan-honey-sticks-classic",
+      "name": "Titan Shilajit Honey Sticks — Classic Honey",
+      "category": "honey-sticks",
+      "categoryLabel": "HONEY STICK",
+      "tagline": "600mg Purified Himalayan Shilajit per Stick in Raw Wild Forest Honey",
+      "price": 749,
+      "mrp": 1299,
+      "discount": "42% OFF",
+      "size": "30 Sticks Box",
+      "servings": "30 Servings",
+      "rating": 4.8,
+      "reviewCount": 215,
+      "inStock": true,
+      "stockQty": 100,
+      "badgeTag": "bestseller",
+      "image": "/uploads/products/titan-honey-sticks-classic/banner.jpg?v=20261215b",
+      "homepageImages": {
+        "coverImage": "/uploads/products/titan-honey-sticks-classic/banner.jpg?v=20261215b",
+        "trialImage": "/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261215b",
+        "popularImage": "/uploads/products/titan-honey-sticks-classic/popular.jpg?v=20261215b",
+        "galleryImages": [
+          "/uploads/products/titan-honey-sticks-classic/banner.jpg?v=20261215b",
+          "/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261215b",
+          "/uploads/products/titan-honey-sticks-classic/popular.jpg?v=20261215b",
+          "/uploads/products/titan-honey-sticks-classic/super-saver.jpg?v=20261215b"
+        ]
+      },
+      "images": [
+        "/uploads/products/titan-honey-sticks-classic/banner.jpg?v=20261215b",
+        "/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261215b",
+        "/uploads/products/titan-honey-sticks-classic/popular.jpg?v=20261215b",
+        "/uploads/products/titan-honey-sticks-classic/super-saver.jpg?v=20261215b"
+      ],
+      "packs": [
+        {
+          "id": "trial",
+          "name": "Trial Pack",
+          "label": "Trial Pack",
+          "quantityText": "30 Sticks Box",
+          "price": 749,
+          "mrp": 1299,
+          "discount": "42% OFF",
+          "savings": "Save ₹550",
+          "badge": "STARTER PACK",
+          "image": "/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261215b",
+          "isPopular": false
+        },
+        {
+          "id": "popular",
+          "name": "Popular Pack",
+          "label": "Popular Pack",
+          "quantityText": "60 Sticks (30 x 2)",
+          "price": 1349,
+          "mrp": 2598,
+          "discount": "48% OFF",
+          "savings": "Save ₹1,249",
+          "badge": "MOST POPULAR",
+          "image": "/uploads/products/titan-honey-sticks-classic/popular.jpg?v=20261215b",
+          "isPopular": true
+        },
+        {
+          "id": "supersaver",
+          "name": "Value Pack",
+          "label": "Value Pack",
+          "quantityText": "90 Sticks (30 x 3)",
+          "price": 1899,
+          "mrp": 3897,
+          "discount": "51% OFF",
+          "savings": "Save ₹1,998",
+          "badge": "VALUE PACK • MAX SAVINGS",
+          "image": "/uploads/products/titan-honey-sticks-classic/super-saver.jpg?v=20261215b",
+          "isPopular": false
+        }
+      ],
+      "shortDescription": "Convenient single-serve honey sticks blending authentic purified Himalayan Shilajit resin with unprocessed wild forest honey for an earthy, naturally sweet daily vitality boost on the go.",
+      "description": "Convenient single-serve honey sticks blending authentic purified Himalayan Shilajit resin with unprocessed wild forest honey for an earthy, naturally sweet daily vitality boost on the go.",
+      "origin": "Himalayan Reserve & Wild Forest Honey",
+      "elevation": "16,000+ ft Shilajit Source",
+      "fulvicAcidContent": "600mg Purified Himalayan Shilajit per stick (10g)",
+      "ingredients": [
+        "Unprocessed raw wild forest honey",
+        "600mg purified Himalayan Shilajit resin per stick (10g each)"
+      ],
+      "benefits": [
+        {
+          "title": "600mg Purified Shilajit",
+          "description": "600mg purified Himalayan Shilajit per stick in raw, unprocessed forest honey."
+        },
+        {
+          "title": "Pre-Portioned Single-Serve",
+          "description": "Pre-portioned single-serve stick (10g each) with no spoon or jar required."
+        },
+        {
+          "title": "100% Natural Ingredients",
+          "description": "100% natural ingredient blend with zero refined sugars or artificial additives."
+        },
+        {
+          "title": "Portable Daily Format",
+          "description": "Portable format for office, travel, or gym bags."
+        }
+      ],
+      "usage": [
+        {
+          "step": "1. Squeeze or Mix",
+          "instruction": "Tear open and squeeze directly into the mouth, or mix as a natural sweetener into warm tea, morning oats, or smoothie bowls."
+        }
+      ],
+      "qualityNotes": [
+        "600mg purified Himalayan Shilajit per stick in raw, unprocessed forest honey.",
+        "Pre-portioned single-serve stick (10g each) with no spoon or jar required.",
+        "100% natural ingredient blend with zero refined sugars or artificial additives.",
+        "Portable format for office, travel, or gym bags."
+      ],
+      "safetyNotes": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed boxes.",
+      "returnPolicy": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed boxes."
+    },
+    {
+      "id": "titan-honey-sticks-dark-chocolate",
+      "slug": "titan-honey-sticks-dark-chocolate",
+      "name": "Titan Shilajit Honey Sticks — Dark Chocolate",
+      "category": "honey-sticks",
+      "categoryLabel": "HONEY STICK",
+      "tagline": "600mg Purified Himalayan Shilajit with Flavonoid-Rich Dark Chocolate & Raw Honey",
+      "price": 899,
+      "mrp": 1599,
+      "discount": "44% OFF",
+      "size": "30 Sticks Box",
+      "servings": "30 Servings",
+      "rating": 4.9,
+      "reviewCount": 184,
+      "inStock": true,
+      "stockQty": 90,
+      "badgeTag": "trending",
+      "image": "/uploads/products/titan-honey-sticks-dark-chocolate/banner.jpg?v=20261215d",
+      "homepageImages": {
+        "coverImage": "/uploads/products/titan-honey-sticks-dark-chocolate/banner.jpg?v=20261215d",
+        "trialImage": "/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261215d",
+        "popularImage": "/uploads/products/titan-honey-sticks-dark-chocolate/popular.jpg?v=20261215d",
+        "galleryImages": [
+          "/uploads/products/titan-honey-sticks-dark-chocolate/banner.jpg?v=20261215d",
+          "/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261215d",
+          "/uploads/products/titan-honey-sticks-dark-chocolate/popular.jpg?v=20261215d",
+          "/uploads/products/titan-honey-sticks-dark-chocolate/super-saver.jpg?v=20261215d"
+        ]
+      },
+      "images": [
+        "/uploads/products/titan-honey-sticks-dark-chocolate/banner.jpg?v=20261215d",
+        "/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261215d",
+        "/uploads/products/titan-honey-sticks-dark-chocolate/popular.jpg?v=20261215d",
+        "/uploads/products/titan-honey-sticks-dark-chocolate/super-saver.jpg?v=20261215d"
+      ],
+      "packs": [
+        {
+          "id": "trial",
+          "name": "Trial Pack",
+          "label": "Trial Pack",
+          "quantityText": "30 Sticks Box",
+          "price": 899,
+          "mrp": 1599,
+          "discount": "44% OFF",
+          "savings": "Save ₹700",
+          "badge": "TRIAL PACK",
+          "image": "/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261215d",
+          "isPopular": false
+        },
+        {
+          "id": "popular",
+          "name": "Popular Pack",
+          "label": "Popular Pack",
+          "quantityText": "60 Sticks Box",
+          "price": 1649,
+          "mrp": 3198,
+          "discount": "48% OFF",
+          "savings": "Save ₹1,549",
+          "badge": "MOST POPULAR",
+          "image": "/uploads/products/titan-honey-sticks-dark-chocolate/popular.jpg?v=20261215d",
+          "isPopular": true
+        },
+        {
+          "id": "supersaver",
+          "name": "Value Pack",
+          "label": "Value Pack",
+          "quantityText": "90 Sticks Box",
+          "price": 2349,
+          "mrp": 4797,
+          "discount": "51% OFF",
+          "savings": "Save ₹2,448",
+          "badge": "VALUE PACK",
+          "image": "/uploads/products/titan-honey-sticks-dark-chocolate/super-saver.jpg?v=20261215d",
+          "isPopular": false
+        }
+      ],
+      "shortDescription": "Decadent dark chocolate flavor meets pure Himalayan Shilajit resin and raw natural honey. An antioxidant-rich pre-workout and afternoon ritual supporting sustained energy, mood, and recovery.",
+      "description": "Decadent dark chocolate flavor meets pure Himalayan Shilajit resin and raw natural honey. An antioxidant-rich pre-workout and afternoon ritual supporting sustained energy, mood, and recovery.",
+      "origin": "Himalayan Forest Honey & Natural Dark Chocolate",
+      "elevation": "16,000+ ft Shilajit Source",
+      "fulvicAcidContent": "600mg Purified Himalayan Shilajit per stick",
+      "ingredients": [
+        "600mg purified Himalayan Shilajit per stick (sourced at 16,000+ ft)",
+        "Flavonoid-rich dark chocolate",
+        "Natural raw forest honey"
+      ],
+      "benefits": [
+        {
+          "title": "High-Altitude 600mg Shilajit",
+          "description": "600mg purified Himalayan Shilajit per stick (sourced at 16,000+ ft)."
+        },
+        {
+          "title": "Antioxidant Dark Chocolate",
+          "description": "Flavonoid-rich dark chocolate combined with natural raw forest honey."
+        },
+        {
+          "title": "Clean Pre-Workout Booster",
+          "description": "Ideal pre-workout booster without caffeine jitters or post-sugar crashes."
+        },
+        {
+          "title": "NABL Lab Verified",
+          "description": "NABL lab verified for heavy metals and purity."
+        }
+      ],
+      "usage": [
+        {
+          "step": "1. Pre-Workout or Afternoon Ritual",
+          "instruction": "Tear and consume directly around 30 minutes before workout sessions, or take during afternoon slumps for sustained focus."
+        }
+      ],
+      "qualityNotes": [
+        "600mg purified Himalayan Shilajit per stick (sourced at 16,000+ ft).",
+        "Flavonoid-rich dark chocolate combined with natural raw forest honey.",
+        "Ideal pre-workout booster without caffeine jitters or post-sugar crashes.",
+        "NABL lab verified for heavy metals and purity."
+      ],
+      "safetyNotes": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed boxes.",
+      "returnPolicy": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed boxes."
+    },
+    {
+      "id": "titan-honey-sticks-strawberry",
+      "slug": "titan-honey-sticks-strawberry",
+      "name": "Titan Shilajit Honey Sticks — Strawberry",
+      "category": "honey-sticks",
+      "categoryLabel": "HONEY STICK",
+      "tagline": "600mg Purified Shilajit Resin with Natural Strawberry Taste & Forest Honey",
+      "price": 899,
+      "mrp": 1599,
+      "discount": "44% OFF",
+      "size": "30 Sticks Box",
+      "servings": "30 Servings",
+      "rating": 4.8,
+      "reviewCount": 147,
+      "inStock": true,
+      "stockQty": 95,
+      "badgeTag": "new_launch",
+      "image": "/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=20261215c",
+      "homepageImages": {
+        "coverImage": "/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=20261215c",
+        "trialImage": "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c",
+        "popularImage": "/uploads/products/titan-honey-sticks-strawberry/popular.jpg?v=20261215c",
+        "galleryImages": [
+          "/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=20261215c",
+          "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c",
+          "/uploads/products/titan-honey-sticks-strawberry/popular.jpg?v=20261215c",
+          "/uploads/products/titan-honey-sticks-strawberry/super-saver.jpg?v=20261215c"
+        ]
+      },
+      "images": [
+        "/uploads/products/titan-honey-sticks-strawberry/banner.jpg?v=20261215c",
+        "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c",
+        "/uploads/products/titan-honey-sticks-strawberry/popular.jpg?v=20261215c",
+        "/uploads/products/titan-honey-sticks-strawberry/super-saver.jpg?v=20261215c"
+      ],
+      "packs": [
+        {
+          "id": "trial",
+          "name": "Trial Pack",
+          "label": "Trial Pack",
+          "quantityText": "30 Sticks Box",
+          "price": 899,
+          "mrp": 1599,
+          "discount": "44% OFF",
+          "savings": "Save ₹700",
+          "badge": "TRIAL PACK",
+          "image": "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c",
+          "isPopular": false
+        },
+        {
+          "id": "popular",
+          "name": "Popular Pack",
+          "label": "Popular Pack",
+          "quantityText": "60 Sticks Box",
+          "price": 1649,
+          "mrp": 3198,
+          "discount": "48% OFF",
+          "savings": "Save ₹1,549",
+          "badge": "MOST POPULAR",
+          "image": "/uploads/products/titan-honey-sticks-strawberry/popular.jpg?v=20261215c",
+          "isPopular": true
+        },
+        {
+          "id": "supersaver",
+          "name": "Value Pack",
+          "label": "Value Pack",
+          "quantityText": "90 Sticks Box",
+          "price": 2349,
+          "mrp": 4797,
+          "discount": "51% OFF",
+          "savings": "Save ₹2,448",
+          "badge": "VALUE PACK",
+          "image": "/uploads/products/titan-honey-sticks-strawberry/super-saver.jpg?v=20261215c",
+          "isPopular": false
+        }
+      ],
+      "shortDescription": "Refreshing, luscious strawberry flavor fused with sweet natural forest honey and pure Himalayan Shilajit resin for a light, daily vitality boost.",
+      "description": "Refreshing, luscious strawberry flavor fused with sweet natural forest honey and pure Himalayan Shilajit resin for a light, daily vitality boost.",
+      "origin": "Himalayan Forest Honey & Natural Strawberry",
+      "elevation": "16,000+ ft Shilajit Source",
+      "fulvicAcidContent": "600mg Purified Himalayan Shilajit per stick",
+      "ingredients": [
+        "600mg purified Shilajit resin per stick",
+        "Sweet natural forest honey",
+        "Light natural strawberry taste"
+      ],
+      "benefits": [
+        {
+          "title": "Natural Strawberry & 600mg Shilajit",
+          "description": "600mg purified Shilajit resin per stick with light natural strawberry taste."
+        },
+        {
+          "title": "Smooth Taste Profile",
+          "description": "Smooth taste profile designed to mask the strong earthy bitterness of raw Shilajit."
+        },
+        {
+          "title": "On-The-Go Packaging",
+          "description": "On-the-go single-serve packaging."
+        },
+        {
+          "title": "NABL Certified Purity",
+          "description": "NABL certified purity with zero synthetic colors or fillers."
+        }
+      ],
+      "usage": [
+        {
+          "step": "1. Anytime Daily Boost",
+          "instruction": "Tear and squeeze directly anytime during the day or pair with light snacks and drinks."
+        }
+      ],
+      "qualityNotes": [
+        "600mg purified Shilajit resin per stick with light natural strawberry taste.",
+        "Smooth taste profile designed to mask the strong earthy bitterness of raw Shilajit.",
+        "On-the-go single-serve packaging.",
+        "NABL certified purity with zero synthetic colors or fillers."
+      ],
+      "safetyNotes": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed boxes.",
+      "returnPolicy": "6-hour cancellation window after order placement; 24-hour return policy upon delivery for transit damage or unsealed boxes."
+    }
+  ],
+  "reviews": [],
+  "storeOffers": {
+    "freeShippingEnabled": true,
+    "freeShippingCarrier": "Delhivery",
+    "shippingFee": 0,
+    "prepaidDiscountEnabled": true,
+    "prepaidDiscountAmount": 50,
+    "firstOrderCouponCode": "FIRST50",
+    "firstOrderDiscountAmount": 50,
+    "allowDiscountStackingWithFirst50": true,
+    "supportPhone": "+91 99584 74229",
+    "supportEmail": "concierge@titanshilajit.com",
+    "announcementText": "FREE EXPRESS PAN-INDIA SHIPPING VIA DELHIVERY • EXTRA ₹50 OFF PREPAID ORDERS • USE CODE FIRST50 FOR ₹50 OFF FIRST ORDER"
+  },
+  "newYearSale": {
+    "enabled": true,
+    "isHidden": false,
+    "autoOpenOnVisit": true,
+    "navLabel": "New Year Sale",
+    "badgeText": "Christmas & New Year Limited Release",
+    "headline": "New Year & Christmas Vitality Sale",
+    "subheadline": "Celebrate the season with pure 16,000+ ft Himalayan Shilajit Resin and Forest Honey Sticks at exclusive festive vault pricing.",
+    "curiosityTeaser": "Limited festive allocation — once the countdown closes or vault stock is claimed, standard MRP resumes automatically.",
+    "promoCodeNote": "No coupon codes (including FIRST50) or extra prepaid discounts are applicable on New Year & Christmas Sale items.",
+    "startTime": "2026-12-14T00:00:00+05:30",
+    "endTime": "2027-01-05T23:59:59+05:30",
+    "products": [
+      {
+        "id": "nys-resin-trial",
+        "productId": "titan-shilajit-resin",
+        "packId": "trial",
+        "name": "Titan Pure Himalayan Shilajit Resin",
+        "subtitle": "10g Amber Glass Jar + Steel Spoon · 70%+ Fulvic Acid",
+        "packLabel": "Trial Pack (10g Jar)",
+        "qty": "10g Glass Jar",
+        "servings": "20–40 Servings",
+        "dosage": "Scoop a pea-sized portion (250mg–500mg) using the steel spoon and dissolve in lukewarm water, milk, or green tea once or twice daily.",
+        "details": "100% pure Himalayan Gold Grade Shilajit resin harvested above 16,000 ft, purified via 40-day Surya Tapi Triphala decoction and packed in UV-shielding dark amber glass.",
+        "origin": "High Himalayas (16,000+ ft)",
+        "fulvicContent": "70%+ Lab Certified Fulvic Acid · 84+ Trace Minerals",
+        "ingredients": "100% pure Himalayan Gold Grade Shilajit resin, 84+ ionic trace minerals",
+        "safetyNote": "NABL lab certified with zero heavy metals. Store in a cool, dry place.",
+        "image": "/uploads/products/titan-shilajit-resin/trial.jpg?v=20261215",
+        "customImage": false,
+        "salePrice": 499,
+        "mrp": 999,
+        "badge": "New Year Best Value",
+        "stockLimit": 40,
+        "claimedCount": 28
+      },
+      {
+        "id": "nys-honey-classic-trial",
+        "productId": "titan-honey-sticks-classic",
+        "packId": "trial",
+        "name": "Titan Shilajit Honey Sticks — Classic Honey",
+        "subtitle": "30 Single-Serve Sticks · 600mg Shilajit Each",
+        "packLabel": "Trial Pack (30 Sticks)",
+        "qty": "30 Sticks Box (10g each)",
+        "servings": "30 Servings",
+        "dosage": "Tear open 1 stick daily and squeeze directly into mouth, or stir into warm herbal tea, morning oats, or smoothie bowls.",
+        "details": "Pre-portioned single-serve sticks blending 600mg purified Himalayan Shilajit resin with unprocessed raw wild forest honey for effortless daily vitality.",
+        "origin": "Himalayan Reserve & Wild Forest Honey",
+        "fulvicContent": "600mg Purified Himalayan Shilajit per stick",
+        "ingredients": "Unprocessed raw wild forest honey, 600mg purified Himalayan Shilajit resin per stick",
+        "safetyNote": "Zero refined sugars or artificial additives. Portable on-the-go format.",
+        "image": "/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261215b",
+        "customImage": false,
+        "salePrice": 679,
+        "mrp": 1299,
+        "badge": "Christmas Special",
+        "stockLimit": 35,
+        "claimedCount": 21
+      },
+      {
+        "id": "nys-honey-choco-trial",
+        "productId": "titan-honey-sticks-dark-chocolate",
+        "packId": "trial",
+        "name": "Titan Shilajit Honey Sticks — Dark Chocolate",
+        "subtitle": "30 Single-Serve Sticks · Rich Cacao & Wild Honey",
+        "packLabel": "Trial Pack (30 Sticks)",
+        "qty": "30 Sticks Box (10g each)",
+        "servings": "30 Servings",
+        "dosage": "Take 1 stick directly around 30 minutes before workouts or during afternoon slumps for steady energy without caffeine crashes.",
+        "details": "Antioxidant-rich dark chocolate fused with raw wild forest honey and 600mg purified Himalayan Shilajit resin per stick.",
+        "origin": "Himalayan Forest Honey & Natural Dark Chocolate",
+        "fulvicContent": "600mg Purified Himalayan Shilajit per stick",
+        "ingredients": "600mg purified Himalayan Shilajit resin, flavonoid-rich dark chocolate, raw forest honey",
+        "safetyNote": "NABL lab verified for heavy metals and purity.",
+        "image": "/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261215d",
+        "customImage": false,
+        "salePrice": 799,
+        "mrp": 1599,
+        "badge": "Holiday Gift Favorite",
+        "stockLimit": 25,
+        "claimedCount": 16
+      },
+      {
+        "id": "nys-honey-strawberry-trial",
+        "productId": "titan-honey-sticks-strawberry",
+        "packId": "trial",
+        "name": "Titan Shilajit Honey Sticks — Strawberry",
+        "subtitle": "30 Single-Serve Sticks · Natural Strawberry & Forest Honey",
+        "packLabel": "Trial Pack (30 Sticks)",
+        "qty": "30 Sticks Box (10g each)",
+        "servings": "30 Servings",
+        "dosage": "Tear and consume 1 stick directly anytime during the day or pair with light snacks and herbal beverages.",
+        "details": "Smooth natural strawberry flavor combined with raw forest honey and 600mg purified Himalayan Shilajit resin for clean everyday stamina.",
+        "origin": "Himalayan Forest Honey & Natural Strawberry",
+        "fulvicContent": "600mg Purified Himalayan Shilajit per stick",
+        "ingredients": "600mg purified Himalayan Shilajit resin, natural forest honey, light natural strawberry taste",
+        "safetyNote": "Zero synthetic colors or fillers. NABL lab verified purity.",
+        "image": "/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c",
+        "customImage": false,
+        "salePrice": 799,
+        "mrp": 1599,
+        "badge": "Winter Festive Pick",
+        "stockLimit": 25,
+        "claimedCount": 14
+      }
+    ]
+  },
+  "cmsContent": {}
+}

@@ -58,12 +58,12 @@ export const TRUST_STRIP_ITEMS = [
     subtitle: 'Slow-filtered through pristine Triphala decoction and sun-cured over 40 days'
   },
   {
-    title: '70%+ FULVIC ACID',
-    subtitle: 'Certified rich in 84+ bio-ionic trace elements and humic compounds'
+    title: '74.4% FULVIC ACID (RESIN COA)',
+    subtitle: 'Batch HHC-SRSR-09/26-01 Titrimetric result (spec NLT 70.0%)'
   },
   {
-    title: 'NABL CERTIFIED ZERO HEAVY METALS',
-    subtitle: 'Batch-tested and certified free from lead, arsenic, mercury, or fillers'
+    title: 'BATCH COA PUBLISHED (ICP-MS)',
+    subtitle: 'Herbified Healthcare COAs complying with arsenic, lead, mercury & cadmium limits'
   }
 ];
 
@@ -139,9 +139,9 @@ export const SOURCING_STEPS = [
   },
   {
     step: '04',
-    title: 'NABL Certified Standardization',
-    tag: 'Pure & Uncut',
-    description: 'Every harvest batch undergoes rigorous NABL lab assays, verifying 70%+ active fulvic acid and complete freedom from heavy metals.'
+    title: 'Published Batch COA Testing',
+    tag: 'ICP-MS Heavy Metal Check',
+    description: 'Published in-house Certificates of Analysis from Herbified Healthcare report ICP-MS heavy metal compliance, pH, solubility, and Fulvic Acid (74.4% w/w on Resin Batch HHC-SRSR-09/26-01).'
   }
 ];
 
@@ -234,15 +234,15 @@ export const FAQS = [
   },
   {
     question: 'How long should I take Titan Shilajit to notice a difference?',
-    answer: 'Shilajit is a natural adaptogen that works progressively. While many individuals notice improved morning freshness within 7–14 days, a consistent routine of 60 to 90 days is recommended for optimal metabolic and vitality benefits. Individual results vary.'
+    answer: 'Shilajit is a natural mineral-rich resin that works progressively as part of a consistent lifestyle. Individual experiences vary; a steady daily routine of 60 to 90 days alongside balanced nutrition and sleep is generally recommended.'
   },
   {
     question: 'Is Titan Shilajit tested for heavy metals?',
-    answer: 'Yes. Every single batch is independently tested in NABL-accredited laboratories for heavy metals (Lead, Arsenic, Mercury, Cadmium) and microbial purity to ensure safety standards well within international guidelines.'
+    answer: 'Yes. Batch-wise Certificates of Analysis (COA) issued by Herbified Healthcare (New Delhi) test for heavy metals (Arsenic, Lead, Mercury, Cadmium) via ICP-MS, pH, water solubility, and — for Shilajit Resin — Fulvic Acid (74.4% w/w on Batch HHC-SRSR-09/26-01) and microbiological parameters. View and download each product’s COA directly on its product page.'
   },
   {
     question: 'How do I place an order?',
-    answer: 'Select your preferred Shilajit resin or honey sticks pack on our store, click "ADD TO CART" or "BUY NOW", and proceed through our fast 1-page checkout. We provide instant Cash on Delivery (COD) as well as secure prepaid options (upi/card/netbankin) with complimentary Pan-India Delhivery express dispatch.'
+    answer: 'Select your preferred Shilajit resin or honey sticks pack on our store, click "ADD TO CART" or "BUY NOW", and proceed through our fast 1-page checkout. We provide instant Cash on Delivery (COD) as well as secure prepaid options (UPI / Card / NetBanking) with complimentary Pan-India Delhivery express dispatch.'
   },
   {
     question: 'Can women take Titan Shilajit?',
@@ -250,14 +250,14 @@ export const FAQS = [
   },
   {
     question: 'Can gym athletes take Shilajit alongside protein powder as a natural pre-workout booster?',
-    answer: 'Yes. Dissolve 250mg–500mg of Titan Pure Himalayan Shilajit Resin in lukewarm water or enjoy one Dark Chocolate Honey Stick 30 minutes before your gym workout for clean stamina without caffeine jitters. Its 70%+ Fulvic Acid and 84+ trace minerals also complement your daily whey protein intake to support ATP recovery and muscle endurance.'
+    answer: 'Yes. Many active adults dissolve 250mg–500mg of Titan Pure Himalayan Shilajit Resin in lukewarm water or take one Dark Chocolate Honey Stick (600mg Shilajit) before workouts as part of their nutrition routine. Its natural Fulvic Acid and trace minerals complement daily protein intake and hydration.'
   },
   {
     question: 'How does Titan Shilajit compare to Kapiva or HealthKart Shilajit?',
-    answer: 'While Kapiva and HealthKart offer mainstream wellness blends, Titan Shilajit focuses exclusively on single-origin 16,000+ ft Himalayan Gold Grade resin purified through a 40-day Surya Tapi Triphala Shodhana process—certified by NABL labs for 70%+ Fulvic Acid, zero heavy metals, and zero chemical solvents.'
+    answer: 'Titan Shilajit focuses on 16,000+ ft Himalayan Gold Grade resin purified through a traditional 40-day Surya Tapi Triphala Shodhana process, packaged in UV-shielding amber glass, and backed by published batch Certificates of Analysis (COA) from Herbified Healthcare showing 74.4% w/w Fulvic Acid and ICP-MS heavy metals compliance.'
   },
   {
-    question: 'Does Titan Shilajit support men’s stamina, physical endurance, and intimate vitality?',
-    answer: 'Yes. Pure Shilajit is traditionally valued in Ayurveda as a natural stamina and vitality booster. By supporting mitochondrial ATP energy, mineral transport, and healthy circulation over a 60–90 day routine, it helps active men sustain strength, focus, and bedroom confidence naturally.'
+    question: 'Does Titan Shilajit support men’s daily energy and physical endurance?',
+    answer: 'Pure Shilajit is traditionally valued in Ayurveda as a mineral-rich daily vitality supplement. Taken consistently alongside exercise, hydration, and balanced nutrition over a 60–90 day routine, it supports everyday energy, stamina, and active endurance. Individual results vary.'
   }
 ];

@@ -55,9 +55,9 @@ export const AboutPage: React.FC = () => {
 
           <div className="p-6 rounded-xl bg-white border border-[#E8E6DE] shadow-2xs">
             <ShieldCheck className="w-6 h-6 text-[#254735] mb-3" />
-            <h4 className="font-serif font-normal text-lg text-[#292D29] mb-1">Scientific Verification</h4>
+            <h4 className="font-serif font-normal text-lg text-[#292D29] mb-1">Published Batch COAs</h4>
             <p className="text-xs text-[#747970] leading-relaxed">
-              Every single batch is NABL certified for heavy metals, microbial safety, and 70%+ fulvic acid.
+              Batch Certificates of Analysis issued by Herbified Healthcare cover ICP-MS heavy metal compliance and 74.4% w/w Fulvic Acid on Resin Batch HHC-SRSR-09/26-01.
             </p>
           </div>
 
@@ -65,8 +65,47 @@ export const AboutPage: React.FC = () => {
             <Heart className="w-6 h-6 text-[#254735] mb-3" />
             <h4 className="font-serif font-normal text-lg text-[#292D29] mb-1">Direct Connection</h4>
             <p className="text-xs text-[#747970] leading-relaxed">
-              Personalized guidance, batch authenticity certificates, and direct dispatch across India.
+              Personalized guidance, downloadable batch certificates, and direct dispatch across India.
             </p>
+          </div>
+        </div>
+
+        {/* Brand & Legal Entity Clarity */}
+        <div className="mb-14 p-6 sm:p-8 rounded-xl bg-white border border-[#E8E6DE] shadow-2xs space-y-4">
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#254735] block">
+            Brand &amp; Testing Transparency
+          </span>
+          <h2 className="font-serif text-2xl font-normal text-[#292D29]">
+            How Titan Shilajit, SRT Wellbeing &amp; Our Testing Partner Connect
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+              <p className="font-bold text-[#254735] uppercase tracking-wider text-[10px] mb-1">Consumer Brand</p>
+              <p className="font-semibold text-[#292D29]">Titan Shilajit</p>
+              <p className="text-[#747970] mt-1 leading-relaxed">
+                Pure Himalayan Shilajit Resin and single-serve 600mg Shilajit Honey Sticks sold exclusively on srtwellbeing.com.
+              </p>
+            </div>
+            <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+              <p className="font-bold text-[#254735] uppercase tracking-wider text-[10px] mb-1">Operating Legal Entity</p>
+              <p className="font-semibold text-[#292D29]">Shri Ram Traders</p>
+              <p className="text-[11px] font-mono text-[#254735] mt-0.5">GSTIN: 07AFQFS1878F1ZG</p>
+              <p className="text-[#747970] mt-1 leading-relaxed">
+                Operates SRT Wellbeing (srtwellbeing.com), order fulfillment, Delhi dispatch, and customer care.
+              </p>
+            </div>
+            <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE]">
+              <p className="font-bold text-[#254735] uppercase tracking-wider text-[10px] mb-1">Batch COA Issuer</p>
+              <p className="font-semibold text-[#292D29]">Herbified Healthcare</p>
+              <p className="text-[#747970] mt-1 leading-relaxed">
+                D8/2, Second Floor, Okhla Industrial Area, Phase-2, New Delhi-110020 — issuer of the published in-house COAs.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-4 pt-1 text-xs font-bold text-[#254735]">
+            <Link to="/why-titan" className="hover:underline">Why Titan →</Link>
+            <Link to="/shilajit-guide" className="hover:underline">Shilajit Guide &amp; Comparisons →</Link>
+            <Link to="/shop" className="hover:underline">Shop All Formulations →</Link>
           </div>
         </div>
 

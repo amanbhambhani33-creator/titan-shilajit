@@ -23,6 +23,7 @@ import {
   fetchWithSsrfGuard,
 } from "../middleware/auth.js";
 import { MASTER_STORE_SETTINGS } from "../masterData.js";
+import { VERIFIED_COA_RECORDS } from "../data/coaRecords.js";
 import {
   fetchAllProductsFromDb,
   upsertSingleProductTx,
@@ -2010,6 +2011,40 @@ export function findGenuineLabReportFile(slugOrId) {
   return null;
 }
 
+function buildLabReportResponse(safeKey, fileInfo, metaMap) {
+  const baseCoa = VERIFIED_COA_RECORDS[safeKey] || {};
+  const override = metaMap[safeKey] && typeof metaMap[safeKey] === "object" ? metaMap[safeKey] : {};
+  const merged = { ...baseCoa, ...override };
+  return {
+    slug: safeKey,
+    available: true,
+    fileName: fileInfo.fileName,
+    fileSizeBytes: fileInfo.fileSizeBytes,
+    updatedAt: fileInfo.updatedAt,
+    downloadUrl: fileInfo.downloadUrl,
+    previewUrl: fileInfo.previewUrl,
+    previewImageUrl: merged.imagePreviewUrl || undefined,
+    reportNumber: merged.reportNumber ? String(merged.reportNumber) : undefined,
+    batchNumber: merged.batchNumber ? String(merged.batchNumber) : undefined,
+    batchSize: merged.batchSize ? String(merged.batchSize) : undefined,
+    mfgDate: merged.mfgDate ? String(merged.mfgDate) : undefined,
+    expDate: merged.expDate ? String(merged.expDate) : undefined,
+    reportDate: merged.reportDate ? String(merged.reportDate) : undefined,
+    labName: merged.labName ? String(merged.labName) : undefined,
+    labAddress: merged.labAddress ? String(merged.labAddress) : undefined,
+    labPhone: merged.labPhone ? String(merged.labPhone) : undefined,
+    labEmail: merged.labEmail ? String(merged.labEmail) : undefined,
+    reportType: merged.reportType ? String(merged.reportType) : undefined,
+    botanicalName: merged.botanicalName ? String(merged.botanicalName) : undefined,
+    specification: merged.specification ? String(merged.specification) : undefined,
+    coaNote: merged.coaNote ? String(merged.coaNote) : undefined,
+    remarks: merged.remarks ? String(merged.remarks) : undefined,
+    title: merged.title ? String(merged.title) : undefined,
+    productName: merged.productName ? String(merged.productName) : undefined,
+    testResults: Array.isArray(merged.testResults) ? merged.testResults : undefined,
+  };
+}
+
 router.get("/lab-reports", async (_req, res) => {
   try {
     const metaMap = (await getSetting("lab_reports_meta", {})) || {};
@@ -2023,21 +2058,7 @@ router.get("/lab-reports", async (_req, res) => {
         if (!safeKey || reportsBySlug[safeKey]) continue;
         const found = findGenuineLabReportFile(safeKey);
         if (!found) continue;
-        const meta = metaMap[safeKey] && typeof metaMap[safeKey] === "object" ? metaMap[safeKey] : {};
-        reportsBySlug[safeKey] = {
-          slug: safeKey,
-          available: true,
-          fileName: found.fileName,
-          fileSizeBytes: found.fileSizeBytes,
-          updatedAt: found.updatedAt,
-          downloadUrl: found.downloadUrl,
-          previewUrl: found.previewUrl,
-          batchNumber: meta.batchNumber ? String(meta.batchNumber) : undefined,
-          reportDate: meta.reportDate ? String(meta.reportDate) : undefined,
-          labName: meta.labName ? String(meta.labName) : undefined,
-          title: meta.title ? String(meta.title) : undefined,
-          productName: meta.productName ? String(meta.productName) : undefined,
-        };
+        reportsBySlug[safeKey] = buildLabReportResponse(safeKey, found, metaMap);
       }
     }
 
@@ -2051,24 +2072,20 @@ router.get("/lab-reports", async (_req, res) => {
           for (const row of Array.isArray(rows) ? rows : []) {
             const safeKey = sanitizeReportSlug(String(row.relative_path || "").replace(/^lab-reports\//i, ""));
             if (!safeKey || reportsBySlug[safeKey]) continue;
-            const meta = metaMap[safeKey] && typeof metaMap[safeKey] === "object" ? metaMap[safeKey] : {};
-            reportsBySlug[safeKey] = {
-              slug: safeKey,
-              available: true,
-              fileName: `${safeKey}.pdf`,
-              fileSizeBytes: Number(row.size_bytes || 0),
-              updatedAt:
-                row.updated_at instanceof Date
-                  ? row.updated_at.toISOString()
-                  : String(row.updated_at || new Date().toISOString()),
-              downloadUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download`,
-              previewUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download?preview=1`,
-              batchNumber: meta.batchNumber ? String(meta.batchNumber) : undefined,
-              reportDate: meta.reportDate ? String(meta.reportDate) : undefined,
-              labName: meta.labName ? String(meta.labName) : undefined,
-              title: meta.title ? String(meta.title) : undefined,
-              productName: meta.productName ? String(meta.productName) : undefined,
-            };
+            reportsBySlug[safeKey] = buildLabReportResponse(
+              safeKey,
+              {
+                fileName: `${safeKey}.pdf`,
+                fileSizeBytes: Number(row.size_bytes || 0),
+                updatedAt:
+                  row.updated_at instanceof Date
+                    ? row.updated_at.toISOString()
+                    : String(row.updated_at || new Date().toISOString()),
+                downloadUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download`,
+                previewUrl: `/api/lab-reports/${encodeURIComponent(safeKey)}/download?preview=1`,
+              },
+              metaMap
+            );
           }
         }
       } catch (err) {
@@ -2345,17 +2362,17 @@ router.post(
       productSlug: activeLifestyle ? "titan-shilajit-resin" : "titan-honey-sticks-classic",
       whyThisFits: activeLifestyle
         ? "High-altitude 70%+ fulvic acid gold-grade resin supports cellular ATP recovery and endurance."
-        : "Single-serve 350mg purified Shilajit honey sticks provide effortless daily mineral vitality on the go.",
+        : "Single-serve 600mg purified Shilajit honey sticks provide effortless daily mineral vitality on the go.",
       suggestedRoutine: [
         {
           time: "Morning Ritual",
           action: "Dissolve in lukewarm water, milk, or green tea",
           details: activeLifestyle
             ? "Scoop a pea-sized portion (250mg–500mg) using the included steel spoon."
-            : "Tear open one 8g Honey Stick directly or stir into warm tea.",
+            : "Tear open one 10g Honey Stick directly or stir into warm tea.",
         },
       ],
-      approvedServing: activeLifestyle ? "250mg–500mg daily" : "1 Stick (350mg Shilajit)",
+      approvedServing: activeLifestyle ? "250mg–500mg daily" : "1 Stick (600mg Shilajit)",
       approvedTiming: "Morning or 30 mins pre-workout",
       consistencyDuration: "60–90 days consistent routine",
       whatYouMayNotice: "Balanced daily stamina, clearer morning alertness, and smoother recovery.",

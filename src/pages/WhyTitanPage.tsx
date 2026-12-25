@@ -83,14 +83,14 @@ export const WhyTitanPage: React.FC = () => {
               <div className="w-12 h-12 rounded-lg bg-[#254735] text-[#B89A63] flex items-center justify-center mb-4">
                 <ShieldCheck className="w-6 h-6" />
               </div>
-              <h3 className="font-serif text-xl font-normal text-[#292D29] mb-2">NABL Certified</h3>
+              <h3 className="font-serif text-xl font-normal text-[#292D29] mb-2">Batch COA Published</h3>
               <p className="text-xs text-[#747970] leading-relaxed">
-                Every single batch is independently tested for heavy metals (Lead, Arsenic, Mercury, Cadmium) and microbial safety in India.
+                Every SKU publishes its Herbified Healthcare Certificate of Analysis (COA) covering ICP-MS heavy metal compliance (Arsenic, Lead, Mercury, Cadmium).
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#E8E6DE] text-[11px] font-bold text-[#254735]">
-              Heavy-Metal Verified
-            </div>
+            <Link to="/product/titan-shilajit-resin#quality-lab-verification" className="mt-4 pt-3 border-t border-[#E8E6DE] text-[11px] font-bold text-[#254735] hover:underline">
+              Inspect Batch COA →
+            </Link>
           </div>
 
           <div className="p-6 rounded-xl bg-white border border-[#E8E6DE] flex flex-col justify-between shadow-2xs">
@@ -98,13 +98,13 @@ export const WhyTitanPage: React.FC = () => {
               <div className="w-12 h-12 rounded-lg bg-[#254735] text-[#B89A63] flex items-center justify-center mb-4">
                 <Award className="w-6 h-6" />
               </div>
-              <h3 className="font-serif text-xl font-normal text-[#292D29] mb-2">70%+ Fulvic Acid</h3>
+              <h3 className="font-serif text-xl font-normal text-[#292D29] mb-2">74.4% Fulvic Acid</h3>
               <p className="text-xs text-[#747970] leading-relaxed">
-                Rich in microscopic carrier molecules that transport 84+ ionic trace minerals directly across cell membranes.
+                Titan Pure Resin Batch HHC-SRSR-09/26-01 measured 74.4% w/w Fulvic Acid (Titrimetric method, spec NLT 70.0%) and 99.8% w/w water solubility.
               </p>
             </div>
             <div className="mt-4 pt-3 border-t border-[#E8E6DE] text-[11px] font-bold text-[#254735]">
-              High Bio-Availability
+              Report HFHC/SRSR/26-27/09-01
             </div>
           </div>
         </div>
@@ -139,7 +139,7 @@ export const WhyTitanPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Comparison Table: Titan vs Mass Market */}
+        {/* Comparison Table: Titan vs Generic Alternatives */}
         <div className="mb-24">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#254735]">
@@ -149,7 +149,7 @@ export const WhyTitanPage: React.FC = () => {
               HOW TITAN COMPARES
             </h2>
             <p className="text-xs text-[#747970] mt-2">
-              Mass market Shilajit is often diluted with maltodextrin powder, high-heat processed, or collected from contaminated low altitudes.
+              Compare sourcing transparency, format, and batch-level documentation before choosing any Shilajit product.
             </p>
           </div>
 
@@ -159,8 +159,8 @@ export const WhyTitanPage: React.FC = () => {
                 <tr className="bg-[#254735] text-[#F7F5EF] text-xs uppercase tracking-wider font-semibold">
                   <th className="p-4 sm:p-5">Quality Dimension</th>
                   <th className="p-4 sm:p-5 bg-[#1d392a] text-[#B89A63]">TITAN SHILAJIT</th>
-                  <th className="p-4 sm:p-5">Mass Market Shilajit Resin</th>
-                  <th className="p-4 sm:p-5">Shilajit Capsules / Pills</th>
+                  <th className="p-4 sm:p-5">Generic Resin Options</th>
+                  <th className="p-4 sm:p-5">Powder / Capsule Blends</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8E6DE] text-xs sm:text-sm text-[#292D29]">
@@ -169,64 +169,68 @@ export const WhyTitanPage: React.FC = () => {
                   <td className="p-4 sm:p-5 bg-[#A8B59A]/15 font-bold text-[#254735]">
                     <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> 16,000+ ft High Himalayas</span>
                   </td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Under 8,000 ft (Low Foothills)</td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Undisclosed / Imported Extract</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Varies / often undisclosed</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Undisclosed / extract blends</td>
                 </tr>
                 <tr>
                   <td className="p-4 sm:p-5 font-semibold">Purification Method</td>
                   <td className="p-4 sm:p-5 bg-[#A8B59A]/15 font-bold text-[#254735]">
-                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Spring Water &amp; Sun Drying</span>
+                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Triphala Shodhana &amp; Sun Drying</span>
                   </td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Commercial Industrial Boilers</td>
-                  <td className="p-4 sm:p-5 text-[#747970]">High-Heat Spray Drying</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Often not disclosed</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Typically spray-dried extracts</td>
                 </tr>
                 <tr>
-                  <td className="p-4 sm:p-5 font-semibold">Fulvic Acid Concentration</td>
+                  <td className="p-4 sm:p-5 font-semibold">Fulvic Acid Documentation</td>
                   <td className="p-4 sm:p-5 bg-[#A8B59A]/15 font-bold text-[#254735]">
-                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> 70%+ Lab Certified</span>
+                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> 74.4% w/w (Titrimetric COA)</span>
                   </td>
-                  <td className="p-4 sm:p-5 text-[#747970]">30% – 50% Average</td>
-                  <td className="p-4 sm:p-5 text-[#747970]">10% – 20% Extract Blend</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Claimed without test method</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Varies widely by extract ratio</td>
                 </tr>
                 <tr>
-                  <td className="p-4 sm:p-5 font-semibold">Fillers &amp; Additives</td>
+                  <td className="p-4 sm:p-5 font-semibold">Packaging &amp; Format</td>
                   <td className="p-4 sm:p-5 bg-[#A8B59A]/15 font-bold text-[#254735]">
-                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Zero (100% Pure Resin)</span>
+                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Amber Glass Jar &amp; 600mg Sticks</span>
                   </td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Water diluents or molasses</td>
-                  <td className="p-4 sm:p-5 text-red-700">
-                    <span className="inline-flex items-center gap-1.5"><X className="w-4 h-4 shrink-0" /> Maltodextrin &amp; Silica Flow Agents</span>
-                  </td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Standard jar packaging</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">May include capsule excipients</td>
                 </tr>
                 <tr>
                   <td className="p-4 sm:p-5 font-semibold">Heavy Metal Testing</td>
                   <td className="p-4 sm:p-5 bg-[#A8B59A]/15 font-bold text-[#254735]">
-                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Every Batch NABL Certified</span>
+                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Published In-House COA (ICP-MS)</span>
                   </td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Irregular or self-reported</td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Rarely provided per batch</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Sometimes available on request</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Rarely shown per batch online</td>
                 </tr>
                 <tr>
-                  <td className="p-4 sm:p-5 font-semibold">Direct Concierge Dispatch</td>
+                  <td className="p-4 sm:p-5 font-semibold">Direct Brand Support</td>
                   <td className="p-4 sm:p-5 bg-[#A8B59A]/15 font-bold text-[#254735]">
-                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Direct Delhi Central Dispatch</span>
+                    <span className="inline-flex items-center gap-1.5"><Check className="w-4 h-4 shrink-0" /> Direct Delhi Dispatch (Shri Ram Traders)</span>
                   </td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Automated 3rd-party warehouse</td>
-                  <td className="p-4 sm:p-5 text-[#747970]">Generic marketplace sellers</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Third-party marketplace sellers</td>
+                  <td className="p-4 sm:p-5 text-[#747970]">Generic reseller distribution</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p className="text-[11px] text-[#747970] mt-3">
+            Note: Titan Shilajit publishes in-house Certificates of Analysis issued by Herbified Healthcare (Okhla Industrial Area, Phase-2, New Delhi-110020). Read more on how to evaluate Shilajit reports in our{' '}
+            <Link to="/shilajit-guide#how-to-read-coa" className="text-[#254735] font-semibold underline">
+              Complete Shilajit Guide
+            </Link>.
+          </p>
         </div>
 
         {/* Bottom CTA Banner */}
         <div className="p-8 sm:p-12 rounded-xl bg-[#254735] text-[#F7F5EF] border border-[#254735] flex flex-col md:flex-row items-center justify-between gap-8 shadow-md">
           <div className="flex flex-col gap-2 text-center md:text-left">
             <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#F7F5EF]">
-              Ready to experience pure Himalayan Shilajit?
+              Compare Resin &amp; 600mg Honey Sticks
             </h3>
             <p className="text-xs sm:text-sm text-[#F7F5EF]/80 max-w-lg">
-              Explore our purified resin jar with measuring spoon or our single-origin raw honey sticks for portable vitality.
+              Explore our purified resin jar or single-serve raw honey sticks in Classic, Dark Chocolate, and Strawberry.
             </p>
           </div>
 
@@ -239,10 +243,10 @@ export const WhyTitanPage: React.FC = () => {
             </Link>
 
             <Link
-              to="/wellness-assessment"
+              to="/shilajit-guide"
               className="px-6 py-3.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F7F5EF] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors border border-white/20 whitespace-nowrap"
             >
-              <span>WELLNESS ASSESSMENT</span>
+              <span>SHILAJIT GUIDE</span>
             </Link>
           </div>
         </div>

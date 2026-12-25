@@ -311,9 +311,9 @@ export const DEFAULT_BRAND_LOGO: BrandLogoConfig = {
 };
 
 export const DEFAULT_THEME_FONT: ThemeFontConfig = {
-  serifFont: 'Jost',
-  sansFont: 'Jost',
-  displayFont: 'Jost',
+  serifFont: 'Lora',
+  sansFont: 'DM Sans',
+  displayFont: 'Lora',
 };
 
 export const DEFAULT_FAQS: FaqItem[] = [
@@ -485,15 +485,15 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       productId: 'titan-honey-sticks-classic',
       packId: 'trial',
       name: 'Titan Shilajit Honey Sticks — Classic Honey',
-      subtitle: '30 Single-Serve Sticks · 350mg Shilajit Each',
+      subtitle: '30 Single-Serve Sticks · 600mg Shilajit Each',
       packLabel: 'Trial Pack (30 Sticks)',
-      qty: '30 Sticks Box (8g each)',
+      qty: '30 Sticks Box (10g each)',
       servings: '30 Servings',
       dosage: 'Tear open 1 stick daily and squeeze directly into mouth, or stir into warm herbal tea, morning oats, or smoothie bowls.',
-      details: 'Pre-portioned single-serve sticks blending 350mg purified Himalayan Shilajit resin with unprocessed raw wild forest honey for effortless daily vitality.',
+      details: 'Pre-portioned single-serve sticks blending 600mg purified Himalayan Shilajit resin with unprocessed raw wild forest honey for effortless daily vitality.',
       origin: 'Himalayan Reserve & Wild Forest Honey',
-      fulvicContent: '350mg Purified Himalayan Shilajit per stick',
-      ingredients: 'Unprocessed raw wild forest honey, 350mg purified Himalayan Shilajit resin per stick',
+      fulvicContent: '600mg Purified Himalayan Shilajit per stick',
+      ingredients: 'Unprocessed raw wild forest honey, 600mg purified Himalayan Shilajit resin per stick',
       safetyNote: 'Zero refined sugars or artificial additives. Portable on-the-go format.',
       image: '/uploads/products/titan-honey-sticks-classic/trial.jpg?v=20261215b',
       customImage: false,
@@ -510,13 +510,13 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       name: 'Titan Shilajit Honey Sticks — Dark Chocolate',
       subtitle: '30 Single-Serve Sticks · Rich Cacao & Wild Honey',
       packLabel: 'Trial Pack (30 Sticks)',
-      qty: '30 Sticks Box (8g each)',
+      qty: '30 Sticks Box (10g each)',
       servings: '30 Servings',
       dosage: 'Take 1 stick directly around 30 minutes before workouts or during afternoon slumps for steady energy without caffeine crashes.',
-      details: 'Antioxidant-rich dark chocolate fused with raw wild forest honey and 350mg purified Himalayan Shilajit resin per stick.',
+      details: 'Antioxidant-rich dark chocolate fused with raw wild forest honey and 600mg purified Himalayan Shilajit resin per stick.',
       origin: 'Himalayan Forest Honey & Natural Dark Chocolate',
-      fulvicContent: '350mg Purified Himalayan Shilajit per stick',
-      ingredients: '350mg purified Himalayan Shilajit resin, flavonoid-rich dark chocolate, raw forest honey',
+      fulvicContent: '600mg Purified Himalayan Shilajit per stick',
+      ingredients: '600mg purified Himalayan Shilajit resin, flavonoid-rich dark chocolate, raw forest honey',
       safetyNote: 'NABL lab verified for heavy metals and purity.',
       image: '/uploads/products/titan-honey-sticks-dark-chocolate/trial.jpg?v=20261215d',
       customImage: false,
@@ -533,13 +533,13 @@ export const DEFAULT_NEW_YEAR_SALE: NewYearSaleConfig = {
       name: 'Titan Shilajit Honey Sticks — Strawberry',
       subtitle: '30 Single-Serve Sticks · Natural Strawberry & Forest Honey',
       packLabel: 'Trial Pack (30 Sticks)',
-      qty: '30 Sticks Box (8g each)',
+      qty: '30 Sticks Box (10g each)',
       servings: '30 Servings',
       dosage: 'Tear and consume 1 stick directly anytime during the day or pair with light snacks and herbal beverages.',
-      details: 'Smooth natural strawberry flavor combined with raw forest honey and 350mg purified Himalayan Shilajit resin for clean everyday stamina.',
+      details: 'Smooth natural strawberry flavor combined with raw forest honey and 600mg purified Himalayan Shilajit resin for clean everyday stamina.',
       origin: 'Himalayan Forest Honey & Natural Strawberry',
-      fulvicContent: '350mg Purified Himalayan Shilajit per stick',
-      ingredients: '350mg purified Himalayan Shilajit resin, natural forest honey, light natural strawberry taste',
+      fulvicContent: '600mg Purified Himalayan Shilajit per stick',
+      ingredients: '600mg purified Himalayan Shilajit resin, natural forest honey, light natural strawberry taste',
       safetyNote: 'Zero synthetic colors or fillers. NABL lab verified purity.',
       image: '/uploads/products/titan-honey-sticks-strawberry/trial.jpg?v=20261215c',
       customImage: false,
@@ -1146,9 +1146,12 @@ function addDeletedProductId(id: string) {
       const incomingFont = data.content.themeFont;
       const isUntouchedLegacyDefaultFont =
         incomingFont &&
-        incomingFont.serifFont === 'Cormorant Garamond' &&
-        incomingFont.sansFont === 'Plus Jakarta Sans' &&
-        incomingFont.displayFont === 'Cinzel';
+        ((incomingFont.serifFont === 'Cormorant Garamond' &&
+          incomingFont.sansFont === 'Plus Jakarta Sans' &&
+          incomingFont.displayFont === 'Cinzel') ||
+          (incomingFont.serifFont === 'Jost' &&
+            incomingFont.sansFont === 'Jost' &&
+            incomingFont.displayFont === 'Jost'));
 
       const productListForSale = cleanServerProducts.length > 0 ? cleanServerProducts : DEFAULT_PRODUCTS;
 
@@ -1180,8 +1183,8 @@ function addDeletedProductId(id: string) {
           ? { ...DEFAULT_CONTACT, ...(prev.contact || {}), ...incomingContact }
           : (prev.contact || DEFAULT_CONTACT),
         themeFont: isUntouchedLegacyDefaultFont
-          ? prev.themeFont || DEFAULT_THEME_FONT
-          : incomingFont || prev.themeFont || DEFAULT_THEME_FONT,
+          ? DEFAULT_THEME_FONT
+          : incomingFont || DEFAULT_THEME_FONT,
         newYearSale: canApplySale
           ? normalizeNewYearSaleConfig(data.content.newYearSale || prev.newYearSale, productListForSale)
           : prev.newYearSale,
@@ -1252,7 +1255,10 @@ function addDeletedProductId(id: string) {
     };
 
     syncStoreContentFromServer(true, 'mount');
-    const pollInterval = setInterval(() => syncStoreContentFromServer(false, 'poll'), 15000);
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      syncStoreContentFromServer(false, 'poll');
+    }, 120000);
 
     let lastFocusSyncAt = Date.now();
     const handleWindowFocus = () => {

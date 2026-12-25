@@ -4,7 +4,7 @@ import { MASTER_PRODUCTS, MASTER_STORE_SETTINGS } from "./masterData.js";
 import { db, isDbConfigured, isDbInCooldown } from "./db.js";
 
 export const SITE_ORIGIN = "https://srtwellbeing.com";
-export const INSTAGRAM_OFFICIAL_URL = "https://www.instagram.com/srtwellbeing.official?gwpx=NGV3OWgxOHVybnJy";
+export const INSTAGRAM_OFFICIAL_URL = "https://www.instagram.com/srtwellbeing.official/";
 
 export const LINK_HEADER_VALUE = [
   '</llms.txt>; rel="alternate"; type="text/plain"',
@@ -20,6 +20,15 @@ export const KNOWN_STATIC_ROUTES = new Set([
   "/why-titan",
   "/shilajit-guide",
   "/wellness-assessment",
+  "/mens-wellness",
+  "/testosterone-hormonal-health",
+  "/shilajit-and-mens-wellness",
+  "/shilajit-and-testosterone",
+  "/shilajit-vs-pre-workout",
+  "/shilajit-vs-coffee",
+  "/pre-workout-without-caffeine",
+  "/workout-nutrition-and-recovery",
+  "/shilajit-scientific-research",
   "/about",
   "/contact",
   "/faq",
@@ -113,7 +122,7 @@ export function getMcpServerCard(req) {
     version: "1.0.0",
     protocolVersion: "2025-03-26",
     description:
-      "Read-only Model Context Protocol server for Titan Pure Himalayan Shilajit Resin and Honey Sticks product catalog, pack pricing (INR), NABL purity info, and Pan-India Delhivery serviceability.",
+      "Read-only Model Context Protocol server for Titan Pure Himalayan Shilajit Resin and Honey Sticks product catalog, pack pricing (INR), Herbified Healthcare COA testing details, and Pan-India Delhivery serviceability.",
     endpoint: `${publicBase}/api/mcp`,
     transport: {
       type: "streamable-http",
@@ -146,7 +155,7 @@ export function getMcpServerCard(req) {
       {
         name: "get_product_details",
         description:
-          "Retrieve full pack pricing, Fulvic Acid content, ingredients, and NABL certification notes for a product slug.",
+          "Retrieve full pack pricing, Fulvic Acid content, ingredients, and Certificate of Analysis (COA) details for a product slug.",
         inputSchema: {
           type: "object",
           properties: {
@@ -343,7 +352,7 @@ export function buildMarkdownForPath(rawPath) {
 
     return (
       `# Titan Shilajit — Pure Himalayan Shilajit Resin & Honey Sticks\n\n` +
-      `> NABL lab-certified Grade-A Pure Himalayan Shilajit Resin (70%+ Fulvic Acid, 84+ trace minerals) and single-serve Shilajit Honey Sticks harvested above 16,000 ft and purified via the 40-day Surya Tapi Triphala Shodhana method.\n\n` +
+      `> Grade-A Pure Himalayan Shilajit Resin (74.4% w/w Fulvic Acid on Batch HHC-SRSR-09/26-01 COA) and single-serve 600mg Shilajit Honey Sticks harvested above 16,000 ft and batch COA tested by Herbified Healthcare (ICP-MS heavy metals).\n\n` +
       `## Key Store Offers\n` +
       `- Free Express Pan-India Delivery via Delhivery\n` +
       `- Extra ₹50 OFF Prepaid Orders + Code \`FIRST50\` for ₹50 off first order\n` +
@@ -394,7 +403,7 @@ export function buildMarkdownForPath(rawPath) {
   if (p === "/new-year-sale") {
     return (
       `# Titan Shilajit — New Year & Christmas Vitality Sale\n\n` +
-      `Limited-time New Year & Christmas festive offer on NABL-certified Pure Himalayan Shilajit Resin and Honey Sticks.\n\n` +
+      `Limited-time New Year & Christmas festive offer on COA-verified Pure Himalayan Shilajit Resin and 600mg Shilajit Honey Sticks.\n\n` +
       `- [View Sale & Shop Collection](${SITE_ORIGIN}/new-year-sale)\n` +
       `- [All Products](${SITE_ORIGIN}/shop)\n`
     );
@@ -403,7 +412,7 @@ export function buildMarkdownForPath(rawPath) {
   if (p === "/about") {
     return (
       `# About Titan Shilajit (SRT Wellbeing)\n\n` +
-      `Titan Shilajit (operated by Shri Ram Traders, Delhi, India - 110006) sources authentic Himalayan Shilajit above 16,000 ft in Ladakh & Kashmir, purified via classical 40-day Surya Tapi Triphala Shodhana and verified at NABL-accredited laboratories for 70%+ Fulvic Acid and zero heavy metals.\n\n` +
+      `Titan Shilajit (operated by Shri Ram Traders, Delhi, India - 110006) sources Himalayan Shilajit above 16,000 ft, purified via classical 40-day Surya Tapi Triphala Shodhana, with batch Certificates of Analysis (COA) issued by Herbified Healthcare (New Delhi-110020) including ICP-MS heavy metals compliance.\n\n` +
       `- Headquarters: Shri Ram Traders, Delhi, India - 110006\n` +
       `- Customer Care: ${MASTER_STORE_SETTINGS.supportPhone}\n` +
       `- Email: ${MASTER_STORE_SETTINGS.supportEmail}\n`
@@ -483,3 +492,615 @@ export function readPublicTextFile(relPath) {
   }
   return null;
 }
+
+function escapeHtmlAttr(val) {
+  return String(val || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeXml(val) {
+  return String(val || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function toAbsoluteAssetUrl(rawUrl) {
+  const defaultImg = `${SITE_ORIGIN}/uploads/products/titan-shilajit-resin/banner.jpg`;
+  if (!rawUrl) return defaultImg;
+  const clean = String(rawUrl).split("?")[0].trim();
+  if (!clean) return defaultImg;
+  if (/^https?:\/\//i.test(clean)) return clean;
+  return `${SITE_ORIGIN}${clean.startsWith("/") ? "" : "/"}${clean}`;
+}
+
+export function getServerRouteMeta(rawPath = "/", products = MASTER_PRODUCTS) {
+  const p = normalizePathname(rawPath);
+  const defaultImg = `${SITE_ORIGIN}/uploads/products/titan-shilajit-resin/banner.jpg`;
+
+  if (p === "/") {
+    return {
+      title: "Titan Shilajit — Pure Himalayan Shilajit Resin & Honey Sticks",
+      description:
+        "Shop Titan Pure Himalayan Shilajit Resin and single-serve Honey Sticks (Classic, Dark Chocolate & Strawberry). Free Pan-India delivery and COD available.",
+      canonicalPath: "/",
+      robots: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1",
+      ogType: "website",
+      ogImage: defaultImg,
+      routeSchema: null,
+    };
+  }
+
+  if (p === "/shop") {
+    return {
+      title: "Shop Pure Himalayan Shilajit Resin & Honey Sticks | Titan Shilajit",
+      description:
+        "Browse the complete Titan Shilajit catalog: pure Himalayan Shilajit resin jars (10g–30g packs) and Classic, Dark Chocolate & Strawberry honey sticks.",
+      canonicalPath: "/shop",
+      robots: "index, follow",
+      ogType: "website",
+      ogImage: defaultImg,
+      routeSchema: {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "CollectionPage",
+            "@id": `${SITE_ORIGIN}/shop#webpage`,
+            url: `${SITE_ORIGIN}/shop`,
+            name: "Shop Titan Shilajit",
+            isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
+            inLanguage: "en-IN",
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_ORIGIN}/` },
+              { "@type": "ListItem", position: 2, name: "Shop", item: `${SITE_ORIGIN}/shop` },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  if (p === "/new-year-sale") {
+    return {
+      title: "New Year & Festive Sale — Titan Shilajit Resin & Honey Sticks",
+      description:
+        "Explore seasonal offers on Titan Pure Himalayan Shilajit Resin and Honey Sticks. Free Pan-India delivery with Cash on Delivery.",
+      canonicalPath: "/new-year-sale",
+      robots: "index, follow",
+      ogType: "website",
+      ogImage: defaultImg,
+      routeSchema: {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "CollectionPage",
+            "@id": `${SITE_ORIGIN}/new-year-sale#webpage`,
+            url: `${SITE_ORIGIN}/new-year-sale`,
+            name: "New Year & Festive Sale — Titan Shilajit",
+            isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
+            inLanguage: "en-IN",
+          },
+        ],
+      },
+    };
+  }
+
+  if (p.startsWith("/product/")) {
+    const slug = decodeURIComponent(p.slice("/product/".length));
+    const product = (products || MASTER_PRODUCTS).find((item) => item.slug === slug);
+    if (!product) {
+      return {
+        title: "Product Not Found | Titan Shilajit",
+        description: "The requested product could not be found on Titan Shilajit.",
+        canonicalPath: p,
+        robots: "noindex, nofollow",
+        ogType: "website",
+        ogImage: defaultImg,
+        routeSchema: null,
+      };
+    }
+
+    const productUrl = `${SITE_ORIGIN}/product/${product.slug}`;
+    const rawDesc =
+      product.shortDescription ||
+      product.description ||
+      `Buy ${product.name} online at Titan Shilajit with free Pan-India delivery.`;
+    const description = rawDesc.length > 158 ? `${rawDesc.slice(0, 155).trim()}...` : rawDesc;
+    const ogImage = toAbsoluteAssetUrl(product.image);
+    const packs = Array.isArray(product.packs) && product.packs.length > 0 ? product.packs : [];
+    const offers =
+      packs.length > 0
+        ? packs.map((pk) => ({
+            "@type": "Offer",
+            sku: `${product.slug}-${pk.id}`,
+            name: `${product.name} — ${pk.name} (${pk.quantityText})`,
+            priceCurrency: "INR",
+            price: pk.price,
+            availability:
+              product.inStock !== false
+                ? "https://schema.org/InStock"
+                : "https://schema.org/OutOfStock",
+            url: productUrl,
+            itemCondition: "https://schema.org/NewCondition",
+            seller: { "@id": `${SITE_ORIGIN}/#organization` },
+          }))
+        : [
+            {
+              "@type": "Offer",
+              sku: product.slug,
+              priceCurrency: "INR",
+              price: product.price,
+              availability:
+                product.inStock !== false
+                  ? "https://schema.org/InStock"
+                  : "https://schema.org/OutOfStock",
+              url: productUrl,
+              itemCondition: "https://schema.org/NewCondition",
+              seller: { "@id": `${SITE_ORIGIN}/#organization` },
+            },
+          ];
+
+    const prices = offers.map((o) => Number(o.price)).filter((n) => Number.isFinite(n) && n > 0);
+    return {
+      title: `${product.name} — Price, Packs & Details | Titan Shilajit`,
+      description,
+      canonicalPath: `/product/${product.slug}`,
+      robots: "index, follow, max-image-preview:large",
+      ogType: "product",
+      ogImage,
+      routeSchema: {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Product",
+            "@id": `${productUrl}#product`,
+            name: product.name,
+            sku: product.slug,
+            description: product.shortDescription || product.description,
+            image: [ogImage],
+            url: productUrl,
+            category: product.category === "resin" ? "Shilajit Resin" : "Shilajit Honey Sticks",
+            brand: { "@type": "Brand", name: "Titan Shilajit" },
+            offers:
+              offers.length > 1
+                ? {
+                    "@type": "AggregateOffer",
+                    priceCurrency: "INR",
+                    lowPrice: Math.min(...prices),
+                    highPrice: Math.max(...prices),
+                    offerCount: offers.length,
+                    availability:
+                      product.inStock !== false
+                        ? "https://schema.org/InStock"
+                        : "https://schema.org/OutOfStock",
+                    url: productUrl,
+                    offers,
+                  }
+                : offers[0],
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_ORIGIN}/` },
+              { "@type": "ListItem", position: 2, name: "Shop", item: `${SITE_ORIGIN}/shop` },
+              { "@type": "ListItem", position: 3, name: product.name, item: productUrl },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  if (p === "/mens-wellness") {
+    const title = "Men's Wellness, Testosterone & Fitness Library | Titan Shilajit";
+    const description =
+      "Evidence-based guides on men's wellness, testosterone research, pre-workout comparisons, caffeine-free routines, and Shilajit batch testing.";
+    return {
+      title,
+      description,
+      canonicalPath: "/mens-wellness",
+      robots: "index, follow",
+      ogType: "website",
+      ogImage: defaultImg,
+      routeSchema: {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "CollectionPage",
+            "@id": `${SITE_ORIGIN}/mens-wellness#webpage`,
+            url: `${SITE_ORIGIN}/mens-wellness`,
+            name: title,
+            description,
+            isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
+            about: { "@id": `${SITE_ORIGIN}/#organization` },
+            inLanguage: "en-IN",
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_ORIGIN}/` },
+              { "@type": "ListItem", position: 2, name: "Men's Wellness", item: `${SITE_ORIGIN}/mens-wellness` },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  const editorialMap = {
+    "/testosterone-hormonal-health": [
+      "Testosterone & Hormonal Health Guide for Men | Titan Shilajit",
+      "Understand what testosterone is, signs and causes of low testosterone, and evidence-backed sleep, nutrition, and exercise habits for men.",
+      "Testosterone & Hormonal Health",
+    ],
+    "/shilajit-and-mens-wellness": [
+      "Shilajit and Men's Wellness — Research & Lifestyle Guide | Titan",
+      "Explore what research says about Shilajit, men's wellness, libido, and reproductive health — plus sleep, stress, nutrition, and when to see a doctor.",
+      "Shilajit and Men's Wellness",
+    ],
+    "/shilajit-and-testosterone": [
+      "Does Shilajit Increase Testosterone? Research Explained | Titan",
+      "An honest, evidence-based breakdown of purified Shilajit testosterone research (Pandit et al., 2016), study design, limitations, and why results vary.",
+      "Shilajit & Testosterone Research",
+    ],
+    "/shilajit-vs-pre-workout": [
+      "Shilajit vs Pre-Workout Supplements — Honest Comparison | Titan",
+      "Compare Shilajit and conventional pre-workout supplements by caffeine, ingredients, timing, sleep impact, and purpose before hitting the gym.",
+      "Shilajit vs Pre-Workout",
+    ],
+    "/shilajit-vs-coffee": [
+      "Shilajit vs Coffee — Can Shilajit Replace Coffee? | Titan Shilajit",
+      "Compare Shilajit and coffee honestly: caffeine effects, afternoon sleep disruption (Drake et al., 2013), and whether Shilajit can replace coffee.",
+      "Shilajit vs Coffee",
+    ],
+    "/pre-workout-without-caffeine": [
+      "Pre-Workout Without Caffeine — Evening & Gym Routine Guide | Titan",
+      "Build a reliable caffeine-free pre-workout routine using carbs, hydration, electrolytes, warm-ups, and non-stimulant options—especially for evening training.",
+      "Pre-Workout Without Caffeine",
+    ],
+    "/workout-nutrition-and-recovery": [
+      "Workout Nutrition & Recovery Guide for Men | Titan Shilajit",
+      "Master gym recovery fundamentals: daily protein, pre/post-workout nutrition, hydration, sleep hygiene, and how supplements realistically fit in.",
+      "Workout Nutrition & Recovery",
+    ],
+    "/shilajit-scientific-research": [
+      "Shilajit Scientific Research, Clinical Trials & COAs | Titan",
+      "Review peer-reviewed human studies on Shilajit (testosterone, fatigue, spermatogenesis) alongside study limitations and Titan batch Certificates of Analysis.",
+      "Scientific Research & Evidence",
+    ],
+  };
+
+  if (editorialMap[p]) {
+    const [title, description, breadcrumb] = editorialMap[p];
+    return {
+      title,
+      description,
+      canonicalPath: p,
+      robots: "index, follow, max-snippet:-1, max-image-preview:large",
+      ogType: "article",
+      ogImage: defaultImg,
+      routeSchema: {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Article",
+            "@id": `${SITE_ORIGIN}${p}#webpage`,
+            url: `${SITE_ORIGIN}${p}`,
+            name: title,
+            headline: title,
+            description,
+            datePublished: "2026-12-25",
+            dateModified: "2026-12-25",
+            isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
+            publisher: { "@id": `${SITE_ORIGIN}/#organization` },
+            author: { "@id": `${SITE_ORIGIN}/#organization` },
+            inLanguage: "en-IN",
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_ORIGIN}/` },
+              { "@type": "ListItem", position: 2, name: "Men's Wellness", item: `${SITE_ORIGIN}/mens-wellness` },
+              { "@type": "ListItem", position: 3, name: breadcrumb, item: `${SITE_ORIGIN}${p}` },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  const staticMap = {
+    "/why-titan": [
+      "Why Titan Shilajit — Sourcing, Purification & Quality Standards",
+      "Learn how Titan Shilajit sources Himalayan resin, follows Surya Tapi Triphala purification, and verifies quality standards.",
+    ],
+    "/shilajit-guide": [
+      "Complete Shilajit Guide — Usage, Purity Tests & Storage | Titan",
+      "Read our practical guide to what Shilajit is, how to dissolve resin properly, how to store it, and what buyers should check before purchasing.",
+    ],
+    "/wellness-assessment": [
+      "Shilajit Wellness Assessment — Find Resin or Honey Sticks | Titan",
+      "Answer a few quick questions to compare Titan Pure Himalayan Shilajit Resin and single-serve Honey Sticks for your daily routine.",
+    ],
+    "/about": [
+      "About Titan Shilajit (SRT Wellbeing) — Our Story & Standards",
+      "Discover the story behind Titan Shilajit (SRT Wellbeing), our sourcing philosophy, Delhi dispatch desk, and customer care commitments.",
+    ],
+    "/contact": [
+      "Contact Titan Shilajit — Phone, WhatsApp & Support Desk",
+      "Reach Titan Shilajit customer care by phone, WhatsApp, or email for product questions, pack sizing, lab report requests, or order support.",
+    ],
+    "/faq": [
+      "Frequently Asked Questions — Usage, Testing & Orders | Titan Shilajit",
+      "Get answers on consuming Shilajit resin and honey sticks, delivery timelines, Cash on Delivery, lab testing, and return policies.",
+    ],
+    "/faqs": [
+      "Frequently Asked Questions — Usage, Testing & Orders | Titan Shilajit",
+      "Get answers on consuming Shilajit resin and honey sticks, delivery timelines, Cash on Delivery, lab testing, and return policies.",
+      "/faq",
+    ],
+    "/shipping-policy": [
+      "Shipping & Delivery Policy | Titan Shilajit",
+      "Complimentary Pan-India express delivery timelines, 24–48 hour dispatch details, and shipment tracking information from Titan Shilajit.",
+    ],
+    "/refund-policy": [
+      "Cancellation & Returns Policy | Titan Shilajit",
+      "Review our 6-hour order cancellation window and 24-hour post-delivery return policy for transit damage or broken seals.",
+    ],
+    "/privacy-policy": [
+      "Privacy Policy | Titan Shilajit (SRT Wellbeing)",
+      "Read how Titan Shilajit collects, uses, and protects customer contact and order information.",
+    ],
+    "/terms-and-conditions": [
+      "Terms & Conditions | Titan Shilajit (SRT Wellbeing)",
+      "Terms of sale, pricing, festive offer rules, cancellations, and responsible supplement use policies for srtwellbeing.com.",
+    ],
+    "/disclaimer": [
+      "Health & Medical Disclaimer | Titan Shilajit",
+      "Important wellness supplement notice and physician consultation guidance for Titan Shilajit products.",
+    ],
+  };
+
+  if (staticMap[p]) {
+    const [title, description, canonicalOverride] = staticMap[p];
+    const canonicalPath = canonicalOverride || p;
+    return {
+      title,
+      description,
+      canonicalPath,
+      robots: "index, follow",
+      ogType: p === "/shilajit-guide" ? "article" : "website",
+      ogImage: defaultImg,
+      routeSchema: {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": p === "/shilajit-guide" ? "Article" : "WebPage",
+            "@id": `${SITE_ORIGIN}${canonicalPath}#webpage`,
+            url: `${SITE_ORIGIN}${canonicalPath}`,
+            name: title,
+            description,
+            isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
+            about: { "@id": `${SITE_ORIGIN}/#organization` },
+            inLanguage: "en-IN",
+            ...(p === "/shilajit-guide"
+              ? {
+                  headline: title,
+                  datePublished: "2026-09-01",
+                  dateModified: "2026-12-25",
+                  publisher: { "@id": `${SITE_ORIGIN}/#organization` },
+                  author: { "@id": `${SITE_ORIGIN}/#organization` },
+                }
+              : {}),
+          },
+        ],
+      },
+    };
+  }
+
+  return {
+    title: p.startsWith("/supreme-titanadmin")
+      ? "Admin Desk | Titan Shilajit"
+      : "Secure Checkout | Titan Shilajit",
+    description: "Titan Shilajit order checkout and store portal.",
+    canonicalPath: p,
+    robots: "noindex, nofollow",
+    ogType: "website",
+    ogImage: defaultImg,
+    routeSchema: null,
+  };
+}
+
+export function injectRouteSeoIntoHtml(htmlTemplate, rawPath = "/", products = MASTER_PRODUCTS) {
+  const meta = getServerRouteMeta(rawPath, products);
+  const canonicalUrl = `${SITE_ORIGIN}${meta.canonicalPath}`;
+  let out = String(htmlTemplate || "");
+
+  out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(meta.title)}</title>`);
+  out = out.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="description" content="${escapeHtmlAttr(meta.description)}" />`
+  );
+  out = out.replace(
+    /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="robots" content="${escapeHtmlAttr(meta.robots)}" />`
+  );
+  out = out.replace(
+    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+    `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`
+  );
+  out = out.replace(
+    /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:type" content="${escapeHtmlAttr(meta.ogType)}" />`
+  );
+  out = out.replace(
+    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`
+  );
+  out = out.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />`
+  );
+  out = out.replace(
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />`
+  );
+  out = out.replace(
+    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:image" content="${escapeHtmlAttr(meta.ogImage)}" />`
+  );
+  out = out.replace(
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:title" content="${escapeHtmlAttr(meta.title)}" />`
+  );
+  out = out.replace(
+    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:description" content="${escapeHtmlAttr(meta.description)}" />`
+  );
+  out = out.replace(
+    /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:image" content="${escapeHtmlAttr(meta.ogImage)}" />`
+  );
+
+  if (meta.routeSchema) {
+    const schemaTag = `<script id="titan-route-schema" type="application/ld+json">${JSON.stringify(meta.routeSchema)}</script>`;
+    out = out.replace("</head>", `  ${schemaTag}\n  </head>`);
+  }
+
+  return out;
+}
+
+export function buildMerchantFeedXml(products = MASTER_PRODUCTS) {
+  const items = [];
+  for (const product of products || []) {
+    const packs = Array.isArray(product.packs) && product.packs.length > 0 ? product.packs : null;
+    const availability = product.inStock !== false ? "in_stock" : "out_of_stock";
+    const productLink = `${SITE_ORIGIN}/product/${product.slug}`;
+    const desc = String(product.shortDescription || product.description || "").trim();
+
+    if (packs) {
+      for (const pk of packs) {
+        const imgUrl = toAbsoluteAssetUrl(pk.image || product.image);
+        items.push(`    <item>
+      <g:id>${escapeXml(`${product.slug}-${pk.id}`)}</g:id>
+      <g:item_group_id>${escapeXml(product.slug)}</g:item_group_id>
+      <g:title>${escapeXml(`${product.name} — ${pk.name} (${pk.quantityText})`)}</g:title>
+      <g:description>${escapeXml(desc)}</g:description>
+      <g:link>${escapeXml(productLink)}</g:link>
+      <g:image_link>${escapeXml(imgUrl)}</g:image_link>
+      <g:availability>${availability}</g:availability>
+      <g:price>${escapeXml(`${Number(pk.price).toFixed(2)} INR`)}</g:price>
+      <g:brand>Titan Shilajit</g:brand>
+      <g:condition>new</g:condition>
+      <g:identifier_exists>no</g:identifier_exists>
+      <g:google_product_category>Health &amp; Beauty &gt; Health Care &gt; Fitness &amp; Nutrition &gt; Vitamins &amp; Supplements</g:google_product_category>
+      <g:product_type>${escapeXml(product.category === "resin" ? "Health & Wellness > Herbal Supplements > Shilajit Resin" : "Health & Wellness > Herbal Supplements > Shilajit Honey Sticks")}</g:product_type>
+      <g:shipping>
+        <g:country>IN</g:country>
+        <g:service>Pan-India Express Delivery</g:service>
+        <g:price>0.00 INR</g:price>
+      </g:shipping>
+      <g:custom_label_0>${escapeXml(product.category || "shilajit")}</g:custom_label_0>
+      <g:custom_label_1>${escapeXml(pk.id || "pack")}</g:custom_label_1>
+    </item>`);
+      }
+    } else {
+      items.push(`    <item>
+      <g:id>${escapeXml(product.slug)}</g:id>
+      <g:title>${escapeXml(product.name)}</g:title>
+      <g:description>${escapeXml(desc)}</g:description>
+      <g:link>${escapeXml(productLink)}</g:link>
+      <g:image_link>${escapeXml(toAbsoluteAssetUrl(product.image))}</g:image_link>
+      <g:availability>${availability}</g:availability>
+      <g:price>${escapeXml(`${Number(product.price).toFixed(2)} INR`)}</g:price>
+      <g:brand>Titan Shilajit</g:brand>
+      <g:condition>new</g:condition>
+      <g:identifier_exists>no</g:identifier_exists>
+    </item>`);
+    }
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <title>Titan Shilajit — SRT Wellbeing Product Catalog</title>
+    <link>${SITE_ORIGIN}/</link>
+    <description>Official product feed for Titan Shilajit (srtwellbeing.com)</description>
+${items.join("\n")}
+  </channel>
+</rss>`;
+}
+
+export function buildSitemapXml(products = MASTER_PRODUCTS) {
+  const today = new Date().toISOString().slice(0, 10);
+  const staticEntries = [
+    { path: "/", changefreq: "daily", priority: "1.0" },
+    { path: "/shop", changefreq: "daily", priority: "0.9" },
+    { path: "/new-year-sale", changefreq: "daily", priority: "0.9" },
+    { path: "/why-titan", changefreq: "weekly", priority: "0.8" },
+    { path: "/shilajit-guide", changefreq: "weekly", priority: "0.8" },
+    { path: "/mens-wellness", changefreq: "weekly", priority: "0.8" },
+    { path: "/testosterone-hormonal-health", changefreq: "monthly", priority: "0.7" },
+    { path: "/shilajit-and-mens-wellness", changefreq: "monthly", priority: "0.7" },
+    { path: "/shilajit-and-testosterone", changefreq: "monthly", priority: "0.8" },
+    { path: "/shilajit-vs-pre-workout", changefreq: "monthly", priority: "0.8" },
+    { path: "/shilajit-vs-coffee", changefreq: "monthly", priority: "0.8" },
+    { path: "/pre-workout-without-caffeine", changefreq: "monthly", priority: "0.7" },
+    { path: "/workout-nutrition-and-recovery", changefreq: "monthly", priority: "0.7" },
+    { path: "/shilajit-scientific-research", changefreq: "monthly", priority: "0.8" },
+    { path: "/wellness-assessment", changefreq: "weekly", priority: "0.7" },
+    { path: "/about", changefreq: "monthly", priority: "0.7" },
+    { path: "/contact", changefreq: "monthly", priority: "0.7" },
+    { path: "/faq", changefreq: "weekly", priority: "0.7" },
+    { path: "/shipping-policy", changefreq: "monthly", priority: "0.4" },
+    { path: "/refund-policy", changefreq: "monthly", priority: "0.4" },
+    { path: "/privacy-policy", changefreq: "monthly", priority: "0.4" },
+    { path: "/terms-and-conditions", changefreq: "monthly", priority: "0.4" },
+    { path: "/disclaimer", changefreq: "monthly", priority: "0.4" },
+  ];
+
+  const seen = new Set();
+  const urls = [];
+
+  for (const entry of staticEntries) {
+    seen.add(entry.path);
+    urls.push(`  <url>
+    <loc>${escapeXml(`${SITE_ORIGIN}${entry.path}`)}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
+  </url>`);
+  }
+
+  for (const product of products || []) {
+    const slug = String(product?.slug || "").trim();
+    if (!slug) continue;
+    const p = `/product/${slug}`;
+    if (seen.has(p)) continue;
+    seen.add(p);
+    const updatedDate =
+      product?.updatedAt && /^\d{4}-\d{2}-\d{2}/.test(String(product.updatedAt))
+        ? String(product.updatedAt).slice(0, 10)
+        : today;
+    urls.push(`  <url>
+    <loc>${escapeXml(`${SITE_ORIGIN}${p}`)}</loc>
+    <lastmod>${updatedDate}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>`);
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.join("\n")}
+</urlset>`;
+}
+

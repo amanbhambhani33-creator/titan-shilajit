@@ -29,7 +29,7 @@ export const HomePage: React.FC = () => {
     !skippedExplicitly &&
     !browsedHomeInSession
   ) {
-    return <Navigate to="/new-year-sale" replace />;
+    return <Navigate to={`/new-year-sale${location.search || ''}`} replace />;
   }
 
   return (

@@ -211,7 +211,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           <Link
             to={`/product/${product.slug}`}
-            className="font-serif text-lg sm:text-xl text-[#292D29] hover:text-[#254735] transition-colors leading-snug line-clamp-2 cursor-pointer"
+            className="type-product-name text-[#292D29] hover:text-[#254735] transition-colors line-clamp-2 cursor-pointer"
           >
             {product.name}
           </Link>
@@ -331,7 +331,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <div className="pt-1 flex items-center justify-between">
             <div className="flex flex-col">
               <div className="flex items-baseline gap-2 tabular-nums">
-                <span className="font-serif text-xl text-[#292D29]">
+                <span className="type-product-price text-[#292D29]">
                   ₹{displayPrice * quantity}
                 </span>
                 {displayMrp && (
@@ -379,7 +379,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 <button
                   onClick={handleAddToCart}
                   aria-label={`Add ${product.name} ${currentPack.name} to Cart`}
-                  className="py-2.5 px-2 rounded-md bg-[#FFFFFF] border border-[#254735] text-[#254735] hover:bg-[#254735] hover:text-[#FFFFFF] text-[11px] font-bold tracking-wider uppercase text-center transition-colors flex items-center justify-center gap-1.5 min-h-[42px] cursor-pointer whitespace-nowrap"
+                  className="type-btn py-2.5 px-2 rounded-md bg-[#FFFFFF] border border-[#254735] text-[#254735] hover:bg-[#254735] hover:text-[#FFFFFF] text-center transition-colors flex items-center justify-center gap-1.5 min-h-[42px] cursor-pointer whitespace-nowrap"
                 >
                   {isAddedToast ? (
                     <>
@@ -401,7 +401,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     navigate('/checkout');
                   }}
                   aria-label={`Buy ${product.name} ${currentPack.name} now`}
-                  className="py-2.5 px-2 rounded-md bg-[#254735] hover:bg-[#292D29] text-[#FFFFFF] text-[11px] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5 transition-colors min-h-[42px] cursor-pointer whitespace-nowrap"
+                  className="type-btn py-2.5 px-2 rounded-md bg-[#254735] hover:bg-[#292D29] text-[#FFFFFF] flex items-center justify-center gap-1.5 transition-colors min-h-[42px] cursor-pointer whitespace-nowrap"
                 >
                   <Zap className="w-3.5 h-3.5 text-[#B89A63]" />
                   <span>Buy Now</span>

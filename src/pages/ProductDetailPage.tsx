@@ -352,7 +352,7 @@ export const ProductDetailPage: React.FC = () => {
               {/* Price Banner */}
               <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] flex flex-wrap items-baseline justify-between gap-2 mb-5 tabular-nums">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
-                  <span className="font-serif text-3xl sm:text-4xl text-[#254735]">
+                  <span className="type-product-price text-[#254735]">
                     ₹{displayPrice * quantity}
                   </span>
                   {displayMrp && (
@@ -361,7 +361,7 @@ export const ProductDetailPage: React.FC = () => {
                     </span>
                   )}
                   {currentPack?.savings && (
-                    <span className="text-[10px] sm:text-xs font-bold text-[#254735] bg-[#A8B59A]/25 px-2 py-0.5 rounded-md">
+                    <span className="type-badge text-[#254735] bg-[#A8B59A]/25 px-2 py-0.5 rounded-md">
                       {currentPack.savings}
                     </span>
                   )}
@@ -982,6 +982,72 @@ export const ProductDetailPage: React.FC = () => {
 
         {/* Dedicated Quality & Laboratory Verification Section (Requirement 7) */}
         <QualityLabVerificationSection product={product} />
+
+        {/* Semantic Research & Comparison Strip (Internal Linking) */}
+        <section
+          aria-label="Product research and comparison links"
+          className="mb-14 p-5 sm:p-6 rounded-xl bg-white border border-[#E8E6DE] shadow-2xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="font-serif text-xl sm:text-2xl font-normal text-[#292D29]">
+              Compare &amp; Research Before You Buy
+            </h2>
+            <span className="text-[11px] text-[#747970]">
+              Guides &amp; transparency resources for {product.name}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <Link
+              to="/shilajit-guide#resin-vs-honey-sticks"
+              className="p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex flex-col gap-1"
+            >
+              <span className="font-bold text-[#254735]">Resin vs Honey Sticks</span>
+              <span className="text-[#747970] leading-snug">Compare format, 600mg stick dose, taste &amp; pack pricing.</span>
+            </Link>
+            <Link
+              to="/shilajit-guide#how-to-read-coa"
+              className="p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex flex-col gap-1"
+            >
+              <span className="font-bold text-[#254735]">How to Read Our COA</span>
+              <span className="text-[#747970] leading-snug">Understand ICP-MS heavy metals &amp; Titrimetric Fulvic Acid.</span>
+            </Link>
+            <Link
+              to="/why-titan"
+              className="p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex flex-col gap-1"
+            >
+              <span className="font-bold text-[#254735]">Why Titan Shilajit</span>
+              <span className="text-[#747970] leading-snug">16,000+ ft sourcing &amp; Triphala Shodhana purification.</span>
+            </Link>
+            <Link
+              to={product.category === 'resin' ? '/product/titan-honey-sticks-classic' : '/product/titan-shilajit-resin'}
+              className="p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E8E6DE] hover:border-[#254735] transition-colors flex flex-col gap-1"
+            >
+              <span className="font-bold text-[#254735]">
+                {product.category === 'resin' ? 'Prefer No-Spoon Format?' : 'Prefer Traditional Jar?'}
+              </span>
+              <span className="text-[#747970] leading-snug">
+                {product.category === 'resin'
+                  ? 'Explore 600mg Classic Honey Sticks.'
+                  : 'Explore Pure Himalayan Shilajit Resin (10g).'}
+              </span>
+            </Link>
+          </div>
+          <div className="mt-3 pt-3 border-t border-[#E8E6DE] flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#747970]">
+            <span className="font-semibold text-[#292D29]">Research Library:</span>
+            <Link to="/mens-wellness" className="text-[#254735] hover:underline font-medium">
+              Men&apos;s Wellness Hub
+            </Link>
+            <Link to="/shilajit-scientific-research" className="text-[#254735] hover:underline font-medium">
+              Scientific Research &amp; COAs
+            </Link>
+            <Link to="/shilajit-vs-pre-workout" className="text-[#254735] hover:underline font-medium">
+              Shilajit vs Pre-Workout
+            </Link>
+            <Link to="/shilajit-vs-coffee" className="text-[#254735] hover:underline font-medium">
+              Shilajit vs Coffee
+            </Link>
+          </div>
+        </section>
 
         {/* Related Products */}
         <div>

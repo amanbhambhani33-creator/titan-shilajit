@@ -18,7 +18,7 @@ export const REVIEWS: Review[] = [
     name: 'Rohan Mehra',
     location: 'Gurugram',
     rating: 5,
-    review: 'The Dark Chocolate Honey Sticks are brilliant. I keep a box in my office bag. Having 350mg of real purified Shilajit in raw honey without needing a spoon or glass makes it super easy to stay consistent every afternoon.',
+    review: 'The Dark Chocolate Honey Sticks are brilliant. I keep a box in my office bag. Having 600mg of real purified Shilajit in raw honey without needing a spoon or glass makes it super easy to stay consistent every afternoon.',
     productName: 'Titan Shilajit Honey Sticks — Dark Chocolate',
     verifiedPurchase: true,
     date: '2026-07-28'
